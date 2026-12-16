@@ -6,9 +6,9 @@ Short, one-concept-per-page lessons in the style of w3schools: evals, benchmarks
 
 > 🌱 **The course is young and growing.** Many lessons are still marked "soon". Pick one and write it! See [How to contribute](#how-to-contribute).
 
-**Repository:** [github.com/manjitgalaxy/evals-handbook](https://github.com/manjitgalaxy/evals-handbook)
+**Website:** [evals-handbook.pages.dev](https://evals-handbook.pages.dev) · **Repository:** [github.com/manjitgalaxy/evals-handbook](https://github.com/manjitgalaxy/evals-handbook)
 
-<!-- Once the site is live, add: [Website](https://...) · [Discord](https://discord.gg/...) -->
+<!-- Add once the server exists: [Discord](https://discord.gg/...) -->
 
 ---
 
@@ -79,7 +79,7 @@ The site is static and deploys to **Cloudflare Pages**:
 
 - Build command: `npm run build`
 - Output directory: `build`
-- Environment variable: `NODE_VERSION=22`
+- Node version: 22, pinned in `.node-version`
 
 Every push to `main` deploys the live site, and every pull request gets its own preview URL.
 
