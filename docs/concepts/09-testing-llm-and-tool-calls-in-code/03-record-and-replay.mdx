@@ -1,0 +1,99 @@
+---
+title: "Record and replay"
+description: "Recording real model responses once and replaying them in later test runs: fast, cheap, deterministic tests that still use realistic outputs, and how to keep cassettes fresh."
+definition: "Record and replay means capturing real LLM (and tool or API) responses during one test run, saving them as fixtures, and serving the saved responses in later runs instead of calling the real service."
+difficulty: intermediate
+tags: [testing-in-code, fixtures, determinism]
+---
+
+<Definition term="Record and replay">
+  Capturing real LLM (and API) responses during one test run, saving them as fixtures, and serving the saved responses in later runs instead of calling the real service.
+</Definition>
+
+## Why it matters for testing
+
+Hand-written mocks are quick but unrealistic. Real model calls are realistic but slow, costly and non-deterministic. Record and replay sits in between: you record genuine responses once, then every later run replays them exactly. Tests become fast and repeatable, and they exercise your code with the messy outputs real models actually produce.
+
+## How it works
+
+```mermaid
+flowchart LR
+  T["Test runs"] --> C{"Recording exists<br/>for this request?"}
+  C -->|"Yes"| R["Return saved response"]
+  C -->|"No (record mode)"| A["Call real API"] --> S["Save response<br/>(cassette file)"] --> R
+```
+
+Requests are matched by a key, usually a hash of the model, messages, tools and parameters. If the prompt changes, the key changes and the test either re-records or fails ("no recording found"), which tells you the prompt moved.
+
+## A minimal implementation
+
+```python
+import hashlib, json, pathlib
+
+class ReplayClient:
+    def __init__(self, real_client, cassette_dir="tests/cassettes", record=False):
+        self.real, self.dir, self.record = real_client, pathlib.Path(cassette_dir), record
+        self.messages = self
+
+    def _key(self, kwargs) -> str:
+        blob = json.dumps(kwargs, sort_keys=True, default=str)
+        return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+    def create(self, **kwargs):
+        path = self.dir / f"{self._key(kwargs)}.json"
+        if path.exists():
+            return json.loads(path.read_text())          # replay (as a dict here)
+        if not self.record:
+            raise RuntimeError(f"No recording for request; run with record=True ({path.name})")
+        response = self.real.messages.create(**kwargs).model_dump()
+        self.dir.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(response, indent=2))
+        return response
+```
+
+Libraries such as `vcrpy` and `pytest-recording` do this at the HTTP level for any API, and some LLM frameworks have built-in caching you can use the same way.
+
+## When to use it
+
+- **Integration tests** of the agent loop with realistic responses, run on every commit.
+- **Regression tests for parsers:** record a variety of real outputs, replay them against the parser forever.
+- **Reproducing a bug:** record the exact responses that triggered it.
+
+## Keeping recordings honest
+
+- **Re-record on a schedule** and on every model or prompt change, so recordings reflect current behaviour.
+- **Commit cassettes** to the repo and review diffs: changes in recorded output are interesting.
+- **Scrub secrets and personal data** from recordings before committing.
+- **Remember the limitation:** replayed tests can't detect a model that has started behaving differently. That's the job of live evals.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+If you've used WireMock recordings or VCR cassettes for HTTP APIs, this is the same thing pointed at the LLM API. Same benefits, same risk of stale recordings.
+:::
+
+## Common mistakes
+
+- **Never re-recording,** so tests pass against months-old behaviour.
+- **Committing API keys or customer data** in cassettes.
+- **Matching on volatile fields** (timestamps in prompts), so recordings never match.
+- **Treating replay tests as quality evals.**
+
+## Related concepts
+
+- [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm)
+- [Snapshot testing](/concepts/testing-llm-and-tool-calls-in-code/snapshot-testing)
+- [Determinism and non-determinism](/concepts/llm-fundamentals/determinism-and-non-determinism)
+
+<Quiz questions={[
+  {
+    q: "A prompt changes and a replay test fails with 'no recording found'. Is that useful?",
+    options: ["No, it's just noise", "Yes: it shows the request changed, so recordings need refreshing and the change reviewed", "It means the model is down"],
+    answer: 1,
+    explain: "Changed requests produce new keys.",
+  },
+  {
+    q: "What can replayed tests NOT detect?",
+    options: ["Parser bugs", "Changes in the live model's behaviour", "Agent loop bugs"],
+    answer: 1,
+    explain: "Replays return old responses; use live evals for model behaviour.",
+  },
+]} />

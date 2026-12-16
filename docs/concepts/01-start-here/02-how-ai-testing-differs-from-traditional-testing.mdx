@@ -1,0 +1,93 @@
+---
+title: "How AI testing differs from traditional testing"
+description: "The practical differences between testing LLM systems and testing ordinary software: non-determinism, open-ended output, scoring instead of asserting, and new failure types."
+definition: "AI testing differs from traditional testing because outputs vary between runs, many answers can be correct, and quality is measured as scores across a dataset instead of pass/fail on single cases."
+difficulty: beginner
+tags: [fundamentals, start-here]
+---
+
+<Definition term="AI testing vs traditional testing">
+  In AI testing, outputs vary between runs and many answers can be correct, so quality is measured as scores across a dataset instead of pass/fail on single cases.
+</Definition>
+
+## Why it matters
+
+If you apply traditional test habits directly to an LLM feature, you get one of two bad outcomes: brittle exact-match tests that fail every other run, or no real tests at all ("it looked fine in the demo"). Knowing exactly what changes, and what doesn't, lets you keep your good habits and adapt the rest.
+
+## Side by side
+
+| Aspect | Traditional testing | AI testing |
+| --- | --- | --- |
+| Output | Deterministic: same input, same output | Varies between runs, even at temperature 0 |
+| Expected result | One exact value | Often many acceptable answers |
+| Assertion | `assertEquals(expected, actual)` | Graders: code checks, LLM judges, humans, scores |
+| Verdict | Each test passes or fails | Pass rates and score trends across a dataset |
+| Flakiness | A bug to eliminate | Partly inherent; measured with repeated runs |
+| Test data | Usually small and synthetic | Large, realistic datasets drawn from real usage |
+| Fixing a failure | Change the code | Change the prompt, tools, retrieval, model or data |
+| Regressions caused by | Code changes | Code, prompt, model version or data changes |
+| Production | Monitoring for errors | Also monitoring quality, drift, cost and safety |
+
+## New kinds of failures
+
+LLM systems have failure modes that ordinary software doesn't:
+
+- **Hallucination:** confident, plausible, wrong answers ("Your order ships tomorrow" when the system says nothing of the kind).
+- **Instruction drift:** the model ignores part of the system prompt, such as "never offer discounts".
+- **Wrong tool or wrong arguments:** the agent calls `cancel_order` instead of `get_order`, or uses the wrong order ID.
+- **Prompt injection:** text inside a product review or email takes over the model's instructions.
+- **Silent regressions:** a new model version or a small prompt edit breaks cases that used to work, with no code change.
+- **Format breaks:** JSON that is almost valid, or a missing required field.
+
+## What stays the same
+
+- Good test design: equivalence classes, edge cases, negative tests.
+- Testing the deterministic parts with ordinary unit tests and mocks.
+- Automation in CI, clear reports, reproducible runs.
+- Bug reports with steps to reproduce (in AI testing, a saved trace).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of AI evals as closer to **performance testing** than to functional testing: you run many requests, look at distributions and percentiles, and compare against thresholds and the previous release. A single slow request doesn't fail a load test; a single odd answer doesn't necessarily fail an eval.
+:::
+
+## Example: the same check, two ways
+
+```python
+# Traditional style: brittle, fails whenever the wording changes
+assert reply == "Your order ORD-1042 has shipped and will arrive on 18 December."
+
+# AI testing style: check the things that must be true
+assert "ORD-1042" in reply
+assert "shipped" in reply.lower()
+assert "18 dec" in reply.lower() or "2026-12-18" in reply
+# ...and grade the open-ended parts (tone, faithfulness) with a judge across many cases
+```
+
+## Common mistakes
+
+- **Exact-match asserts on free text.** They fail on harmless rewording and teach the team to ignore failures.
+- **Accepting "it's non-deterministic" as an excuse.** Variation is measurable. Run cases several times and set a threshold.
+- **Only testing the happy path.** Most AI bugs appear with vague, adversarial or unusual input.
+- **Forgetting the model can change underneath you.** Pin model versions and re-run evals when you upgrade.
+
+## Related concepts
+
+- [What is AI testing?](/concepts/start-here/what-is-ai-testing)
+- [Determinism and non-determinism](/concepts/llm-fundamentals/determinism-and-non-determinism)
+- [Pass/fail vs graded scores](/concepts/evaluation-fundamentals/pass-fail-vs-graded-scores)
+- [Hallucination](/concepts/llm-fundamentals/hallucination)
+
+<Quiz questions={[
+  {
+    q: "A test asserts the exact reply text and fails on every other run. What's the better approach?",
+    options: ["Retry until it passes", "Assert on required facts and structure, and grade open-ended parts with scores", "Delete the test"],
+    answer: 1,
+    explain: "Check what must be true (IDs, facts, tools, format) and use graders for the rest.",
+  },
+  {
+    q: "Which regression can happen with no code change at all?",
+    options: ["A syntax error", "A model version update changing behaviour", "A missing import"],
+    answer: 1,
+    explain: "Model, prompt and data changes can all cause regressions without touching application code.",
+  },
+]} />

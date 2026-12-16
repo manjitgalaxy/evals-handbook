@@ -1,0 +1,98 @@
+---
+title: "Preference tests, Elo and arenas"
+description: "Comparing models or prompts by which output people (or judges) prefer, turning many pairwise votes into rankings with Elo-style ratings, and what public arenas can and can't tell you."
+definition: "A preference test asks reviewers which of two outputs they prefer; Elo-style ratings turn many such pairwise results into a ranking; arenas are platforms that collect large numbers of preference votes to rank models."
+difficulty: intermediate
+tags: [grading, preference, ranking]
+---
+
+<Definition term="Preference tests, Elo and arenas">
+  A <strong>preference test</strong> asks reviewers which of two outputs they prefer. <strong>Elo-style ratings</strong> turn many pairwise results into a ranking. <strong>Arenas</strong> are platforms that collect large numbers of preference votes to rank models.
+</Definition>
+
+## Why it matters for testing
+
+Some qualities are easiest to judge by comparison: which reply sounds more natural, which summary is more useful? Preference tests work well for choosing between prompt or model variants, and public arena leaderboards are often quoted when new models launch. Testers need to know how these rankings work and where they mislead.
+
+## Preference tests inside your team
+
+1. Pick a set of real inputs.
+2. Generate outputs from variants A and B.
+3. Show reviewers (or a judge) both outputs, in random order, without saying which is which.
+4. Record wins, losses and ties.
+
+```text
+Tone comparison, 60 angry-customer messages, 3 support leads:
+  New prompt preferred 58%   old prompt 27%   tie 15%
+```
+
+Blind, randomised presentation is essential: people favour "the new one" if they know which it is, and both people and judges show position bias.
+
+## From pairwise votes to rankings: Elo
+
+With more than two variants, Elo-style ratings summarise many comparisons. Each variant has a rating; after each comparison, the winner gains points and the loser loses points, more so if the result was unexpected.
+
+```python
+def elo_update(r_a: float, r_b: float, score_a: float, k: float = 32) -> tuple[float, float]:
+    """score_a: 1 if A wins, 0 if B wins, 0.5 for a tie."""
+    expected_a = 1 / (1 + 10 ** ((r_b - r_a) / 400))
+    r_a_new = r_a + k * (score_a - expected_a)
+    r_b_new = r_b + k * ((1 - score_a) - (1 - expected_a))
+    return r_a_new, r_b_new
+
+print(elo_update(1000, 1000, 1))    # (1016.0, 984.0): equal ratings, A wins
+```
+
+Many leaderboards use related statistical models (such as Bradley–Terry) that give more stable rankings with confidence intervals.
+
+## Public arenas: what they tell you
+
+Arenas collect votes from many users comparing anonymous model outputs on prompts they choose.
+
+**Useful for:** a broad sense of which models people tend to prefer in general chat.
+
+**Not a substitute for your evals, because:**
+
+- The prompts are whatever visitors type, not your customers' questions.
+- Preferences reward style, length and formatting as well as correctness.
+- Votes rarely check facts against your data, or tool use.
+- Close ratings are often within the margin of error.
+
+## When to use preference tests
+
+- Choosing between variants that all pass your must-have criteria.
+- Subjective qualities: tone, clarity, naturalness.
+- Not as a release gate on their own: a preferred answer can still be wrong.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is usability-style A/B testing with blind review. It tells you which version people like more, not whether either version meets the requirements; keep your functional checks as the gate.
+:::
+
+## Common mistakes
+
+- **Non-blind comparisons.**
+- **Not randomising order.**
+- **Choosing a model from an arena leaderboard** without running your own evals.
+- **Treating preference as correctness.**
+
+## Related concepts
+
+- [Pointwise vs pairwise judging](/concepts/grading-methods/pointwise-vs-pairwise-judging)
+- [Leaderboards](/benchmarks/benchmark-basics/leaderboards)
+- [Chat and preference benchmarks](/benchmarks/benchmark-families/chat-and-preference-benchmarks)
+- [A/B testing prompts and models](/concepts/production-monitoring/a-b-testing-prompts-and-models)
+
+<Quiz questions={[
+  {
+    q: "Why must preference tests be blind and randomised?",
+    options: ["To save time", "To avoid bias towards a known version or a position", "Tools require it"],
+    answer: 1,
+    explain: "Knowing which version is which, or position, skews preferences.",
+  },
+  {
+    q: "A model tops a public arena. Does that mean it's best for your support agent?",
+    options: ["Yes", "Not necessarily: arena prompts and preferences differ from your use case; run your own evals"],
+    answer: 1,
+    explain: "Arenas measure general preference, not your task.",
+  },
+]} />

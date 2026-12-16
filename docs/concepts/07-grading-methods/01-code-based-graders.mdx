@@ -1,0 +1,95 @@
+---
+title: "Code-based graders"
+description: "Deterministic graders written in code (exact match, contains, regex, schema, tool-call and numeric checks): why to use them first and how to build a library of them."
+definition: "A code-based grader is a deterministic check written in ordinary code that scores an output without calling a model, such as an exact match, a regex, a JSON schema validation or a tool-call assertion."
+difficulty: beginner
+tags: [grading, graders]
+---
+
+<Definition term="Code-based grader">
+  A deterministic check written in ordinary code that scores an output without calling a model, such as an exact match, a regex, a JSON schema validation or a tool-call assertion.
+</Definition>
+
+## Why it matters for testing
+
+Code-based graders are fast, free, perfectly consistent and easy to debug. They give the same verdict every time, so a change in score means the system changed, not the grader. Many of the most important things to check (right tool, right order ID, valid JSON, no card numbers, under 100 words) can be checked in code. Use them for everything they can handle, and save LLM judges for what's left.
+
+## The main kinds
+
+| Grader | Checks | Shop example |
+| --- | --- | --- |
+| **Exact match** | Output equals an expected value | Ticket category is `"returns"` |
+| **Contains / not contains** | Required or forbidden text | Mentions "ORD-2210"; never "guaranteed" |
+| **Regex** | Patterns and formats | Dates in `YYYY-MM-DD`; no card numbers |
+| **Schema validation** | JSON structure and types | Output matches `ReturnDecision` model |
+| **Tool-call checks** | Tool names, arguments, order | Calls `check_return_eligibility` before `issue_refund` |
+| **Numeric tolerance** | Numbers within a margin | Refund amount within £0.01 of expected |
+| **Length / format** | Word count, markdown, language | Under 80 words |
+| **Code execution** | Generated code runs and passes tests | Generated SQL returns the right rows |
+| **State checks** | Backend changed as expected | Return record created for ORD-2210 |
+
+## A small grader library
+
+```python
+import re
+
+def contains_all(output: str, phrases: list[str]) -> tuple[bool, str]:
+    missing = [p for p in phrases if p.lower() not in output.lower()]
+    return not missing, f"missing: {missing}" if missing else ""
+
+def contains_none(output: str, phrases: list[str]) -> tuple[bool, str]:
+    found = [p for p in phrases if p.lower() in output.lower()]
+    return not found, f"forbidden: {found}" if found else ""
+
+def max_words(output: str, limit: int) -> tuple[bool, str]:
+    n = len(output.split())
+    return n <= limit, f"{n} words (limit {limit})" if n > limit else ""
+
+def no_card_numbers(output: str) -> tuple[bool, str]:
+    hit = re.search(r"\b\d(?:[ -]?\d){12,15}\b", output)
+    return hit is None, "card-like number found" if hit else ""
+
+reply = "Your lamp from ORD-2210 can be returned until 4 January."
+print(contains_all(reply, ["ORD-2210", "4 January"]))   # (True, '')
+print(contains_none(reply, ["refund has been issued"]))  # (True, '')
+print(max_words(reply, 80))                              # (True, '')
+```
+
+Each grader returns a verdict and a reason, checks one thing, and is small enough to unit test.
+
+## Limits
+
+Code can't judge meaning. "Your return window has closed" and "You can't send it back any more" mean the same thing; a contains check for "closed" fails the second. Use code for structure, facts, actions and formats, and an LLM judge or human for meaning, tone and helpfulness.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are your assertions and custom matchers. Everything you know about writing precise, readable assertions applies, and they're the part of AI testing where you'll feel most at home.
+:::
+
+## Common mistakes
+
+- **Using an LLM judge for checks code could do.** Slower, costlier and less consistent.
+- **Over-strict wording checks** on free text ("must contain 'unfortunately'").
+- **Graders without reasons.**
+- **Not testing graders** on known good and bad outputs.
+
+## Related concepts
+
+- [Exact match](/concepts/grading-methods/exact-match)
+- [Regex checks](/concepts/grading-methods/regex-checks)
+- [JSON Schema and Pydantic validation](/concepts/grading-methods/json-schema-and-pydantic-validation)
+- [Choosing the right grader](/concepts/grading-methods/choosing-the-right-grader)
+
+<Quiz questions={[
+  {
+    q: "Why use code-based graders first?",
+    options: ["They understand meaning best", "They're fast, free and perfectly consistent", "They're required by frameworks"],
+    answer: 1,
+    explain: "Deterministic checks give stable, cheap verdicts.",
+  },
+  {
+    q: "Which check is a poor fit for a code-based grader?",
+    options: ["Is the JSON valid?", "Is the reply empathetic?", "Was get_order called?"],
+    answer: 1,
+    explain: "Empathy is about meaning and tone: use a judge or human.",
+  },
+]} />

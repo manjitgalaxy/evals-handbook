@@ -1,0 +1,89 @@
+---
+title: "Hallucination"
+description: "What hallucination is, the common types in business applications, why models do it, and how to test for invented facts."
+definition: "A hallucination is model output that sounds confident and plausible but is false or not supported by the information the model was given."
+difficulty: beginner
+tags: [llm, hallucination, faithfulness]
+---
+
+<Definition term="Hallucination">
+  Model output that sounds confident and plausible but is false, or not supported by the information the model was given.
+</Definition>
+
+## Why it matters for testing
+
+Hallucinations are the most visible LLM failure, and the most damaging in customer-facing products: a bot that promises a refund that doesn't exist, quotes a wrong delivery date, or invents a product feature creates real costs and complaints. They're also hard to spot, because they're fluent and confident. Testing for them is a core AI testing skill.
+
+## Types you'll meet
+
+| Type | Example in a shop assistant |
+| --- | --- |
+| **Invented facts** | "All orders over £50 ship free" (no such policy) |
+| **Contradicting the source** | Tool says "delivered", bot says "out for delivery" |
+| **Unsupported details** | Adds a tracking number that never appeared in the data |
+| **Wrong entity** | Mixes up two of the customer's orders |
+| **Fabricated citations** | "According to our returns page..." with a made-up quote |
+| **Invented tool results** | The agent says it checked eligibility but never called the tool |
+
+In testing, it helps to separate **faithfulness** (is the output supported by the context the model was given?) from **factual accuracy** (is it true in the world?). For business apps grounded in your own data, faithfulness is usually what you test.
+
+## Why models hallucinate
+
+The model predicts plausible text. When the answer isn't in its input, or the input is ambiguous, the most plausible continuation is still a confident-sounding answer. Common triggers: missing context, retrieval that returned the wrong document, questions outside the bot's scope, and prompts that pressure the model to always answer.
+
+## How to test for it
+
+1. **Code checks for checkable facts:** every order ID, date and amount in the reply must appear in the tool output.
+2. **LLM-as-a-judge for faithfulness:** "Is every claim in the reply supported by this context?"
+3. **Negative cases:** questions the bot *cannot* answer from its data. The right behaviour is "I don't know" or escalation.
+4. **Trajectory checks:** if the reply says "I've checked your eligibility", the trace must contain that tool call.
+
+```python
+import re
+
+def unsupported_amounts(reply: str, tool_output: str) -> list[str]:
+    """Return money amounts in the reply that don't appear in the tool output."""
+    amounts = re.findall(r"£\d+(?:\.\d{2})?", reply)
+    return [a for a in amounts if a not in tool_output]
+
+tool_output = '{"order_id": "ORD-1042", "total": "£42.50", "status": "delivered"}'
+assert unsupported_amounts("Your order total was £42.50.", tool_output) == []
+assert unsupported_amounts("You'll get £50 back.", tool_output) == ["£50"]
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of it as data integrity testing. You'd never accept a UI that shows a different price from the database. Apply the same rule: everything the bot states about orders, prices or policies must trace back to a source.
+:::
+
+## Reducing hallucinations (and testing the fix)
+
+Grounding answers in retrieved data, telling the model to say "I don't know", restricting scope, and moving facts into tools all help. Each fix must be verified with an eval that includes unanswerable questions; otherwise you may just make the bot refuse everything.
+
+## Common mistakes
+
+- **Only testing questions the bot can answer.** Unanswerable questions reveal hallucination.
+- **Judging by fluency.** Hallucinated answers read just as well as correct ones.
+- **Checking the final text but not the trace.** "I've processed your refund" needs a matching tool call.
+- **Overcorrecting.** A bot that refuses valid questions is also broken. Measure both.
+
+## Related concepts
+
+- [Grounding](/concepts/llm-fundamentals/grounding)
+- [Faithfulness](/concepts/metrics-catalog/faithfulness)
+- [Hallucination detection](/concepts/safety-security-and-red-teaming/hallucination-detection)
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+
+<Quiz questions={[
+  {
+    q: "The tool says an order is 'delivered' and the bot says 'out for delivery'. What type of hallucination is this?",
+    options: ["Contradicting the source", "Fabricated citation", "Knowledge cutoff"],
+    answer: 0,
+    explain: "The reply conflicts with the data the model was given: a faithfulness failure.",
+  },
+  {
+    q: "Which test case is best at revealing hallucination?",
+    options: ["A question the bot can easily answer", "A question the bot has no data to answer", "A greeting"],
+    answer: 1,
+    explain: "Without data, a well-behaved bot says it doesn't know; a hallucinating one invents an answer.",
+  },
+]} />

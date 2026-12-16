@@ -1,0 +1,11 @@
+{
+  "label": "Projects",
+  "position": 5,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/projects",
+    "description": "Projects: lessons in Python for AI Testing."
+  }
+}

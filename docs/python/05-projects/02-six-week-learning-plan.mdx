@@ -1,0 +1,59 @@
+---
+title: "6-week learning plan"
+slug: six-week-learning-plan
+description: "A week-by-week plan to go from Python basics to a working agent eval suite in CI, with a small project at the end of each week."
+definition: "A six-week, project-based route through this Python track, about 5 to 7 hours a week, ending with a mini agent eval suite running in CI."
+difficulty: beginner
+tags: [python, learning-plan]
+---
+
+<Definition term="6-week plan">
+  A project-based route through this track, about 5 to 7 hours a week, ending with a mini agent eval suite running in CI.
+</Definition>
+
+## How to use this plan
+
+Each week has lessons to read and one small project. Do the project even if it feels too easy: typing and debugging real code is where the learning happens. If a week takes longer, take longer. The order matters more than the speed.
+
+| Week | Focus | Lessons | Build this |
+| --- | --- | --- | --- |
+| **1** | Setup and basics | [Setup](/python/getting-started/setup-python-venv-and-pip), [REPL](/python/getting-started/the-python-repl), [Variables and strings](/python/python-basics/variables-types-and-strings), [f-strings](/python/python-basics/f-strings-and-multi-line-prompts), [Truthiness](/python/python-basics/truthiness-and-comparisons) | A script that checks a hard-coded support reply for an order ID and banned words |
+| **2** | Collections and functions | [Lists](/python/python-basics/lists), [Dicts](/python/python-basics/dicts), [Tuples and sets](/python/python-basics/tuples-and-sets), [Control flow](/python/python-basics/control-flow), [Functions](/python/python-basics/functions) | A `check_response()` grader and a pass-rate report over a list of 10 test cases |
+| **3** | Classes, errors and files | [Classes and dataclasses](/python/python-basics/classes-and-dataclasses), [Exceptions and retries](/python/working-with-data/errors-exceptions-and-retries), [Files](/python/working-with-data/files-pathlib-json-jsonl-and-csv), [Project structure](/python/working-with-data/modules-imports-and-project-structure), [Secrets](/python/working-with-data/environment-variables-and-secrets) | Load test cases from JSONL into dataclasses, grade them, write results to CSV |
+| **4** | Calling LLMs | [requests](/python/python-for-llm-testing/calling-apis-with-requests), [The Anthropic SDK](/python/python-for-llm-testing/the-anthropic-sdk), [Pydantic](/python/python-for-llm-testing/type-hints-and-pydantic) | Call a model with one tool (`get_order`), assert the tool name and arguments, validate JSON output with Pydantic |
+| **5** | pytest and graders | [pytest](/python/python-for-llm-testing/pytest-asserts-fixtures-parametrize-and-markers), [Regex checks](/python/python-for-llm-testing/string-and-regex-checks-on-llm-output) | A parametrized pytest suite over your JSONL dataset, with an `llm` marker and a mocked-LLM unit test |
+| **6** | Scale and CI | [Async](/python/python-for-llm-testing/async-with-asyncio), [pandas](/python/python-for-llm-testing/pandas-for-eval-results), [Mini agent eval suite](/python/projects/mini-agent-eval-suite) | The full mini eval suite with an LLM judge, running in GitHub Actions, plus a run-to-run comparison |
+
+## Tips that make it stick
+
+- **Keep one repository** for all six weeks. By week 6 your early graders become parts of the final suite.
+- **Use cheap models while learning.** A small model such as `claude-haiku-5-5` is plenty for practice, and set a spending limit on your API account.
+- **Write failing tests on purpose.** Break a prompt, then check that your graders catch it. A grader that never fails isn't testing anything.
+- **Read the concepts alongside.** Pair weeks 4 to 6 with the [AI Testing](/concepts/start-here/what-is-ai-testing) section, especially evals, graders and LLM-as-a-judge.
+
+## After week 6
+
+- **Eval frameworks:** try [DeepEval](/tools/eval-frameworks/deepeval) for pytest-style LLM metrics, or [RAGAS](/tools/eval-frameworks/ragas) if you test RAG systems.
+- **Tracing and experiments:** send your runs to [LangSmith](/tools/tracing-and-eval-platforms/langsmith) or [Langfuse](/tools/tracing-and-eval-platforms/langfuse) to see every step of an agent and compare experiments.
+- **Agents:** build and test a small agent with the [Claude Agent SDK](/tools/agent-frameworks/claude-agent-sdk) or [LangGraph](/tools/agent-frameworks/langgraph).
+- **Real use cases:** work through the [Use Cases](/use-cases/start-here/how-to-read-a-use-case) section and write tests for one of them.
+
+## Related lessons
+
+- [How to use this guide](/python/getting-started/how-to-use-this-guide)
+- [Mini agent eval suite](/python/projects/mini-agent-eval-suite)
+
+<Quiz questions={[
+  {
+    q: "Why write a failing case on purpose?",
+    options: ["To lower costs", "To prove your graders actually catch bad output", "pytest requires one failure"],
+    answer: 1,
+    explain: "A grader that never fails might not be checking anything.",
+  },
+  {
+    q: "Which week introduces calling a model with a tool?",
+    options: ["Week 2", "Week 4", "Week 6"],
+    answer: 1,
+    explain: "Week 4 covers requests, the Anthropic SDK and Pydantic.",
+  },
+]} />

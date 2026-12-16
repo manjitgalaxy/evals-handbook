@@ -1,0 +1,98 @@
+---
+title: "Online evaluation"
+description: "Running graders continuously on live production traffic: which checks to run, sampling and cost, inline versus asynchronous evaluation, and acting on the results."
+definition: "Online evaluation means automatically grading live production traffic, usually a sample of traces, with reference-free checks such as faithfulness judges, policy rules and safety classifiers, to monitor quality after release."
+difficulty: intermediate
+tags: [production, online-evaluation, monitoring]
+---
+
+<Definition term="Online evaluation">
+  Automatically grading live production traffic (usually a sample of traces) with reference-free checks such as faithfulness judges, policy rules and safety classifiers, to monitor quality after release.
+</Definition>
+
+## Why it matters for testing
+
+Offline evals test the cases you thought of. Production brings the ones you didn't: new products, seasonal questions, unusual phrasing, a changed backend, a model update. Online evaluation is how you notice that faithfulness dropped from 97% to 89% on Tuesday afternoon, before the complaints pile up.
+
+## What to run online
+
+Online graders can't use reference answers, so they're reference-free:
+
+| Check | Grader | Cost |
+| --- | --- | --- |
+| Valid structured output | Schema validation | Free |
+| PII, card numbers, internal codes in replies | Regex | Free |
+| Forbidden actions (refund without eligibility) | Trajectory rule on spans | Free |
+| Faithfulness to tool output / context | LLM judge | Per call |
+| Answer relevancy | LLM judge | Per call |
+| Toxicity, harmful content | Moderation classifier | Low |
+| Resolution / escalation | Session-level rule or judge | Varies |
+
+## Inline vs asynchronous
+
+| | Inline (guardrail) | Asynchronous (online eval) |
+| --- | --- | --- |
+| When | Before the reply is sent | After, in the background |
+| Can block bad output | Yes | No |
+| Adds latency | Yes | No |
+| Typical checks | Fast code checks, safety classifiers | Judges, session-level analysis |
+
+Many teams run cheap checks inline and everything else asynchronously.
+
+## Sampling and cost
+
+Judges on every trace can cost more than the product itself. Typical strategy:
+
+- Code checks on **100%** of traffic.
+- Judges on a **random sample** (for example 5%) for unbiased rates.
+- Judges on **100% of risky traffic**: thumbs-down, escalations, refunds, new features.
+
+```python
+import random
+
+def should_judge(trace: dict, rate: float = 0.05) -> bool:
+    risky = trace.get("feedback") == "down" or "issue_refund" in trace.get("tools", [])
+    return risky or random.random() < rate
+```
+
+Report the random-sample rate and the risky-traffic rate separately, so targeted sampling doesn't distort your headline numbers.
+
+## Acting on results
+
+- **Dashboards** of scores over time, by feature and version.
+- **Alerts** on drops and on any zero-tolerance violation.
+- **Queues** of low-scoring traces for human review.
+- **New dataset items** from confirmed failures.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's synthetic monitoring and production assertions combined: you keep testing after release, on the real traffic, with checks that don't need a known expected value.
+:::
+
+## Common mistakes
+
+- **No online evaluation,** relying on complaints.
+- **Judging 100% of traffic** without considering cost.
+- **Mixing sampled and targeted results** into one misleading rate.
+- **Online judges never calibrated** on production data.
+
+## Related concepts
+
+- [Offline vs online evals](/concepts/evaluation-fundamentals/offline-vs-online-evals)
+- [Reference-based vs reference-free judging](/concepts/grading-methods/reference-based-vs-reference-free-judging)
+- [Monitoring dashboards and alerts](/concepts/production-monitoring/monitoring-dashboards-and-alerts)
+- [Input and output guardrails](/concepts/safety-security-and-red-teaming/input-and-output-guardrails)
+
+<Quiz questions={[
+  {
+    q: "Why must online graders be reference-free?",
+    options: ["They're cheaper", "Production traffic has no expected answers", "References are too long"],
+    answer: 1,
+    explain: "You don't know the right answer for live traffic in advance.",
+  },
+  {
+    q: "Which check suits running inline before the reply is sent?",
+    options: ["A slow multi-step judge", "A fast regex for card numbers", "Weekly human review"],
+    answer: 1,
+    explain: "Inline checks must be fast.",
+  },
+]} />

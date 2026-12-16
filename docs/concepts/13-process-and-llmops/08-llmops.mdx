@@ -1,0 +1,83 @@
+---
+title: "LLMOps"
+description: "The practices and tooling for running LLM applications reliably in production (prompt and model management, evaluation, observability, deployment, cost control and governance) and where testing fits in."
+definition: "LLMOps is the set of practices, processes and tools for developing, deploying, monitoring and maintaining LLM-based applications in production, covering prompt and model management, evaluation, observability, release management, cost control and governance."
+difficulty: beginner
+tags: [process, llmops]
+---
+
+<Definition term="LLMOps">
+  The practices, processes and tools for developing, deploying, monitoring and maintaining LLM-based applications in production: prompt and model management, evaluation, observability, release management, cost control and governance.
+</Definition>
+
+## Why it matters for testing
+
+LLMOps is the umbrella that connects almost every lesson in this course. Testing isn't a separate phase in it; evaluation runs through every part, from the first prompt draft to production monitoring. Knowing the overall picture helps you explain where testing adds value, which tools fit where, and what a mature setup looks like.
+
+## The building blocks
+
+| Area | What it covers | Lessons |
+| --- | --- | --- |
+| **Prompt and config management** | Versioned prompts, models, parameters, tools | [Prompt management](/concepts/process-and-llmops/prompt-management-and-versioning) |
+| **Evaluation** | Datasets, graders, experiments, CI gates | [The eval lifecycle](/concepts/process-and-llmops/the-eval-lifecycle) |
+| **Observability** | Traces, metrics, feedback | [Trace](/concepts/observability-and-tracing/trace) |
+| **Deployment** | Canaries, A/B tests, rollback | [Canary and shadow deployments](/concepts/production-monitoring/canary-and-shadow-deployments) |
+| **Monitoring** | Online evals, drift, alerts | [Online evaluation](/concepts/production-monitoring/online-evaluation) |
+| **Cost and performance** | Budgets, caching, model choice | [Cost and latency budgets](/concepts/production-monitoring/cost-and-latency-budgets) |
+| **Safety and governance** | Guardrails, red teaming, access control, audit, data retention | [Red teaming](/concepts/safety-security-and-red-teaming/red-teaming) |
+| **Human review** | Annotation queues, expert review | [Human review workflows](/concepts/process-and-llmops/human-review-workflows) |
+
+## LLMOps vs MLOps
+
+| | MLOps | LLMOps |
+| --- | --- | --- |
+| Main artefact | Trained model | Prompts, chains, agents around a (usually hosted) model |
+| Change you ship most | Retrained models | Prompt, tool and config changes |
+| Evaluation | Metrics on held-out data | Evals with judges, rubrics, human review, online evals |
+| Observability focus | Feature and prediction drift | Traces of multi-step calls, tokens, cost |
+| Big risks | Data drift, training bugs | Hallucination, prompt injection, tool misuse, cost spikes |
+
+## A maturity path
+
+1. **Ad hoc:** prompts in code, manual checks, logs only.
+2. **Basic:** versioned prompts, a small eval dataset, tracing in place.
+3. **Repeatable:** evals in CI with gates, calibrated judges, dashboards and alerts.
+4. **Continuous:** online evals, feedback loops into datasets, canary releases, regular red teaming, cost budgets.
+
+Most teams don't need everything on day one. Tracing and a small eval set early on pay off fastest.
+
+## Tools
+
+Platforms such as LangSmith, Langfuse, Braintrust, Arize Phoenix, W&B Weave and MLflow combine several of these areas (tracing, datasets, experiments, prompt management). Frameworks such as promptfoo, DeepEval, RAGAS and Inspect focus on evaluation. The [Tools](/tools/overview/choosing-a-tool) section compares them.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+LLMOps is to LLM apps what DevOps and CI/CD are to ordinary software, with evaluation playing the role that automated testing plays there. Your testing experience is directly relevant, and needed.
+:::
+
+## Common mistakes
+
+- **Treating LLMOps as just a tool purchase.**
+- **Adding tooling before defining what "good" means.**
+- **No tracing until after the first incident.**
+- **Ignoring cost and governance until they become problems.**
+
+## Related concepts
+
+- [The eval lifecycle](/concepts/process-and-llmops/the-eval-lifecycle)
+- [Evals in CI/CD](/concepts/process-and-llmops/evals-in-ci-cd)
+- [Choosing a tool](/tools/overview/choosing-a-tool)
+
+<Quiz questions={[
+  {
+    q: "Which change do LLM teams ship most often?",
+    options: ["Retrained models", "Prompt, tool and configuration changes", "New GPUs"],
+    answer: 1,
+    explain: "Most LLM apps use hosted models and iterate on everything around them.",
+  },
+  {
+    q: "What usually pays off fastest early in LLMOps?",
+    options: ["Tracing and a small eval dataset", "A complex A/B platform", "Fine-tuning"],
+    answer: 0,
+    explain: "Visibility and basic evals help immediately.",
+  },
+]} />

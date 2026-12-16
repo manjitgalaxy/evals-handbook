@@ -1,0 +1,125 @@
+---
+title: "Files: pathlib, JSON, JSONL and CSV"
+description: "Read and write eval datasets and results: pathlib for paths, json for config and results, JSONL for golden datasets and logs, csv for reports."
+definition: "Eval datasets and results live in files: JSON for single documents, JSONL (one JSON object per line) for datasets and logs, and CSV for reports; pathlib handles paths on every OS."
+difficulty: beginner
+tags: [python, files, datasets]
+---
+
+<Definition term="JSONL (JSON Lines)">
+  A text format with one JSON object per line. It is the standard format for eval datasets and agent logs, because you can append and stream records one at a time.
+</Definition>
+
+## Why it matters for testing
+
+Golden datasets are usually JSONL files, configs are JSON, and results often end up in CSV so a manager can open them in Excel. Reading and writing these correctly, on Windows and Mac, is basic eval plumbing.
+
+## Paths with pathlib
+
+```python
+from pathlib import Path
+
+data_dir = Path("evals") / "datasets"        # works on Windows and Mac
+data_dir.mkdir(parents=True, exist_ok=True)
+
+for f in data_dir.glob("*.jsonl"):
+    print(f.name)
+
+Path("results/run_01.json").exists()
+```
+
+Use `with open(...)` for files. `with` closes the file automatically, like Java's try-with-resources.
+
+## JSON
+
+`json.load` reads a file into dicts and lists; `json.dump` writes them back.
+
+```python
+import json
+
+results = [{"case_id": "TC-001", "passed": True, "latency_s": 1.2}]
+Path("results").mkdir(exist_ok=True)
+
+with open("results/run_01.json", "w", encoding="utf-8") as f:
+    json.dump(results, f, indent=2)           # Python -> file
+
+with open("results/run_01.json", encoding="utf-8") as f:
+    loaded = json.load(f)                     # file -> Python
+
+json.loads('{"a": 1}')                        # string -> dict (note the 's')
+json.dumps({"a": 1})                          # dict -> string
+```
+
+## JSONL
+
+One JSON object per line:
+
+```text
+{"id": "TC-001", "input": "Where is my order ORD-1042?", "expected_tool": "get_order"}
+{"id": "TC-002", "input": "Cancel order ORD-2210", "expected_tool": "update_order"}
+```
+
+```python
+def load_jsonl(path):
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+def append_jsonl(path, record):
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record) + "\n")
+
+# cases = load_jsonl("evals/datasets/orders_golden.jsonl")
+```
+
+Appending one line per result means a crashed run still keeps everything written so far.
+
+## CSV
+
+For results that someone will open in a spreadsheet:
+
+```python
+import csv
+
+with open("results/summary.csv", "w", newline="", encoding="utf-8") as f:
+    writer = csv.DictWriter(f, fieldnames=["case_id", "passed", "latency_s"])
+    writer.writeheader()
+    writer.writerows(results)                 # list of dicts
+
+with open("results/summary.csv", encoding="utf-8") as f:
+    rows = list(csv.DictReader(f))            # each row is a dict of strings
+```
+
+Values read from CSV are always strings: `rows[0]["passed"]` is `"True"`, not `True`.
+
+:::tip[For testers coming from Java / JavaScript]
+This is the data-file side of a data-driven framework: JSONL replaces the Excel or CSV sheet behind your `@DataProvider`. `pathlib.Path` is `java.nio.file.Path`; `json` is Jackson or `JSON.parse` / `JSON.stringify`.
+:::
+
+## Common mistakes
+
+- **Leaving out `encoding="utf-8"`.** On Windows, special characters (names with accents, symbols like µ or €) can then fail to read.
+- **Forgetting `newline=""`** when writing CSV on Windows, which adds blank lines between rows.
+- **Pretty-printing JSONL.** Each record must stay on one line.
+- **Hard-coding `\` or `/` in paths.** Use `Path("a") / "b"`.
+- **Trusting CSV types.** Convert strings back to numbers and booleans after reading.
+
+## Related lessons
+
+- [Dicts](/python/python-basics/dicts)
+- [Golden dataset](/concepts/evaluation-fundamentals/golden-dataset)
+- [pandas for eval results](/python/python-for-llm-testing/pandas-for-eval-results)
+
+<Quiz questions={[
+  {
+    q: "What is the difference between json.load and json.loads?",
+    options: ["load reads from a file, loads parses a string", "loads is faster", "There is no difference"],
+    answer: 0,
+    explain: "The s stands for string.",
+  },
+  {
+    q: "Why is JSONL popular for eval results?",
+    options: ["It is smaller than CSV", "You can append one record per line, so partial runs are kept", "Excel opens it directly"],
+    answer: 1,
+    explain: "Appending a line per result is simple and crash-safe.",
+  },
+]} />

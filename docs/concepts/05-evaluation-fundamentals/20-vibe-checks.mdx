@@ -1,0 +1,84 @@
+---
+title: "Vibe checks"
+description: "What 'vibe checks' are, why manual spot-checking feels convincing but misleads, where it is still useful, and how to turn vibe checks into real evals."
+definition: "A vibe check is informal evaluation by trying a few prompts by hand and judging whether the output 'feels right', without a dataset, criteria or record of results."
+difficulty: beginner
+tags: [evals, process]
+---
+
+<Definition term="Vibe check">
+  Informal evaluation: trying a few prompts by hand and judging whether the output "feels right", with no dataset, criteria or record of results.
+</Definition>
+
+## Why it matters for testing
+
+Almost every LLM feature starts with vibe checks, and many ship on them alone. They feel convincing because the answers you see are fluent and plausible. But five hand-picked questions don't show how the system behaves across thousands of real ones, and nobody can repeat a vibe check after the next prompt change. Testers are often the people who turn vibes into evidence.
+
+## Why vibe checks mislead
+
+- **Small, biased samples:** people try the questions they expect to work.
+- **Fluency bias:** well-written wrong answers feel right.
+- **No baseline:** "it seems better" compared with what?
+- **No record:** you can't compare next week's version with this one.
+- **Variation:** one good answer may be followed by a bad one on the next run.
+- **Shifting standards:** what "good" means changes with the reviewer's mood and memory.
+
+## Where they're still useful
+
+Vibe checks aren't worthless. They're good for:
+
+- **Early exploration:** what does the model do with this kind of task at all?
+- **Discovering failure types:** noticing a problem you hadn't thought to test.
+- **Sanity checks** after a deploy, alongside automated evals.
+- **Experiencing the product** as a customer would.
+
+The rule: vibe checks *find* cases; evals *measure* them.
+
+## Turning vibe checks into evals
+
+1. **Write down every prompt you try**, and what you expected.
+2. **Note what felt wrong** in specific terms ("promised next-day delivery", "too long").
+3. **Save them as dataset cases** with expected behaviour.
+4. **Turn the "feel" into criteria:** each complaint becomes a grader.
+5. **Run them automatically** on every change.
+
+```text
+Vibe check note: "Asked about returning sale shoes — bot said yes, 30 days. Wrong!"
+
+Becomes:
+{"id": "ret-sale-01", "input": "Can I return shoes I bought in the sale?",
+ "must_contain": ["sale"], "must_not_contain": ["30 days"], "expected_decision": "not_returnable"}
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Vibe checks are exploratory testing without notes. Keep the exploration, add the notes, and convert findings into automated regression cases, exactly as you would with exploratory sessions on any product.
+:::
+
+## Common mistakes
+
+- **Shipping because "it looked good in the demo".**
+- **Throwing away the prompts you tried.** They're your first dataset.
+- **Judging a prompt change by trying it once.**
+- **Letting the most senior person's impression override eval results.**
+
+## Related concepts
+
+- [Eval](/concepts/evaluation-fundamentals/eval)
+- [Eval-driven development](/concepts/evaluation-fundamentals/eval-driven-development)
+- [Sourcing test cases](/concepts/building-eval-datasets/sourcing-test-cases)
+- [Playgrounds](/concepts/process-and-llmops/playgrounds)
+
+<Quiz questions={[
+  {
+    q: "What's the main weakness of a vibe check?",
+    options: ["It uses an LLM", "It relies on a few hand-picked examples with no criteria or record", "It's too slow"],
+    answer: 1,
+    explain: "Small, biased samples without criteria can't measure quality.",
+  },
+  {
+    q: "What's the best use of vibe checks?",
+    options: ["As the release gate", "To discover failure types and new test cases", "To replace evals"],
+    answer: 1,
+    explain: "Vibe checks find cases; evals measure them.",
+  },
+]} />

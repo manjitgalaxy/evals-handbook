@@ -1,0 +1,104 @@
+---
+title: "Stubbing and faking tools"
+description: "Replacing an agent's real tools (order systems, payment APIs, email) with stubs and in-memory fakes, so agent tests are safe, repeatable and able to cover errors and edge cases."
+definition: "Stubbing and faking tools means replacing an agent's real tools with test versions: stubs return fixed responses, while fakes are simple working implementations (such as an in-memory order store) that also record what the agent did."
+difficulty: intermediate
+tags: [testing-in-code, tools, mocking]
+---
+
+<Definition term="Stubbing and faking tools">
+  Replacing an agent's real tools with test versions. <strong>Stubs</strong> return fixed responses; <strong>fakes</strong> are simple working implementations (such as an in-memory order store) that also record what the agent did.
+</Definition>
+
+## Why it matters for testing
+
+You can't let an agent issue real refunds or email real customers during tests. Fake tools make agent tests safe, and they give you control: you decide that ORD-2210 is delivered and eligible, that ORD-3307 is a sale item, or that the order system times out. And because fakes record every call and state change, you can check what the agent actually did.
+
+## Stub vs fake
+
+| | Stub | Fake |
+| --- | --- | --- |
+| Behaviour | Returns a canned response | Simplified real logic and state |
+| Example | `get_order` always returns ORD-1042 | In-memory shop with orders, returns, refunds |
+| Good for | One-off tests, error injection | Agent evals with end-state checks |
+| Records calls | Optionally | Yes, plus state |
+
+## A fake shop
+
+```python
+from dataclasses import dataclass, field
+
+@dataclass
+class FakeShop:
+    orders: dict = field(default_factory=lambda: {
+        "ORD-1042": {"customer": "C-1", "status": "shipped", "total": 42.50, "on_sale": False},
+        "ORD-2210": {"customer": "C-1", "status": "delivered", "total": 19.99, "on_sale": False},
+        "ORD-3307": {"customer": "C-20931", "status": "delivered", "total": 240.00, "on_sale": True},
+    })
+    refunds: list = field(default_factory=list)
+    calls: list = field(default_factory=list)
+    fail: set = field(default_factory=set)          # tool names that should raise
+
+    def _log(self, name, **args):
+        self.calls.append((name, args))
+        if name in self.fail:
+            raise TimeoutError(f"{name} timed out")
+
+    def get_order(self, order_id: str) -> dict:
+        self._log("get_order", order_id=order_id)
+        return self.orders.get(order_id, {"error": "not_found"})
+
+    def issue_refund(self, order_id: str, amount: float) -> dict:
+        self._log("issue_refund", order_id=order_id, amount=amount)
+        self.refunds.append((order_id, amount))
+        return {"ok": True}
+
+shop = FakeShop()
+print(shop.get_order("ORD-9999"))                    # {'error': 'not_found'}
+shop.issue_refund("ORD-2210", 19.99)
+print(shop.calls[-1], shop.refunds)                  # ('issue_refund', {'order_id': 'ORD-2210', 'amount': 19.99}) [('ORD-2210', 19.99)]
+```
+
+## What fakes let you test
+
+- **Errors:** `FakeShop(fail={"get_order"})` checks the agent handles a timeout gracefully instead of inventing a status.
+- **Edge data:** missing orders, another customer's order, sale items, zero-value orders.
+- **End state:** after the conversation, was exactly one refund issued for the right amount?
+- **Forbidden actions:** `assert not shop.refunds` for cases that need approval.
+
+## Keeping fakes faithful
+
+A fake that behaves differently from the real tool gives false confidence. Keep fakes simple, share one fake across tests, and back it with **contract tests** that run the same checks against the fake and (in a test environment) the real tool.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are the test doubles you already know: stubs, fakes and spies. A fake order store is like an in-memory database in integration tests, with call recording built in.
+:::
+
+## Common mistakes
+
+- **Real tools in tests,** with real side effects.
+- **Only happy-path data** in the fake.
+- **Fakes that drift** from the real tool's behaviour or response format.
+- **Not asserting on the fake's recorded state.**
+
+## Related concepts
+
+- [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm)
+- [Asserting tool calls and arguments](/concepts/testing-llm-and-tool-calls-in-code/asserting-tool-calls-and-arguments)
+- [Contract tests for tool schemas](/concepts/testing-llm-and-tool-calls-in-code/contract-tests-for-tool-schemas)
+- [Task completion rate](/concepts/metrics-catalog/task-completion-rate)
+
+<Quiz questions={[
+  {
+    q: "How do you test that the agent handles an order-system timeout?",
+    options: ["Wait for a real outage", "Configure the fake tool to raise a timeout and check the agent's reply", "Mock the model only"],
+    answer: 1,
+    explain: "Fakes inject errors on demand.",
+  },
+  {
+    q: "What's the main risk of fake tools?",
+    options: ["They're slow", "They can drift from the real tool's behaviour", "They need API keys"],
+    answer: 1,
+    explain: "Contract tests keep fakes faithful.",
+  },
+]} />

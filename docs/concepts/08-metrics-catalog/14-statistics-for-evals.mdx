@@ -1,0 +1,102 @@
+---
+title: "Statistics for evals"
+description: "Just enough statistics to read eval results honestly: sample size, confidence intervals for pass rates, paired comparisons between versions, and avoiding false conclusions."
+definition: "Statistics for evals means using basic statistical tools (sample sizes, confidence intervals and paired comparisons) to judge whether a score or a difference between versions is real or could be noise."
+difficulty: intermediate
+tags: [metrics, statistics]
+---
+
+<Definition term="Statistics for evals">
+  Using basic statistical tools (sample sizes, confidence intervals and paired comparisons) to judge whether a score, or a difference between versions, is real or could just be noise.
+</Definition>
+
+## Why it matters for testing
+
+"The new prompt scores 88% versus 85%" sounds like progress. With 40 test cases, that's a difference of about one case, well within normal variation. Without some statistics, teams ship changes that did nothing and reject changes that helped. You don't need a statistics degree: a few habits cover most situations.
+
+## Pass rates have error bars
+
+A pass rate measured on n cases is an estimate. A simple 95% confidence interval (the Wilson interval works well even for small samples):
+
+```python
+import math
+
+def wilson_interval(passes: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    p = passes / n
+    denom = 1 + z**2 / n
+    centre = (p + z**2 / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z**2 / (4 * n**2)) / denom
+    return centre - half, centre + half
+
+for n in (40, 400):
+    lo, hi = wilson_interval(round(0.85 * n), n)
+    print(f"n={n}: 85% (95% CI {lo:.0%}–{hi:.0%})")
+# n=40: 85% (95% CI 71%–93%)
+# n=400: 85% (95% CI 81%–88%)
+```
+
+With 40 cases, "85%" really means "somewhere between about 71% and 93%". With 400 cases, the range narrows to a few points.
+
+## Rough sample-size intuition
+
+| Cases | One case is worth | Differences you can reliably see |
+| --- | --- | --- |
+| 20 | 5 points | Only very large ones |
+| 100 | 1 point | Roughly 10+ points |
+| 400 | 0.25 points | Roughly 5 points |
+| 1,000+ | 0.1 points | A few points |
+
+Small slices inherit this problem: a 15-case language slice can swing wildly.
+
+## Comparing two versions: use paired comparisons
+
+When both versions run on the **same cases**, compare case by case. What matters is the cases that changed:
+
+```text
+                 new passes   new fails
+old passes          310           8      ← regressions
+old fails            22          60      ← fixes
+```
+
+22 fixes vs 8 regressions on the same 400 cases is much stronger evidence than comparing two independent pass rates. A paired test such as McNemar's test (available in statistics libraries) turns this table into a p-value; the simple version is to ask whether fixes clearly outnumber regressions, and to read the regressions anyway.
+
+## Other habits
+
+- **Repeat runs** to see how much scores move with no change at all (your noise floor).
+- **Report counts with rates:** "88% (352/400)", never just "88%".
+- **Don't test many slices and celebrate the one that improved:** with enough slices, some will move by chance.
+- **Decide the comparison before looking at results.**
+- **Practical significance:** a real but tiny improvement may not be worth extra cost or latency.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's the same reasoning as performance testing: one fast run doesn't prove a speed-up; you look at distributions and repeat runs. Treat a 2-point eval change on a small dataset the way you'd treat a 2% latency change on one run.
+:::
+
+## Common mistakes
+
+- **Reading small differences on small datasets as real.**
+- **Comparing independent rates** when a paired, case-by-case comparison is available.
+- **Rates without counts.**
+- **Cherry-picking slices.**
+
+## Related concepts
+
+- [Experiment](/concepts/evaluation-fundamentals/experiment)
+- [Dataset slices](/concepts/building-eval-datasets/dataset-slices)
+- [Comparing experiments](/concepts/process-and-llmops/comparing-experiments)
+- [pass@k and pass^k](/concepts/evaluation-fundamentals/pass-at-k-and-pass-hat-k)
+
+<Quiz questions={[
+  {
+    q: "Version B scores 88% vs A's 85% on 40 cases. What's the most honest conclusion?",
+    options: ["B is better", "The difference could easily be noise; more cases or repeated runs are needed", "A is better"],
+    answer: 1,
+    explain: "With 40 cases, 3 points is about one case.",
+  },
+  {
+    q: "Why are paired comparisons better than comparing two overall pass rates?",
+    options: ["They're faster", "They look at which specific cases flipped, removing noise from case difficulty", "They always show improvement"],
+    answer: 1,
+    explain: "Same cases, case-by-case changes: much stronger evidence.",
+  },
+]} />

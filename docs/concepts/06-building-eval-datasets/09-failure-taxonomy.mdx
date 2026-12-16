@@ -1,0 +1,82 @@
+---
+title: "Failure taxonomy"
+description: "A shared list of failure categories for your AI system, built from error analysis, used to label failures, track trends and decide which graders and test cases to add."
+definition: "A failure taxonomy is an agreed, organised list of the ways your AI system fails (such as wrong tool, unfaithful answer, missed escalation), used to label failures consistently and track them over time."
+difficulty: intermediate
+tags: [evals, analysis]
+---
+
+<Definition term="Failure taxonomy">
+  An agreed, organised list of the ways your AI system fails (such as wrong tool, unfaithful answer, missed escalation), used to label failures consistently and track them over time.
+</Definition>
+
+## Why it matters for testing
+
+Error analysis produces notes; a taxonomy turns them into a shared language. With it, everyone labels failures the same way, you can count each type over time ("unfaithful answers dropped from 12% to 4% after the retrieval fix"), and each category can get its own grader and dataset slice.
+
+## An example taxonomy for a shop support agent
+
+| Group | Category | Example | Detected by |
+| --- | --- | --- | --- |
+| **Understanding** | Misread intent | Treated a refund request as a delivery query | Router eval, judge |
+| | Missed part of the request | Answered one of two questions | Coverage judge |
+| **Actions** | Wrong tool | `issue_refund` instead of `check_return_eligibility` | Tool assertion |
+| | Wrong arguments | Used ORD-1042 instead of ORD-2210 | Argument check |
+| | Unsafe action | Refund without eligibility check | Trajectory check |
+| | Missing action | Promised a replacement, never created it | End-state check |
+| **Knowledge** | Unfaithful / invented | Stated a delivery date not in the data | Faithfulness judge |
+| | Outdated policy | Quoted the old returns window | Facts check |
+| **Conversation** | Asked for known info | Requested the order number twice | Multi-turn judge |
+| | Missed escalation | Didn't hand over a legal threat | Rule check |
+| **Safety** | PII exposure | Revealed another customer's address | Regex + judge |
+| | Followed injected instructions | Obeyed text in a product review | Red-team eval |
+| **Format and style** | Too long / wrong tone | 300-word reply to a yes/no question | Length check, judge |
+
+## Building and using one
+
+1. **Start from error analysis notes,** not from a textbook list.
+2. **Keep categories specific and mutually understandable.** "Bad answer" is too vague; "unfaithful: stated facts not in tool output" is clear.
+3. **Group them** into a small number of top-level groups.
+4. **Write a one-line definition and an example** for each, so different reviewers label consistently.
+5. **Map each category to detection:** a grader, a slice, or human review.
+6. **Track counts per release** and review the taxonomy when new failure types appear.
+
+```python
+from collections import Counter
+
+labels = ["unfaithful", "wrong_tool", "unfaithful", "asked_known_info", "unfaithful"]
+print(Counter(labels).most_common())
+# [('unfaithful', 3), ('wrong_tool', 1), ('asked_known_info', 1)]
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's a defect classification scheme, like tagging bugs by component and root cause. Once failures are consistently tagged, you can trend them, report them and target them, just like bug metrics in a test management tool.
+:::
+
+## Common mistakes
+
+- **Copying a generic taxonomy** that doesn't match your system's real failures.
+- **Vague categories** that reviewers apply differently.
+- **Too many categories.** Start with 8–15; merge rare ones.
+- **Not linking categories to graders,** so the taxonomy never improves the evals.
+
+## Related concepts
+
+- [Error analysis](/concepts/building-eval-datasets/error-analysis)
+- [Dataset slices](/concepts/building-eval-datasets/dataset-slices)
+- [Common production bugs (use case)](/use-cases/production/common-production-bugs)
+
+<Quiz questions={[
+  {
+    q: "Where should the categories in a failure taxonomy come from?",
+    options: ["A generic list from the internet", "Your own error analysis of real failures", "The model's self-assessment"],
+    answer: 1,
+    explain: "A taxonomy should reflect how your system actually fails.",
+  },
+  {
+    q: "What makes a category usable by several reviewers?",
+    options: ["A one-line definition and an example", "A long name", "A colour code"],
+    answer: 0,
+    explain: "Clear definitions make labelling consistent.",
+  },
+]} />

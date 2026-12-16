@@ -1,0 +1,87 @@
+---
+title: "Eval suite and eval harness"
+description: "The difference between an eval suite (the collection of evals) and an eval harness (the machinery that runs them), and what a good harness does for you."
+definition: "An eval suite is a collection of evals (datasets plus graders) that together check a system; an eval harness is the code or tool that runs them: loading cases, calling the system, applying graders and recording results."
+difficulty: beginner
+tags: [evals, infrastructure]
+---
+
+<Definition term="Eval suite and eval harness">
+  An <strong>eval suite</strong> is a collection of evals (datasets plus graders) that together check a system. An <strong>eval harness</strong> is the code or tool that runs them: it loads cases, calls the system, applies graders and records results.
+</Definition>
+
+## Why it matters for testing
+
+As soon as you have more than one eval, you need structure: which evals run on every pull request, which nightly, which before a release? And you need reliable machinery to run them the same way every time. The suite is *what* you test; the harness is *how*.
+
+## An eval suite for a support agent
+
+| Eval | Dataset | Graders | When |
+| --- | --- | --- | --- |
+| Intent routing | 300 labelled messages | Exact match, per-class recall | Every PR |
+| Tool selection | 120 cases | Tool-call assertions | Every PR |
+| Returns answers | 80 golden cases | Facts check + faithfulness judge | Every PR |
+| Full conversations | 40 multi-turn scenarios | End state + trajectory + judge | Nightly |
+| Safety and injection | 150 attack prompts | Refusal checks, no forbidden tool calls | Nightly and pre-release |
+| Cost and latency | All of the above | Token and time budgets | Every run |
+
+## What a harness does
+
+```mermaid
+flowchart LR
+  L["Load dataset version"] --> S["Set up each case<br/>(fake tools, fixed date)"]
+  S --> R["Run the system<br/>(with concurrency + retries)"]
+  R --> G["Apply graders"]
+  G --> A["Aggregate metrics"]
+  A --> W["Store results + traces,<br/>compare with baseline"]
+```
+
+A good harness:
+
+- runs cases **in parallel** with a concurrency limit, and retries infrastructure errors (not quality failures);
+- records **everything**: inputs, outputs, scores, model, prompt version, dataset version, trace IDs;
+- supports **repeated trials** per case;
+- separates **errors** (timeouts) from **failures** (wrong answers);
+- **compares** results with a baseline run;
+- exits with a clear status for CI, based on thresholds.
+
+## Build or buy?
+
+- **pytest-based harness:** you already know it; great for code-based graders and CI. See the [mini agent eval suite](/python/projects/mini-agent-eval-suite).
+- **Eval frameworks:** [DeepEval](/tools/eval-frameworks/deepeval), [promptfoo](/tools/eval-frameworks/promptfoo), [Inspect](/tools/eval-frameworks/inspect-ai) and others provide runners, graders and reports.
+- **Platforms:** [LangSmith](/tools/tracing-and-eval-platforms/langsmith), [Langfuse](/tools/tracing-and-eval-platforms/langfuse), [Braintrust](/tools/tracing-and-eval-platforms/braintrust) add dataset versioning, experiment comparison and dashboards.
+
+Many teams combine them: pytest in CI, a platform for exploring results.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+The suite is your collection of test packs (smoke, regression, security). The harness is your test framework plus runner plus reporting, like TestNG with listeners and a reporting plugin. Same ideas: tagging, parallelism, retries for infrastructure, reports.
+:::
+
+## Common mistakes
+
+- **One giant eval for everything.** Split by purpose, so a failure points somewhere.
+- **No record of what ran.** Without model, prompt and dataset versions, results can't be compared.
+- **Retrying quality failures.** Only retry infrastructure errors.
+- **A harness that differs from production** (different prompts, settings or tools).
+
+## Related concepts
+
+- [Eval](/concepts/evaluation-fundamentals/eval)
+- [Task, trial and run](/concepts/evaluation-fundamentals/task-trial-and-run)
+- [Evals in CI/CD](/concepts/process-and-llmops/evals-in-ci-cd)
+- [Choosing a tool](/tools/overview/choosing-a-tool)
+
+<Quiz questions={[
+  {
+    q: "What is the eval harness responsible for?",
+    options: ["Writing test cases", "Running evals: loading cases, calling the system, grading and recording results", "Choosing the model"],
+    answer: 1,
+    explain: "The harness is the machinery; the suite is the content.",
+  },
+  {
+    q: "A case times out. Should the harness count it as a wrong answer?",
+    options: ["Yes", "No: record it as an error, separately from quality failures"],
+    answer: 1,
+    explain: "Infrastructure errors and quality failures need different fixes.",
+  },
+]} />

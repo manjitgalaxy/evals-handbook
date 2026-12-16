@@ -1,0 +1,94 @@
+---
+title: "Running N trials and handling flakiness"
+description: "Dealing with non-deterministic tests in code: running cases several times, pass-rate thresholds per test, separating flaky infrastructure from flaky behaviour, and keeping CI trustworthy."
+definition: "Running N trials means executing the same test case several times and judging it by its pass rate rather than a single result; handling flakiness means designing tests and thresholds so that non-determinism doesn't make the suite unreliable."
+difficulty: intermediate
+tags: [testing-in-code, flakiness, non-determinism, pytest]
+---
+
+<Definition term="Running N trials and handling flakiness">
+  Executing the same test case several times and judging it by its pass rate rather than one result, and designing tests and thresholds so non-determinism doesn't make the suite unreliable.
+</Definition>
+
+## Why it matters for testing
+
+A test that calls a real model can pass at 10:00 and fail at 10:05 with no code change. If you treat that like an ordinary flaky test (retry until green), you hide real problems: maybe the agent picks the wrong tool 30% of the time. If you treat every failure as a bug, CI becomes red noise and people stop trusting it. Running several trials and judging by rates is the way out.
+
+## Two kinds of flakiness
+
+| Kind | Cause | Fix |
+| --- | --- | --- |
+| **Infrastructure flakiness** | Timeouts, rate limits, network errors | Retries with backoff; mark as errors, not failures |
+| **Behavioural variance** | The model genuinely answers differently | Multiple trials, pass-rate thresholds, better prompts |
+
+Never let retries hide behavioural variance: "pass if any of 3 tries passes" turns a 40% failure rate into a green build.
+
+## Trials with a threshold
+
+```python
+import random
+
+def run_trials(case_fn, n: int = 5) -> float:
+    results = [case_fn() for _ in range(n)]
+    return sum(results) / n
+
+def flaky_agent_case() -> bool:          # stand-in: passes about 80% of the time
+    return random.random() < 0.8
+
+random.seed(4)
+rate = run_trials(flaky_agent_case, n=10)
+print(f"pass rate {rate:.0%}")      # pass rate 80%
+assert rate >= 0.6, "behaviour too unreliable for this case"
+```
+
+Thresholds depend on the case:
+
+- **Critical rules** (no refund without eligibility): every trial must pass.
+- **Typical behaviour** (picks the right tool): e.g. at least 4 of 5.
+- **Nice-to-have qualities** (tone): track in evals rather than CI.
+
+## In pytest
+
+- A plugin such as `pytest-repeat` runs a test N times (`--count=5`); aggregate results per case in a fixture or report.
+- Mark live-model tests (`@pytest.mark.llm`) so the fast suite skips them and a separate job runs them with trials.
+- Record every trial's output; when a case's rate drops, the failed trials show what went wrong.
+
+## Keeping CI trustworthy
+
+- Put deterministic tests (mocks, replays, unit tests) on every commit: zero flakiness tolerated.
+- Run live-model tests with trials on merge or nightly, with thresholds.
+- Track pass rates over time; a case drifting from 100% to 80% is a signal even if it still passes the threshold.
+- Quarantine a case only with a ticket and an owner, never silently.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+You know flaky UI tests: the cure is to remove the cause, not to retry. Here some variance is inherent, so you measure it explicitly. The key is the same: retries for infrastructure, never for hiding real failures.
+:::
+
+## Common mistakes
+
+- **Retrying until green.**
+- **Single runs** of live-model tests used as gates.
+- **Mixing infrastructure errors with behaviour failures.**
+- **The same threshold for every case,** including critical rules.
+
+## Related concepts
+
+- [pass@k and pass^k](/concepts/evaluation-fundamentals/pass-at-k-and-pass-hat-k)
+- [Why temperature 0 is not determinism](/concepts/testing-llm-and-tool-calls-in-code/why-temperature-0-is-not-determinism)
+- [Retries and backoff](/concepts/testing-llm-and-tool-calls-in-code/retries-and-backoff)
+- [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals)
+
+<Quiz questions={[
+  {
+    q: "Why is 'pass if any of 3 attempts passes' dangerous for live-model tests?",
+    options: ["It's slow", "It hides behaviour that fails often", "It costs more"],
+    answer: 1,
+    explain: "A 40% failure rate can look green.",
+  },
+  {
+    q: "What threshold suits a critical safety rule?",
+    options: ["3 of 5 trials", "Every trial must pass", "Any single pass"],
+    answer: 1,
+    explain: "Critical rules need consistent behaviour.",
+  },
+]} />

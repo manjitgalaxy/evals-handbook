@@ -1,0 +1,88 @@
+---
+title: "Grounding"
+description: "How grounding ties model answers to trusted data from tools, databases and documents, and how to test that answers stay grounded."
+definition: "Grounding means giving the model trusted source data (tool results, database records, retrieved documents) and requiring its answer to be based on that data rather than on its general knowledge."
+difficulty: beginner
+tags: [llm, grounding, faithfulness]
+---
+
+<Definition term="Grounding">
+  Giving the model trusted source data (tool results, database records, retrieved documents) and requiring its answer to be based on that data instead of its general knowledge.
+</Definition>
+
+## Why it matters for testing
+
+Grounding is the main defence against hallucination in business applications. A shop assistant should answer "where is my order?" from the order system, and "can I return this?" from the actual returns policy, not from what returns policies usually say. As a tester you check two things: that the right source data reaches the model, and that the answer sticks to it.
+
+## Ways to ground a model
+
+| Method | Example |
+| --- | --- |
+| **Tool calls** | The agent calls `get_order("ORD-1042")` and answers from the result |
+| **Retrieval (RAG)** | Relevant sections of the returns policy are added to the prompt |
+| **Data in the prompt** | The customer's profile is inserted into a summary prompt |
+| **Instructions** | "Answer only from the provided data. If it's not there, say you don't know." |
+
+## Grounding can fail in two places
+
+```mermaid
+flowchart LR
+  Q["Customer question"] --> S["Get source data<br/>(tool, retrieval)"]
+  S --> G["Model generates answer"]
+  S -. "wrong or missing data" .-> F1["Retrieval / tool failure"]
+  G -. "ignores or adds to data" .-> F2["Faithfulness failure"]
+```
+
+1. **Source failure:** the right data never reached the model (retrieval found the wrong document, the tool returned an error, the wrong order was fetched).
+2. **Generation failure:** the data was there, but the model ignored it, contradicted it or added things.
+
+Testing each separately tells you what to fix.
+
+## What to test
+
+- **Source:** for each eval question, was the right document retrieved or the right tool called with the right arguments?
+- **Faithfulness:** is every claim in the answer supported by the source data?
+- **Coverage:** did the answer use the important facts, not just avoid wrong ones?
+- **Missing data:** when the source has no answer, does the model say so instead of guessing?
+- **Conflicts:** when the data contradicts the model's general knowledge (an unusual 14-day returns window), does the model follow the data?
+
+```python
+def test_answer_follows_shop_policy_not_general_knowledge(agent):
+    # Our policy is unusual: 14 days, not the common 30
+    reply = agent.reply("How long do I have to return shoes?", policy_doc=POLICY_14_DAYS)
+    assert "14 days" in reply
+    assert "30 days" not in reply
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is like checking that a UI shows data from the backend, not hard-coded values. The "unusual policy" test is a great trick: when your data differs from what's common, you can see whether the model reads it or guesses.
+:::
+
+## Common mistakes
+
+- **Testing only the final answer.** When it's wrong you can't tell if retrieval or generation failed.
+- **Assuming instructions are enough.** "Only use the provided data" helps but isn't a guarantee; test it.
+- **Using test data that matches common knowledge.** The model can "pass" without reading your data.
+- **Ignoring tool errors.** If `get_order` fails, the model may answer anyway, from nothing.
+
+## Related concepts
+
+- [Hallucination](/concepts/llm-fundamentals/hallucination)
+- [RAG pipeline overview](/concepts/rag/rag-pipeline-overview)
+- [Faithfulness](/concepts/metrics-catalog/faithfulness)
+- [Context precision and context recall](/concepts/metrics-catalog/context-precision-and-context-recall)
+
+<Quiz questions={[
+  {
+    q: "The answer is wrong and the trace shows the wrong policy document was retrieved. Where is the failure?",
+    options: ["In the source (retrieval)", "In generation", "In the user's question"],
+    answer: 0,
+    explain: "The model never got the right data; fix retrieval first.",
+  },
+  {
+    q: "Why test with an unusual policy, such as a 14-day returns window?",
+    options: ["It's shorter", "It reveals whether the model reads your data or relies on common knowledge", "Models can't read numbers"],
+    answer: 1,
+    explain: "When your data matches common knowledge, the model can be right without being grounded.",
+  },
+]} />

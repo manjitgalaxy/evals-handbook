@@ -1,0 +1,11 @@
+{
+  "label": "RAG",
+  "position": 4,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/rag",
+    "description": "RAG: lessons in AI, LLM and Agent Testing Concepts."
+  }
+}

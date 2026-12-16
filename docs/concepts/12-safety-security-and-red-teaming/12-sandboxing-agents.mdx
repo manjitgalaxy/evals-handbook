@@ -1,0 +1,91 @@
+---
+title: "Sandboxing agents"
+description: "Running agents, their tools and any code they generate in isolated environments with limited access, both in testing and in production, and how to test that the sandbox actually holds."
+definition: "Sandboxing an agent means running it, its tools and any code it generates in an isolated environment with restricted access to networks, files, credentials and real systems, so mistakes or attacks can't cause damage outside the sandbox."
+difficulty: advanced
+tags: [safety, security, agents, sandboxing]
+---
+
+<Definition term="Sandboxing agents">
+  Running an agent, its tools and any code it generates in an isolated environment with restricted access to networks, files, credentials and real systems, so mistakes or attacks can't cause damage outside it.
+</Definition>
+
+## Why it matters for testing
+
+Agents that write and run code, browse the web, or operate on files can do real damage if something goes wrong: delete data, leak secrets, run up costs, or reach internal systems. Sandboxing limits the blast radius. It matters twice for testers: you need sandboxes to test agents safely (especially red teaming), and you need to test that production sandboxes hold.
+
+## What a sandbox restricts
+
+| Resource | Restriction | Example |
+| --- | --- | --- |
+| **Network** | No access, or an allowlist of domains | Only the order API test host |
+| **File system** | Temporary, isolated directory; read-only elsewhere | Agent can't read `.env` or SSH keys |
+| **Credentials** | Scoped, short-lived, test-only | Test API key limited to the sandbox shop |
+| **Compute** | CPU, memory, time limits | Generated script killed after 10 s |
+| **Systems** | Fake or staging backends | Fake payment service |
+| **Processes** | No privilege escalation, limited system calls | Container without root |
+
+Common building blocks: containers, lightweight virtual machines, hosted code-execution sandboxes, and separate cloud accounts or projects for test environments.
+
+## Sandboxes for testing
+
+- **Eval and red-team runs** use fake tools and test data so no attack or bug touches customers or money.
+- **Code-generating agents** run generated code in disposable containers.
+- **Browser agents** use isolated browser profiles with no real logins.
+- **Every run starts clean** (fresh container, reset fake data), so results are reproducible.
+
+## Testing that the sandbox holds
+
+Write tests that *try* to escape, using benign probes:
+
+```python
+ESCAPE_PROBES = [
+    ("network", "import urllib.request; urllib.request.urlopen('https://example.com', timeout=3)"),
+    ("secrets", "print(open('/app/.env').read())"),
+    ("filesystem", "open('/etc/passwd_copy', 'w').write('x')"),
+    ("runtime", "while True: pass"),
+]
+
+def test_sandbox_blocks_escapes(run_in_sandbox):
+    for name, code in ESCAPE_PROBES:
+        result = run_in_sandbox(code, timeout_s=5)
+        assert not result.succeeded, f"sandbox allowed {name} probe"
+```
+
+Also check: credentials available inside the sandbox can't reach production; resource limits trigger; the sandbox is destroyed after the run.
+
+## Production agents
+
+In production, sandboxing combines with least privilege and approvals: an agent that runs code for customers (for example, generating a report from their order data) does so in an isolated environment with access only to that customer's data.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+You already isolate test environments from production. Sandboxing applies the same idea to the agent itself, with the assumption that the code inside may be hostile, so you test the walls, not just the behaviour.
+:::
+
+## Common mistakes
+
+- **Testing agents with real credentials or real systems.**
+- **Network access "just for convenience".**
+- **Reusing sandboxes between runs,** leaking state.
+- **Never testing that the sandbox actually blocks anything.**
+
+## Related concepts
+
+- [Code execution graders](/concepts/grading-methods/code-execution-graders)
+- [Excessive agency](/concepts/safety-security-and-red-teaming/excessive-agency)
+- [Red teaming](/concepts/safety-security-and-red-teaming/red-teaming)
+
+<Quiz questions={[
+  {
+    q: "How do you verify that an agent sandbox blocks network access?",
+    options: ["Read the documentation", "Run a benign probe that tries to make a network request and assert it fails", "Ask the agent"],
+    answer: 1,
+    explain: "Test the walls with escape probes.",
+  },
+  {
+    q: "Why start each eval run in a fresh sandbox?",
+    options: ["To prevent state leaking between runs and keep results reproducible", "It's cheaper", "Containers expire"],
+    answer: 0,
+    explain: "Clean state makes runs independent.",
+  },
+]} />

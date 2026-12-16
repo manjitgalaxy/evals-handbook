@@ -1,0 +1,91 @@
+---
+title: "Input, output and context fields"
+description: "The standard fields in eval records (input, actual output, expected output, retrieved context, metadata) and why consistent field names matter for graders and tools."
+definition: "Eval records use standard fields: the input sent to the system, the actual output it produced, the expected output or criteria, any context it used (such as retrieved documents or tool results), and metadata."
+difficulty: beginner
+tags: [evals, datasets]
+---
+
+<Definition term="Input, output and context fields">
+  Eval records use standard fields: the <strong>input</strong> sent to the system, the <strong>actual output</strong> it produced, the <strong>expected output</strong> or criteria, the <strong>context</strong> it used (retrieved documents, tool results), and <strong>metadata</strong>.
+</Definition>
+
+## Why it matters for testing
+
+Graders need specific fields: a faithfulness check needs the output *and* the context; a correctness check needs the output *and* the expected answer. Eval frameworks (RAGAS, DeepEval, LangSmith and others) expect these fields under particular names. If you record them consistently from the start, any grader or tool can be plugged in later.
+
+## The fields
+
+| Field | Common names | Example |
+| --- | --- | --- |
+| Input | `input`, `question`, `query`, `user_input` | "Can I return a sale jacket?" |
+| Actual output | `output`, `actual_output`, `response`, `answer` | "Sale items can't be returned unless faulty..." |
+| Expected output | `expected_output`, `reference`, `ground_truth` | "Not returnable unless faulty." |
+| Retrieved context | `context`, `retrieval_context`, `contexts` | The returns policy chunks used |
+| Tool calls | `tools_called`, `tool_calls` | `[{"name": "get_order", ...}]` |
+| Metadata | `metadata`, `tags` | `{"category": "returns", "model": "claude-sonnet-5-5"}` |
+
+Names differ between frameworks, so check each tool's docs. A small adapter function to rename fields is normal.
+
+## Which grader needs what
+
+| Grader / metric | Needs |
+| --- | --- |
+| Exact match, contains | output, expected |
+| Faithfulness | output, context |
+| Answer relevancy | input, output |
+| Context precision / recall | input, context, expected |
+| Tool correctness | tool calls, expected tool calls |
+| Reference-free quality judge | input, output |
+
+## A complete eval record
+
+After a run, store everything needed to re-grade or debug without re-running the system:
+
+```json
+{
+  "case_id": "ret-004",
+  "input": "Can I return a jacket I bought in the sale?",
+  "retrieval_context": ["Returns: sale items are final sale and cannot be returned unless faulty."],
+  "actual_output": "Sale items can't be returned unless they're faulty. Is the jacket faulty?",
+  "expected_output": "Not returnable unless faulty.",
+  "tools_called": [],
+  "scores": {"faithfulness": 1.0, "correct": true},
+  "metadata": {"model": "claude-sonnet-5-5", "prompt_version": "v14", "trace_id": "tr_8f2a"}
+}
+```
+
+The `trace_id` links the record to the full trace, so you can see every step behind a failing score.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is your test result record: input, expected, actual, plus environment details. Storing actual outputs means you can add a new grader later and re-score old runs without paying for new model calls.
+:::
+
+## Common mistakes
+
+- **Not storing the retrieved context.** Faithfulness can't be graded afterwards.
+- **Not storing actual outputs.** Every re-grade requires a new, expensive run.
+- **Missing model and prompt versions** in metadata.
+- **Inconsistent field names across datasets,** making shared graders hard.
+
+## Related concepts
+
+- [Test case (sample)](/concepts/evaluation-fundamentals/test-case-sample)
+- [Faithfulness](/concepts/metrics-catalog/faithfulness)
+- [Task, trial and run](/concepts/evaluation-fundamentals/task-trial-and-run)
+- [Turning traces into dataset items](/concepts/observability-and-tracing/turning-traces-into-dataset-items)
+
+<Quiz questions={[
+  {
+    q: "Which fields does a faithfulness grader need?",
+    options: ["Input only", "Actual output and the context the model used", "Expected output only"],
+    answer: 1,
+    explain: "Faithfulness checks the output against the context.",
+  },
+  {
+    q: "Why store actual outputs from each run?",
+    options: ["To re-grade with new graders without re-running the system", "It's required by law", "To make runs faster"],
+    answer: 0,
+    explain: "Stored outputs make re-scoring cheap and runs comparable.",
+  },
+]} />

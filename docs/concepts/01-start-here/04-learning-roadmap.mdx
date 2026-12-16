@@ -1,0 +1,95 @@
+---
+title: "Learning roadmap"
+description: "A suggested order for learning AI testing concepts, from LLM basics to evals, grading, agent testing, tracing, production monitoring and security."
+definition: "A suggested path through the AI Testing section, in an order where each step builds on the one before."
+difficulty: beginner
+tags: [start-here, learning-plan]
+---
+
+<Definition term="Learning roadmap">
+  A suggested path through this section, in an order where each step builds on the one before.
+</Definition>
+
+## How to use it
+
+You don't need to read every page before you start testing. Follow the stages in order, read the starred pages first, and come back to the rest when a real task needs them. If you're new to Python, do the [Python track](/python/getting-started/how-to-use-this-guide) alongside: weeks 1–3 there fit with stages 1–2 here.
+
+## Stage 1: Understand the system under test
+
+Learn what LLMs, prompts, tools and agents are, and why their output varies.
+
+- ⭐ [Large language model (LLM)](/concepts/llm-fundamentals/large-language-model-llm)
+- ⭐ [Tokens and tokenization](/concepts/llm-fundamentals/tokens-and-tokenization)
+- ⭐ [Determinism and non-determinism](/concepts/llm-fundamentals/determinism-and-non-determinism)
+- ⭐ [Hallucination](/concepts/llm-fundamentals/hallucination)
+- ⭐ [LLM call, chain, workflow and agent](/concepts/llm-apps-and-agents/llm-call-chain-workflow-and-agent)
+- ⭐ [Tool calling](/concepts/llm-apps-and-agents/tool-calling-function-calling)
+- [RAG pipeline overview](/concepts/rag/rag-pipeline-overview), if your system retrieves documents
+
+## Stage 2: Learn how evals work
+
+- ⭐ [Eval](/concepts/evaluation-fundamentals/eval)
+- ⭐ [Golden dataset](/concepts/evaluation-fundamentals/golden-dataset)
+- ⭐ [Grader, scorer and evaluator](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator)
+- ⭐ [Metric, score and threshold](/concepts/evaluation-fundamentals/metric-score-and-threshold)
+- [Offline vs online evals](/concepts/evaluation-fundamentals/offline-vs-online-evals)
+- [Benchmark vs eval](/concepts/evaluation-fundamentals/benchmark-vs-eval)
+
+## Stage 3: Build datasets and graders
+
+- ⭐ [Sourcing test cases](/concepts/building-eval-datasets/sourcing-test-cases)
+- ⭐ [Error analysis](/concepts/building-eval-datasets/error-analysis)
+- ⭐ [Code-based graders](/concepts/grading-methods/code-based-graders)
+- ⭐ [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+- [Choosing the right grader](/concepts/grading-methods/choosing-the-right-grader)
+- [Metrics catalog: faithfulness](/concepts/metrics-catalog/faithfulness), and the other metrics as needed
+
+## Stage 4: Test agents and tool calls in code
+
+- ⭐ [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm)
+- ⭐ [Asserting tool calls and arguments](/concepts/testing-llm-and-tool-calls-in-code/asserting-tool-calls-and-arguments)
+- [Running N trials and handling flakiness](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness)
+- [Trajectory evaluation](/concepts/metrics-catalog/trajectory-evaluation)
+
+## Stage 5: Tracing, production and process
+
+- ⭐ [Trace](/concepts/observability-and-tracing/trace) and [Span](/concepts/observability-and-tracing/span)
+- [Online evaluation](/concepts/production-monitoring/online-evaluation)
+- ⭐ [Evals in CI/CD](/concepts/process-and-llmops/evals-in-ci-cd)
+- [Regression testing prompt and model changes](/concepts/process-and-llmops/regression-testing-prompt-and-model-changes)
+
+## Stage 6: Safety and security
+
+- ⭐ [Prompt injection](/concepts/safety-security-and-red-teaming/prompt-injection)
+- [PII leakage](/concepts/safety-security-and-red-teaming/pii-leakage)
+- [Red teaming](/concepts/safety-security-and-red-teaming/red-teaming)
+- [OWASP Top 10 for LLM applications](/concepts/safety-security-and-red-teaming/owasp-top-10-for-llm-applications)
+
+## Then: practise on real use cases
+
+Work through the [Use Cases](/use-cases/start-here/how-to-read-a-use-case) section, and try the tools in [Tools](/tools/overview/choosing-a-tool) one at a time: an eval framework (DeepEval or promptfoo) and a tracing platform (Langfuse or LangSmith) are a good first pair.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Stages 3 and 4 are where your existing experience counts most. If you're short on time, read stage 1 quickly and spend most of your effort there.
+:::
+
+## Related pages
+
+- [What is AI testing?](/concepts/start-here/what-is-ai-testing)
+- [6-week Python learning plan](/python/projects/six-week-learning-plan)
+- [Tools by testing purpose](/use-cases/start-here/tools-by-testing-purpose)
+
+<Quiz questions={[
+  {
+    q: "Which stage should come before writing LLM-as-a-judge graders?",
+    options: ["Understanding what evals, datasets and metrics are", "Red teaming", "Production monitoring"],
+    answer: 0,
+    explain: "Graders only make sense inside an eval with a dataset and a metric.",
+  },
+  {
+    q: "What is a good first pair of tools to try?",
+    options: ["An eval framework and a tracing platform", "Two vector databases", "Two agent frameworks"],
+    answer: 0,
+    explain: "One tool to run and score evals, one to see what the system did step by step.",
+  },
+]} />

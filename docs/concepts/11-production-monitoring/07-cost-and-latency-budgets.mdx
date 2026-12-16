@@ -1,0 +1,100 @@
+---
+title: "Cost and latency budgets"
+description: "Setting explicit limits for latency, tokens and spend per request, per feature and per day, enforcing them in CI and production, and designing for them with caching, model choice and limits."
+definition: "Cost and latency budgets are explicit limits on how long requests may take and how much they may cost (per request, per conversation, per feature or per day), checked in testing and enforced or monitored in production."
+difficulty: intermediate
+tags: [production, cost, latency, performance]
+---
+
+<Definition term="Cost and latency budgets">
+  Explicit limits on how long requests may take and how much they may cost (per request, conversation, feature or day), checked in testing and enforced or monitored in production.
+</Definition>
+
+## Why it matters for testing
+
+LLM costs and latency scale with tokens and steps, and both can jump from a single prompt change, a looping agent or a surge of long conversations. Without budgets, you find out from the monthly invoice or from customers waiting 20 seconds. With budgets, cost and speed become requirements you can test like any other.
+
+## Example budgets for a support agent
+
+| Budget | Limit | Checked |
+| --- | --- | --- |
+| Time to first token | p95 ≤ 1.5 s | Load tests, production monitoring |
+| Full reply latency | p95 ≤ 8 s | Evals, production |
+| Tokens per conversation | mean ≤ 6,000; hard cap 40,000 | Evals, runtime limit |
+| Tool calls per turn | ≤ 8 (hard stop) | Runtime limit |
+| Cost per conversation | mean ≤ $0.015 | Evals, production |
+| Daily spend | ≤ $400, alert at 80% | Production |
+| Eval suite run cost | ≤ $25 per CI run | CI |
+
+## Budgets in CI
+
+```python
+import math
+
+def check_budgets(results: list[dict], baseline: dict) -> list[str]:
+    latencies = sorted(r["latency_s"] for r in results)
+    p95 = latencies[math.ceil(0.95 * len(latencies)) - 1]      # nearest-rank percentile
+    mean_tokens = sum(r["tokens"] for r in results) / len(results)
+    problems = []
+    if p95 > 8:
+        problems.append(f"p95 latency {p95:.1f}s > 8s")
+    if mean_tokens > baseline["mean_tokens"] * 1.2:
+        problems.append(f"mean tokens {mean_tokens:.0f} > baseline +20%")
+    return problems
+
+results = [{"latency_s": 3.1, "tokens": 4200}, {"latency_s": 9.4, "tokens": 6900}, {"latency_s": 2.8, "tokens": 3900}]
+print(check_budgets(results, {"mean_tokens": 4000}))   # ['p95 latency 9.4s > 8s', 'mean tokens 5000 > baseline +20%']
+```
+
+## Enforcing budgets at runtime
+
+- **Max turns and tool calls** per agent run.
+- **Max output tokens** per call.
+- **Context trimming or summarisation** above a token threshold.
+- **Timeouts** with a graceful message.
+- **Per-user and per-day spend limits** to contain abuse and runaway loops.
+
+Each limit needs a test: what does the customer see when it triggers?
+
+## Levers for staying within budget
+
+- **Prompt caching** for long, stable system prompts and documents.
+- **Smaller models** for routing, classification and simple judges.
+- **Shorter context:** better retrieval, fewer chunks, history summarisation.
+- **Streaming** to cut perceived latency.
+- **Fewer steps:** better tool design, parallel tool calls.
+
+Every lever can affect quality, so re-run evals when you pull one.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat them like performance SLAs and resource limits: written down, tested in CI, monitored in production, with a defined behaviour when exceeded.
+:::
+
+## Common mistakes
+
+- **No budgets until the invoice arrives.**
+- **Only average latency,** ignoring p95.
+- **Runtime limits with no test** of the customer experience when they trigger.
+- **Cost cuts without re-running quality evals.**
+
+## Related concepts
+
+- [Operational metrics: latency, tokens, cost](/concepts/metrics-catalog/operational-metrics-latency-tokens-cost)
+- [Prompt caching](/concepts/llm-fundamentals/prompt-caching)
+- [Stop conditions and max turns](/concepts/llm-apps-and-agents/stop-conditions-and-max-turns)
+- [Latency, TTFT and throughput](/concepts/llm-fundamentals/latency-ttft-and-throughput)
+
+<Quiz questions={[
+  {
+    q: "A prompt change raises mean tokens by 35%. Which budget catches it in CI?",
+    options: ["Tokens per conversation vs baseline", "Daily spend in production", "None"],
+    answer: 0,
+    explain: "Compare eval-run tokens against the baseline before release.",
+  },
+  {
+    q: "What must accompany every runtime limit, such as max turns?",
+    options: ["A larger limit", "A test of what the customer sees when it triggers", "A dashboard only"],
+    answer: 1,
+    explain: "Limits are behaviour; test it.",
+  },
+]} />

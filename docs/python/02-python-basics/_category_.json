@@ -1,0 +1,11 @@
+{
+  "label": "Python basics",
+  "position": 2,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/python-basics",
+    "description": "Python basics: lessons in Python for AI Testing."
+  }
+}

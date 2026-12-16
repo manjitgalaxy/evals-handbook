@@ -1,0 +1,99 @@
+---
+title: "pandas for eval results"
+description: "Analyse eval results with pandas: load JSONL, pass rates overall and per category, latency statistics, and a regression check between two runs."
+definition: "pandas is Python's library for table-shaped data; a DataFrame is a spreadsheet in code, used to slice eval results and compare runs."
+difficulty: intermediate
+tags: [python, pandas, analysis]
+---
+
+<Definition term="pandas DataFrame">
+  A spreadsheet in code: rows and named columns you can filter, group and compare. pandas is the standard Python library for it.
+</Definition>
+
+## Why it matters for testing
+
+Once you have hundreds of eval results, the interesting questions are about patterns: which category fails most, which cases got slower, what did the new prompt break? pandas answers these in one line each. You only need about ten operations.
+
+## Load and inspect results
+
+```python
+import pandas as pd
+
+df = pd.DataFrame([
+    {"case_id": "TC-001", "category": "delivery", "passed": True,  "latency_s": 1.2},
+    {"case_id": "TC-002", "category": "refund",   "passed": False, "latency_s": 3.8},
+    {"case_id": "TC-003", "category": "refund",   "passed": True,  "latency_s": 0.9},
+    {"case_id": "TC-004", "category": "delivery", "passed": True,  "latency_s": 1.6},
+])
+# In a real project: df = pd.read_json("results/run_02.jsonl", lines=True)
+#                or: df = pd.read_csv("results/run_02.csv")
+
+df.head()                                   # first 5 rows
+df["passed"].mean()                         # overall pass rate: 0.75
+df[~df["passed"]]                           # failed rows only
+df.groupby("category")["passed"].mean()     # pass rate per category
+df["latency_s"].describe()                  # count, mean, min, max, percentiles
+df["latency_s"].quantile(0.95)              # p95 latency
+df.sort_values("latency_s", ascending=False).head(10)   # slowest cases
+```
+
+## Regression check between two runs
+
+Compare an old and a new prompt (or model) case by case:
+
+```python
+old = pd.DataFrame({"case_id": ["TC-001", "TC-002", "TC-003"], "passed": [True, True, True]})
+new = pd.DataFrame({"case_id": ["TC-001", "TC-002", "TC-003"], "passed": [True, False, True]})
+# Real runs: old = pd.read_json("results/run_01.jsonl", lines=True), and the same for new
+
+merged = old.merge(new, on="case_id", suffixes=("_old", "_new"))
+regressions = merged[merged["passed_old"] & ~merged["passed_new"]]
+fixes = merged[~merged["passed_old"] & merged["passed_new"]]
+
+print(f"{len(regressions)} cases newly failing:", regressions["case_id"].tolist())
+print(f"{len(fixes)} cases newly passing")
+
+merged.to_csv("comparison.csv", index=False)      # share with the team
+```
+
+An overall pass rate that stays the same can hide regressions: five cases fixed and five others broken. The case-by-case merge shows both.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of a DataFrame as your test report spreadsheet, scriptable. `groupby` is a pivot table. The merge-and-compare pattern is the AI version of comparing two regression runs in your test management tool.
+:::
+
+## Filtering syntax
+
+In pandas, `&`, `|` and `~` replace `and`, `or` and `not` when filtering, and each condition needs its own brackets:
+
+```python
+df[(df["category"] == "refund") & (df["latency_s"] > 2)]
+```
+
+## Common mistakes
+
+- **Using `and` / `or` in filters.** pandas needs `&` / `|` with brackets around each condition.
+- **Comparing only overall pass rates.** Always look at per-case changes and per-category rates.
+- **Booleans read as strings from CSV.** After `read_csv`, check `df.dtypes`; convert with `df["passed"] = df["passed"].astype(bool)` if needed (or store results as JSONL).
+- **Chained assignment warnings.** Use `df.loc[mask, "col"] = value` to change values.
+
+## Related lessons
+
+- [Files: pathlib, JSON, JSONL and CSV](/python/working-with-data/files-pathlib-json-jsonl-and-csv)
+- [Comparing experiments](/concepts/process-and-llmops/comparing-experiments)
+- [Regression testing prompt and model changes](/concepts/process-and-llmops/regression-testing-prompt-and-model-changes)
+
+<Quiz questions={[
+  {
+    q: "Which line gives the pass rate for each category?",
+    options: ["df[\"passed\"].mean()", "df.groupby(\"category\")[\"passed\"].mean()", "df.sort_values(\"category\")"],
+    answer: 1,
+    explain: "groupby splits rows by category, then mean() on booleans gives the pass rate per group.",
+  },
+  {
+    q: "Two runs both have a 90% pass rate. Why still compare them case by case?",
+    options: ["To find cases that broke while others were fixed", "pandas requires it", "It makes the pass rate more accurate"],
+    answer: 0,
+    explain: "Equal totals can hide regressions that are cancelled out by fixes elsewhere.",
+  },
+]} />

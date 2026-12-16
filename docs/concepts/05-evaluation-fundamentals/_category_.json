@@ -1,0 +1,11 @@
+{
+  "label": "Evaluation fundamentals",
+  "position": 5,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/evaluation-fundamentals",
+    "description": "Evaluation fundamentals: lessons in AI, LLM and Agent Testing Concepts."
+  }
+}

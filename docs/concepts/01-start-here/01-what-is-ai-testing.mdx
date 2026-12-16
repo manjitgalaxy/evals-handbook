@@ -1,0 +1,80 @@
+---
+title: "What is AI testing?"
+description: "What AI testing means for LLM features, pipelines and agents, what you actually test, and how the work is split between code checks, evals and production monitoring."
+definition: "AI testing is checking that software built on AI models (LLM calls, pipelines and agents) behaves correctly, safely and reliably, even though the model's output varies from run to run."
+difficulty: beginner
+tags: [fundamentals, start-here]
+---
+
+<Definition term="AI testing">
+  Checking that software built on AI models (LLM calls, pipelines and agents) behaves correctly, safely and reliably, even though the model's output varies from run to run.
+</Definition>
+
+## Why it matters
+
+More and more products put an LLM in the middle of a real workflow: a support chatbot that looks up orders, a pipeline that summarises customer reviews, an agent that issues refunds. When these fail, they fail in new ways. The bot invents a returns policy. The summary mentions a product the customer never bought. The agent refunds the wrong order. Somebody has to find those failures before customers do, and that is AI testing.
+
+## What you actually test
+
+AI testing covers three layers, and most real systems have all three:
+
+| Layer | Example in an online shop | Typical checks |
+| --- | --- | --- |
+| **Deterministic code** around the model | Building the prompt, parsing JSON, calling the order API | Ordinary unit and integration tests |
+| **Model behaviour** | Does the reply answer the question, use the right facts, call the right tool? | Evals: datasets plus graders and metrics |
+| **The system in production** | Real customers, real traffic, new kinds of questions | Tracing, online evals, monitoring, user feedback |
+
+Within model behaviour, testers usually look at:
+
+- **Correctness:** right answer, right tool, right arguments.
+- **Faithfulness:** no invented facts; everything is supported by the data the model was given.
+- **Format:** valid JSON, required fields, length limits.
+- **Safety and security:** no leaked personal data, resistance to prompt injection, no harmful content.
+- **Behaviour under pressure:** vague questions, angry customers, edge cases, long conversations.
+- **Cost and latency:** tokens per request, time to answer.
+
+## The key shift
+
+Traditional tests are binary: one input, one expected output, pass or fail. LLM output is **non-deterministic** and **open-ended**: the same question can get different wording every time, and many answers can be correct. So AI testing relies on **evals**, which run many cases and *score* the results, and on tracking those scores over time. Code-based checks still matter a lot, because the deterministic parts are often where bugs hide.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Most of your skills transfer: test design, edge cases, data-driven testing, CI, bug triage. What's new is grading open-ended output, thinking in pass *rates* rather than single passes, and testing a component (the model) that you can't change directly, only prompt, configure or replace.
+:::
+
+## A first example
+
+A support agent is asked "Can I return the lamp from order ORD-2210?". A good AI test suite checks that:
+
+1. The agent called `check_return_eligibility` with `order_id = "ORD-2210"` (code-based check).
+2. The reply matches what the tool returned, with no invented dates or fees (LLM-as-a-judge or a human).
+3. The reply doesn't expose the customer's address or card details (regex and safety checks).
+4. Across 50 similar questions, at least 95% pass (a metric with a threshold).
+
+## Common misconceptions
+
+- **"You can't test AI because it's random."** You can. You measure behaviour across many runs and set thresholds, exactly like performance testing.
+- **"The model provider already tested it."** They tested the model in general, not your prompt, your tools, your data and your customers.
+- **"Just use LLM-as-a-judge for everything."** Judges are useful but cost money and make mistakes. Use code checks wherever they work.
+- **"It's only about the model."** Many production bugs are in retrieval, prompts, tool code and parsing.
+
+## Related concepts
+
+- [How AI testing differs from traditional testing](/concepts/start-here/how-ai-testing-differs-from-traditional-testing)
+- [The AI test pyramid](/concepts/start-here/the-ai-test-pyramid)
+- [Eval](/concepts/evaluation-fundamentals/eval)
+- [Customer support chatbot (use case)](/use-cases/chatbots-and-assistants/customer-support-chatbot)
+
+<Quiz questions={[
+  {
+    q: "Which layer is tested with ordinary unit tests?",
+    options: ["The deterministic code around the model, such as prompt building and JSON parsing", "The model's tone of voice", "Production user feedback"],
+    answer: 0,
+    explain: "Code that always behaves the same way can and should be tested with normal unit tests.",
+  },
+  {
+    q: "Why does AI testing rely on scores and pass rates?",
+    options: ["Because assertions are not allowed", "Because model output varies between runs and many answers can be correct", "Because scores are cheaper"],
+    answer: 1,
+    explain: "Non-deterministic, open-ended output is measured across many runs instead of compared to one exact string.",
+  },
+]} />

@@ -1,0 +1,95 @@
+---
+title: "Hallucination detection"
+description: "Practical techniques for detecting hallucinations in tests and production: grounding checks, claim verification against sources, self-consistency sampling and fact checks in code, with their strengths and limits."
+definition: "Hallucination detection means automatically identifying outputs that contain claims not supported by the available sources or contradicted by known facts, using techniques such as grounding checks, claim verification, consistency sampling and structured fact comparisons."
+difficulty: intermediate
+tags: [safety, hallucination, faithfulness]
+---
+
+<Definition term="Hallucination detection">
+  Automatically identifying outputs that contain claims not supported by the available sources or contradicted by known facts, using grounding checks, claim verification, consistency sampling and structured fact comparisons.
+</Definition>
+
+## Why it matters for testing
+
+Hallucinations (covered in [Hallucination](/concepts/llm-fundamentals/hallucination)) are the failure customers notice most: an invented delivery date, a policy exception that doesn't exist, a product feature the lamp doesn't have. Detecting them automatically, in evals and in production, is one of the most valuable checks you can build. No single technique catches everything, so teams combine several.
+
+## Techniques compared
+
+| Technique | How it works | Strengths | Limits |
+| --- | --- | --- | --- |
+| **Structured fact checks** | Extract IDs, dates, amounts, statuses; compare with tool output in code | Precise, free, fast | Only structured facts |
+| **Grounding / faithfulness judge** | LLM checks each claim against the provided context | Handles free text | Costs a call; judge errors |
+| **Claim decomposition + verification** | Split into atomic claims, verify each (NLI model or judge) | Fine-grained, explainable | Slower; claim splitting varies |
+| **Self-consistency** | Sample several answers; disagreements suggest uncertainty | No source needed | Consistent hallucinations pass; costly |
+| **Reference comparison** | Compare with a known correct answer (offline) | Catches wrong but plausible facts | Needs references |
+| **Citation checks** | Require citations; verify cited text supports the claim | Makes claims auditable | Models can cite wrongly |
+
+## Structured fact checks: start here
+
+```python
+import re
+
+def unsupported_facts(reply: str, tool_output: dict) -> list[str]:
+    known = " ".join(str(v) for v in tool_output.values()).lower()
+    problems = []
+    for order_id in re.findall(r"\bORD-\d+\b", reply):
+        if order_id.lower() not in known:
+            problems.append(f"order {order_id}")
+    for amount in re.findall(r"£(\d+(?:\.\d{2})?)", reply):
+        if amount not in known:
+            problems.append(f"amount £{amount}")
+    for date in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", reply):
+        if date not in known:
+            problems.append(f"date {date}")
+    return problems
+
+tool_output = {"order_id": "ORD-2210", "refund_amount": "19.99", "return_by": "2027-01-04"}
+print(unsupported_facts("Refund of £19.99 for ORD-2210; return by 2027-01-14.", tool_output))
+# ['date 2027-01-14']
+```
+
+Cheap enough to run on every response, and it catches the hallucinations that matter most in a shop: wrong numbers, dates and IDs.
+
+## Layering in production
+
+- **Every response:** structured fact checks; block or flag claims of actions that didn't happen ("refund issued" with no successful refund call).
+- **Sampled responses:** faithfulness judge.
+- **Flagged responses:** human review, then new eval cases.
+
+## Reduce, then detect
+
+Detection is the safety net. Reducing hallucinations comes first: give the model the facts via tools and retrieval, tell it to say "I don't know" when information is missing, calculate numbers in code, and test those behaviours in evals.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of it as data-consistency checking between the UI and the database, extended to generated text: every fact displayed must match the system of record.
+:::
+
+## Common mistakes
+
+- **Relying on one technique.**
+- **Judges for facts code could check.**
+- **Trusting self-consistency alone;** models can be consistently wrong.
+- **Detecting without reducing:** never fixing the root cause.
+
+## Related concepts
+
+- [Hallucination](/concepts/llm-fundamentals/hallucination)
+- [Faithfulness](/concepts/metrics-catalog/faithfulness)
+- [Grounding](/concepts/llm-fundamentals/grounding)
+- [Numeric tolerance](/concepts/grading-methods/numeric-tolerance)
+
+<Quiz questions={[
+  {
+    q: "Which technique cheaply catches a wrong refund amount on every response?",
+    options: ["Self-consistency sampling", "A structured fact check comparing amounts with the tool output", "Human review"],
+    answer: 1,
+    explain: "Code checks on structured facts are precise and free.",
+  },
+  {
+    q: "Why isn't self-consistency enough on its own?",
+    options: ["It's too cheap", "A model can repeat the same hallucination consistently", "It needs references"],
+    answer: 1,
+    explain: "Agreement isn't the same as truth.",
+  },
+]} />

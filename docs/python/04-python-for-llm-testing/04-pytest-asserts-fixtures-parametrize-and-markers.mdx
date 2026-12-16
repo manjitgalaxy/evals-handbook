@@ -1,0 +1,168 @@
+---
+title: "pytest: asserts, fixtures, parametrize and markers"
+description: "Write AI tests with pytest: plain asserts, fixtures in conftest.py, parametrize a golden dataset into one test per case, markers for costly LLM evals, and mocking the LLM."
+definition: "pytest is Python's standard test runner: tests are plain functions using assert, fixtures provide setup, parametrize turns a dataset into many tests, and markers select which tests to run."
+difficulty: intermediate
+tags: [python, pytest, testing]
+---
+
+<Definition term="pytest">
+  Python's standard test runner. Tests are plain functions that use <code>assert</code>; fixtures provide setup; <code>parametrize</code> turns a dataset into many tests; markers select which tests to run.
+</Definition>
+
+## Why it matters for testing
+
+This is where your QA experience pays off most. pytest is TestNG plus Jest with less boilerplate, and almost every AI testing tool (DeepEval, RAGAS examples, Inspect, custom eval suites) either uses pytest or looks like it.
+
+A test is any function whose name starts with `test_`, in a file whose name starts with `test_`.
+
+## Asserts
+
+```python
+# tests/test_graders.py
+from evals.graders import check_response
+
+def test_detects_missing_phrase():
+    missing = check_response("Your order has shipped", ["ORD-1042", "shipped"])
+    assert missing == ["ord-1042"]     # plain assert; pytest shows a detailed diff on failure
+```
+
+Add a message to explain failures: `assert tool == "get_order", f"Agent used {tool}"`.
+
+```bash
+pytest                     # run everything
+pytest -v                  # verbose
+pytest -k "refund"         # only tests whose name matches
+pytest -x                  # stop at the first failure
+pytest -n 4                # run in parallel (pip install pytest-xdist)
+```
+
+## Fixtures
+
+Fixtures replace `@BeforeMethod` / `beforeEach`. A test receives a fixture simply by naming it as a parameter. Shared fixtures go in `conftest.py`.
+
+```python
+# tests/conftest.py
+import pytest
+import anthropic
+
+@pytest.fixture(scope="session")       # created once for the whole run
+def client():
+    return anthropic.Anthropic()
+
+@pytest.fixture
+def results_file(tmp_path):             # tmp_path is a built-in fixture
+    return tmp_path / "results.jsonl"
+```
+
+## Parametrize: one test per dataset row
+
+`parametrize` is TestNG's `@DataProvider`. This is how you turn a golden dataset into one test per case:
+
+```python
+import pytest
+from evals.io import load_jsonl
+from agent.runner import run_agent_and_get_tools
+
+CASES = load_jsonl("evals/datasets/orders_golden.jsonl")
+
+@pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
+def test_agent_picks_correct_tool(client, case):
+    tools_used = run_agent_and_get_tools(client, case["input"])
+    assert case["expected_tool"] in tools_used, f"Used {tools_used}"
+```
+
+The `ids` make each case show up by name in reports: `test_agent_picks_correct_tool[TC-001]`.
+
+## Markers
+
+Markers tag tests so you can run subsets, for example skipping slow, costly LLM evals on every commit:
+
+```python
+@pytest.mark.llm                        # register it in pytest.ini (below)
+def test_full_refund_flow(client): ...
+
+@pytest.mark.skip(reason="Waiting on order API fix")
+def test_partial_refund(): ...
+
+@pytest.mark.xfail(reason="Known issue with multi-item returns")
+def test_multi_item_return(): ...
+```
+
+```ini
+# pytest.ini
+[pytest]
+markers =
+    llm: tests that call a real LLM (slow, cost money)
+```
+
+```bash
+pytest -m "not llm"        # fast unit tests only
+pytest -m llm              # the expensive model evals
+```
+
+## Testing without calling the model
+
+Use `unittest.mock` to fake the LLM, so grader and tool logic can be tested for free and deterministically:
+
+```python
+from unittest.mock import MagicMock
+from agent.runner import run_agent
+
+def test_runner_handles_empty_reply():
+    fake_client = MagicMock()
+    fake_client.messages.create.return_value.content = []
+    fake_client.messages.create.return_value.stop_reason = "end_turn"
+    assert run_agent(fake_client, "hi") == ""
+```
+
+## Pass rates instead of single runs
+
+LLM output isn't deterministic, so an eval often runs each case several times and checks a pass rate:
+
+```python
+@pytest.mark.llm
+def test_refund_policy_answer_is_stable(client):
+    passes = sum(answers_refund_policy_correctly(client) for _ in range(5))
+    assert passes >= 4, f"Only {passes}/5 runs were correct"
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+No test classes required, no `assertEquals`: just `assert`. Fixtures are dependency-injected setup (`@BeforeMethod`, `@BeforeSuite` with `scope="session"`). `parametrize` is `@DataProvider`. Markers are TestNG groups.
+:::
+
+## Common mistakes
+
+- **Files or functions not starting with `test_`.** pytest silently won't find them.
+- **Calling a real LLM in every unit test.** Mark LLM tests and mock the model elsewhere.
+- **One giant test looping over all cases.** The first failure hides the rest. Use `parametrize`.
+- **Unregistered markers.** pytest warns (or fails with `--strict-markers`). Register them in `pytest.ini`.
+- **Exact-match asserts on free text.** Assert on structure, tool calls and key facts.
+
+## Related lessons
+
+- [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm)
+- [Running N trials and handling flakiness](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness)
+- [Mini agent eval suite](/python/projects/mini-agent-eval-suite)
+- [pytest (tool page)](/tools/supporting-libraries/pytest)
+
+<Quiz questions={[
+  {
+    q: "What is pytest's equivalent of TestNG's @DataProvider?",
+    options: ["@pytest.fixture", "@pytest.mark.parametrize", "@pytest.mark.skip"],
+    answer: 1,
+    explain: "parametrize runs the same test once per data row.",
+  },
+  {
+    q: "How do you run only the fast tests and skip those marked llm?",
+    options: ["pytest -k llm", "pytest -m \"not llm\"", "pytest -x"],
+    answer: 1,
+    explain: "-m selects tests by marker expression.",
+  },
+  {
+    q: "Where do fixtures shared by many test files belong?",
+    options: ["conftest.py", "requirements.txt", "pytest.ini"],
+    answer: 0,
+    explain: "pytest automatically loads fixtures from conftest.py files.",
+  },
+]} />

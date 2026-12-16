@@ -1,0 +1,11 @@
+{
+  "label": "Production monitoring",
+  "position": 11,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/production-monitoring",
+    "description": "Production monitoring: lessons in AI, LLM and Agent Testing Concepts."
+  }
+}

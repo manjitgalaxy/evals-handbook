@@ -1,0 +1,85 @@
+---
+title: "Temperature, top-p and top-k"
+description: "The sampling settings that control how random an LLM's output is, what values to use in production and in tests, and why low temperature still isn't a guarantee."
+definition: "Temperature, top-p and top-k are sampling settings that control how the next token is chosen: lower values make output more focused and repeatable, higher values make it more varied."
+difficulty: beginner
+tags: [llm, sampling, determinism]
+---
+
+<Definition term="Temperature, top-p and top-k">
+  Sampling settings that control how the next token is chosen. Lower values make output more focused and repeatable; higher values make it more varied.
+</Definition>
+
+## Why it matters for testing
+
+These settings are part of the system under test. A support bot running at temperature 1.0 will give more varied (and more often wrong) answers than the same bot at 0.2. Your evals must use the **same settings as production**, or the results don't mean anything. And you need to know that even temperature 0 doesn't make output fully deterministic.
+
+## How each setting works
+
+At each step the model produces a probability for every possible next token. The settings decide how one is picked:
+
+| Setting | What it does | Effect |
+| --- | --- | --- |
+| **Temperature** | Sharpens or flattens the probabilities before sampling | 0 = almost always the top token; higher = more variety |
+| **Top-p** (nucleus) | Samples only from the smallest set of tokens whose probabilities add up to p | 0.9 = ignore the unlikely long tail |
+| **Top-k** | Samples only from the k most likely tokens | 40 = never pick outside the top 40 |
+
+```text
+Next token after "Your order has":
+  shipped 62%  |  been 21%  |  arrived 9%  |  exploded 0.01% ...
+Temperature 0   -> "shipped" almost every time
+Temperature 1   -> usually "shipped", sometimes "been" or "arrived"
+Top-p 0.9       -> "exploded" can never be chosen
+```
+
+Most providers recommend changing temperature *or* top-p, not both. Some models restrict which settings can be changed, so check the provider's documentation.
+
+## Choosing values
+
+- **Classification, extraction, tool-calling agents, graders:** low temperature (0 to 0.3) for consistency.
+- **Creative writing, marketing copy, brainstorming:** higher temperature for variety.
+- **LLM-as-a-judge graders:** temperature 0, so the same output gets the same grade as often as possible.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of temperature as a "randomness" configuration flag. Like any configuration, test with the production value, and treat a change to it as a change that needs a regression run.
+:::
+
+## What to test
+
+- Evals run with exactly the production settings (log them with each run).
+- Consistency: run the same case several times and measure how often the answer changes.
+- If the product team wants to raise temperature for "more natural" replies, run the eval suite at both values and compare pass rates.
+
+```python
+replies = [agent.reply("What's your returns window?") for _ in range(10)]
+correct = sum("30 days" in r for r in replies)
+assert correct >= 9, f"Only {correct}/10 replies stated the 30-day window"
+```
+
+## Common mistakes
+
+- **Testing at temperature 0 when production uses 0.7.** Your pass rate will look better than reality.
+- **Believing temperature 0 means deterministic.** Output can still vary; see [why temperature 0 is not determinism](/concepts/testing-llm-and-tool-calls-in-code/why-temperature-0-is-not-determinism).
+- **Tuning temperature to hide a bad prompt.** If answers are wrong at moderate temperature, the prompt or context usually needs fixing.
+- **Changing several sampling settings at once.** You won't know which change caused the effect.
+
+## Related concepts
+
+- [Determinism and non-determinism](/concepts/llm-fundamentals/determinism-and-non-determinism)
+- [Running N trials and handling flakiness](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness)
+- [Large language model (LLM)](/concepts/llm-fundamentals/large-language-model-llm)
+
+<Quiz questions={[
+  {
+    q: "Which temperature suits an LLM-as-a-judge grader?",
+    options: ["0", "1.0", "1.5"],
+    answer: 0,
+    explain: "Graders should be as consistent as possible.",
+  },
+  {
+    q: "Production runs at temperature 0.7, your evals at 0. What's the risk?",
+    options: ["Evals will be slower", "Eval results will look more consistent than production really is", "No risk"],
+    answer: 1,
+    explain: "Evals must use production settings to be meaningful.",
+  },
+]} />

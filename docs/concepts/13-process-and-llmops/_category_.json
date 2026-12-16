@@ -1,0 +1,11 @@
+{
+  "label": "Process and LLMOps",
+  "position": 13,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/process-and-llmops",
+    "description": "Process and LLMOps: lessons in AI, LLM and Agent Testing Concepts."
+  }
+}

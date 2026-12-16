@@ -1,0 +1,106 @@
+---
+title: "Truthiness and comparisons"
+description: "How Python treats empty values as False, when to use == vs is, and how to write short, safe checks on LLM responses."
+definition: "Truthiness means every Python value can be used as a condition: empty values (None, '', 0, [], {}) count as False and everything else as True."
+difficulty: beginner
+tags: [python, basics]
+---
+
+<Definition term="Truthiness">
+  Every Python value can be used as a condition. Empty values (<code>None</code>, <code>""</code>, <code>0</code>, <code>[]</code>, <code>{}</code>) count as False; everything else counts as True.
+</Definition>
+
+## Why it matters for testing
+
+Agents often return nothing: an empty reply, no tool calls, a missing field. Truthiness lets you check for all of these in one short, readable line. Knowing exactly which values are "falsy" also prevents subtle bugs, such as treating a score of `0` as "missing".
+
+## Truthiness in practice
+
+```python
+response_text = ""
+tool_calls = ["get_order"]
+
+if not response_text:          # catches None and ""
+    print("Agent returned nothing")
+
+if tool_calls:                 # a non-empty list is True
+    print(f"{len(tool_calls)} tool calls made")
+```
+
+| Falsy values | Truthy examples |
+| --- | --- |
+| `None`, `False` | `True` |
+| `0`, `0.0` | `1`, `-3`, `0.5` |
+| `""` (empty string) | `"no"`, `" "` (a space) |
+| `[]`, `{}`, `set()`, `()` | `[0]`, `{"a": 1}` |
+
+## Comparisons
+
+```python
+score = 0.72
+
+score == 0.72          # equal
+score != 1             # not equal
+0.7 <= score < 0.9     # chained comparison: True
+"ORD-1042" in reply    # membership
+```
+
+**`==` vs `is`:** use `==` to compare values. Use `is` only for `None`:
+
+```python
+last_error = None
+
+if last_error is None:
+    print("No errors")
+```
+
+Python has no `===`. `==` already compares values without type coercion: `1 == "1"` is `False`.
+
+## Logic operators
+
+```python
+passed = True
+latency_ok = False
+
+passed and latency_ok      # False
+passed or latency_ok       # True
+not passed                 # False
+```
+
+`and` and `or` return one of their operands, which gives a handy default pattern:
+
+```python
+category = parsed.get("category") or "unknown"   # "unknown" if missing or empty
+```
+
+:::tip[For testers coming from Java / JavaScript]
+`and`, `or`, `not` replace `&&`, `||`, `!`. JavaScript's truthiness is similar, but in Python an empty list `[]` is falsy (in JavaScript it is truthy). There is no `===`: `==` never coerces types.
+:::
+
+## Common mistakes
+
+- **Treating `0` as missing.** `if score:` is False when the score is `0.0`. Use `if score is None:` when zero is a valid value.
+- **Using `is` for strings or numbers.** `x is "shipped"` may work by accident and fail later. Use `==`.
+- **Writing `&&` or `||`.** They are syntax errors in Python.
+- **`if x == True:`** Just write `if x:` (or `if x is True:` when you really mean the boolean).
+
+## Related lessons
+
+- [Variables, types and strings](/python/python-basics/variables-types-and-strings)
+- [Control flow](/python/python-basics/control-flow)
+- [Dicts](/python/python-basics/dicts)
+
+<Quiz questions={[
+  {
+    q: "Which of these values is truthy?",
+    options: ["[]", "\" \" (a single space)", "0"],
+    answer: 1,
+    explain: "A string with a space is not empty, so it is truthy. [] and 0 are falsy.",
+  },
+  {
+    q: "A judge returns a score of 0.0. Why is if not score: risky here?",
+    options: ["It treats a real score of zero the same as a missing score", "It raises an error", "It is slower"],
+    answer: 0,
+    explain: "0.0 is falsy. Use if score is None: to detect a missing value.",
+  },
+]} />

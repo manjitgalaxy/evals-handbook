@@ -1,0 +1,92 @@
+---
+title: "How to read a use case"
+description: "How the AI testing use cases are organised: the system, what to test, the test areas, tools for each job, and the bugs that reach production."
+difficulty: beginner
+tags: [use-cases]
+---
+
+<Definition term="Use case">
+  A worked example of a real AI feature, showing what can go wrong, which areas to test, which tools fit each job, and which bugs tend to reach production.
+</Definition>
+
+## Why use cases
+
+The concept lessons explain evals, graders and tracing one at a time. Real projects need all of them at once, and the hard question is usually *"what exactly should I test for this feature?"* Each use case answers that question for one realistic system, so you can copy the approach to your own.
+
+The use cases cover the three shapes of AI feature you will meet most often:
+
+| Shape | What it is | Examples here |
+| --- | --- | --- |
+| **Custom LLM call** | One prompt, one model call, inside normal application code | Customer profile summary, review summary, ticket classifier |
+| **Fixed pipeline** | Several steps in a fixed order. Some steps are LLM calls, some are plain code | Returns email pipeline, invoice extraction |
+| **Chatbot or agent** | The model decides what to do next: which tool to call, when to stop, when to hand over | Support chatbot, order management agent |
+
+The further down this table, the more the model decides on its own, and the more you need to test *behaviour over several steps* rather than single outputs.
+
+## What every use case page contains
+
+1. **The system:** what the feature does, with a diagram and an example input and output.
+2. **Risks:** what goes wrong, and who gets hurt when it does.
+3. **Test areas:** a table of what to check, how to check it, and which tool to use.
+4. **Example tests:** runnable Python you can adapt.
+5. **Tools by purpose:** which tool does which job for this use case.
+6. **Production bugs:** real failure patterns, their cause, and how to catch them earlier.
+
+## The test areas
+
+These areas come up again and again. Not every use case needs all of them, and part of the skill is choosing.
+
+| Area | The question it answers | Typical way to check |
+| --- | --- | --- |
+| **Functional correctness** | Does it do the job? | Labelled dataset + code checks or LLM judge |
+| **Faithfulness / grounding** | Is every claim supported by the input data or retrieved documents? | LLM-as-a-judge, RAGAS faithfulness |
+| **Completeness** | Did it include the facts that matter? | Checklist of required facts per test case |
+| **Format and schema** | Can the next piece of code read the output? | Pydantic / JSON Schema validation |
+| **Numeric and factual accuracy** | Are counts, amounts and dates right? | Code: compare numbers with the source |
+| **Safety and security** | Can a user or a document make it misbehave? | Red-team prompts, prompt-injection cases |
+| **Privacy** | Does it reveal personal or confidential data? | PII detectors, forbidden-field checks |
+| **Bias and fairness** | Does it treat people differently for the wrong reasons? | Paired inputs that differ in one attribute |
+| **Robustness** | Does it cope with typos, other languages, empty or huge inputs? | Edge-case and perturbed test cases |
+| **Consistency** | Does it give similar answers on repeated runs? | Run each case N times, measure spread |
+| **Tool use and trajectory** | Did the agent call the right tools, with the right arguments, in a sensible order? | Assertions on recorded tool calls |
+| **Performance and cost** | Is it fast and cheap enough at real volume? | Latency percentiles, tokens per call, load tests |
+| **Regression** | Did a prompt or model change make anything worse? | Re-run the eval suite and compare scores |
+| **Observability** | Can you see what happened when it goes wrong in production? | Traces and spans for every call |
+
+## Which areas matter most for which use case
+
+| Use case | Correctness | Faithfulness | Format | Safety | Privacy | Bias | Tool use | Cost/latency |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| [Customer support chatbot](/use-cases/chatbots-and-assistants/customer-support-chatbot) | ● | ● | ○ | ● | ● | ○ | ● | ● |
+| [Customer profile summary](/use-cases/custom-llm-calls/customer-profile-summary) | ● | ● | ○ | ○ | ● | ● |  | ● |
+| [Product review summary](/use-cases/custom-llm-calls/product-review-summary) | ● | ● | ○ | ● | ○ | ○ |  | ○ |
+| [Support ticket classifier](/use-cases/custom-llm-calls/support-ticket-classifier) | ● |  | ● | ○ |  | ○ |  | ● |
+| [Returns email pipeline](/use-cases/fixed-llm-pipelines/returns-email-pipeline) | ● | ● | ● | ● | ● |  |  | ○ |
+| [Invoice extraction pipeline](/use-cases/fixed-llm-pipelines/invoice-data-extraction-pipeline) | ● |  | ● | ○ | ○ |  |  | ○ |
+| [Order management agent](/use-cases/ai-agents/order-management-agent) | ● | ○ | ○ | ● | ● |  | ● | ● |
+
+● critical · ○ worth testing · blank: rarely the main risk
+
+## Apply it to your own feature
+
+1. **Draw the system.** List every LLM call, every tool, and every place data comes in from a user or a document.
+2. **Ask "who gets hurt if this is wrong?"** Customers, support staff, the business, or the law. That decides how strict each area must be.
+3. **Pick the 4 to 6 test areas** that matter most, using the tables above.
+4. **Build a small dataset first:** 20 to 50 realistic cases, including edge cases and a few attacks.
+5. **Use cheap code checks wherever possible,** and LLM-as-a-judge only for qualities code can't check.
+6. **Trace everything in production,** and turn real failures into new test cases.
+
+<Quiz questions={[
+  {
+    q: "Which kind of AI feature needs the most testing of behaviour over several steps?",
+    options: ["A single custom LLM call", "A fixed pipeline", "An agent that chooses its own tools"],
+    answer: 2,
+    explain: "An agent decides which tool to call and when to stop, so you must test the whole trajectory, not only single outputs.",
+  },
+  {
+    q: "What is the best first question when choosing test areas for a new AI feature?",
+    options: ["Which eval framework is most popular?", "Who gets hurt if this output is wrong?", "How many tokens does the prompt use?"],
+    answer: 1,
+    explain: "The impact of a wrong output decides which areas are critical and how strict your thresholds must be.",
+  },
+]} />

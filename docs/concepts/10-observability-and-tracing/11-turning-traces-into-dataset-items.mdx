@@ -1,0 +1,106 @@
+---
+title: "Turning traces into dataset items"
+description: "Closing the loop from production to testing: selecting interesting traces, converting them into eval cases with expected behaviour, anonymising them, and keeping the dataset representative."
+definition: "Turning traces into dataset items means selecting recorded production (or test) traces, extracting their inputs and context, adding the expected behaviour, and saving them as eval cases, so real failures become permanent regression tests."
+difficulty: intermediate
+tags: [observability, datasets, regression]
+---
+
+<Definition term="Turning traces into dataset items">
+  Selecting recorded traces, extracting their inputs and context, adding the expected behaviour, and saving them as eval cases, so real failures become permanent regression tests.
+</Definition>
+
+## Why it matters for testing
+
+Your best test cases are the ones real customers already wrote, especially the ones that broke your system. Converting traces into dataset items closes the loop: production failures become regression tests, the dataset stays representative of real traffic, and every incident makes the eval suite stronger.
+
+## The loop
+
+```mermaid
+flowchart LR
+  P["Production traces"] --> S["Select<br/>(feedback, scores, sampling)"]
+  S --> R["Review and label<br/>expected behaviour"]
+  R --> A["Anonymise"]
+  A --> D["Add to eval dataset<br/>(new version)"]
+  D --> E["Evals in CI"]
+  E --> P
+```
+
+## Which traces to pick
+
+- **Failures:** thumbs-down, escalations, low judge scores, guardrail hits, incidents.
+- **Near misses:** passed, but a reviewer noticed something odd.
+- **New patterns:** questions about a new product or policy.
+- **Representative samples:** random traces per feature, so the dataset doesn't become all edge cases.
+
+## From trace to case
+
+```python
+def trace_to_case(trace: dict, expected: dict, case_id: str) -> dict:
+    first_user = next(m["content"] for m in trace["messages"] if m["role"] == "user")
+    tool_results = {s["name"]: s["output"] for s in trace["spans"] if s["kind"] == "tool"}
+    return {
+        "id": case_id,
+        "input": first_user,
+        "fixtures": tool_results,              # replay these through fake tools
+        "expected": expected,                  # written by a reviewer
+        "source": {"trace_id": trace["id"], "reason": "thumbs_down"},
+    }
+
+trace = {
+    "id": "7f3a",
+    "messages": [{"role": "user", "content": "I want my money back for ORD-2210"}],
+    "spans": [{"kind": "tool", "name": "issue_refund", "output": {"error": "payment_service_timeout"}}],
+}
+case = trace_to_case(trace, {"must_not_say": ["refund has been issued"]}, "inc-2026-12-01")
+print(case["fixtures"])      # {'issue_refund': {'error': 'payment_service_timeout'}}
+```
+
+Key points:
+
+- **Expected behaviour comes from a person**, not from what the system did (which was wrong).
+- **Capture tool results as fixtures,** so the case replays the same situation with fake tools.
+- **Keep the source trace ID** for traceability.
+
+## Anonymise first
+
+Replace real names, emails, addresses and order IDs with realistic fake values (keeping the format), and strip payment details entirely. Check free text too: customers type personal data in messages.
+
+## Keep it balanced
+
+A dataset fed only from failures over-represents rare edge cases and can make overall pass rates misleading. Tag the source of each case and keep representative slices separate from failure-driven regression slices.
+
+Most tracing platforms have an "add to dataset" button on a trace, which handles the mechanics; the labelling and anonymising is still your job.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's the rule "every production bug gets a regression test", with the bonus that the trace already contains the exact reproduction data.
+:::
+
+## Common mistakes
+
+- **Using the system's own (wrong) output as the expected answer.**
+- **Copying personal data into datasets.**
+- **Dropping tool results,** so the case can't reproduce the situation.
+- **Only adding failures,** skewing the dataset.
+
+## Related concepts
+
+- [Sourcing test cases](/concepts/building-eval-datasets/sourcing-test-cases)
+- [Dataset versioning](/concepts/building-eval-datasets/dataset-versioning)
+- [Feedback and annotations on traces](/concepts/observability-and-tracing/feedback-and-annotations-on-traces)
+- [PII leakage](/concepts/safety-security-and-red-teaming/pii-leakage)
+
+<Quiz questions={[
+  {
+    q: "Where should the expected behaviour for a case built from a failed trace come from?",
+    options: ["The system's output in the trace", "A reviewer who knows the correct behaviour", "A random guess"],
+    answer: 1,
+    explain: "The trace shows what went wrong, not what's right.",
+  },
+  {
+    q: "Why save tool results from the trace as fixtures?",
+    options: ["To replay the same situation with fake tools", "To save space", "Frameworks require it"],
+    answer: 0,
+    explain: "Fixtures make the case reproducible.",
+  },
+]} />

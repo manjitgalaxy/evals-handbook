@@ -1,0 +1,37 @@
+name: Suggest a topic
+description: Propose a new concept, tool or benchmark for the course.
+title: "Topic: <name>"
+labels: ["topic suggestion"]
+body:
+  - type: input
+    id: topic
+    attributes:
+      label: Topic
+      placeholder: e.g. Simulated users for multi-turn evals
+    validations:
+      required: true
+  - type: dropdown
+    id: subject
+    attributes:
+      label: Subject
+      options: [Python, AI Testing, Use Cases, Tools, Benchmarks, Not sure]
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it should be in the course
+      description: Where testers run into it, and what is confusing about it today.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Good sources
+      description: Official docs, papers or articles a lesson author could start from.
+  - type: checkboxes
+    id: write
+    attributes:
+      label: Writing it
+      options:
+        - label: I'd like to write this lesson myself

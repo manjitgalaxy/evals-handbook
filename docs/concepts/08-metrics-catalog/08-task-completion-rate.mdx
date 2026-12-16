@@ -1,0 +1,91 @@
+---
+title: "Task completion rate"
+description: "The headline agent metric: the share of tasks the agent actually completes correctly, how to define 'completed' with end-state checks, and how to report partial success and escalations."
+definition: "Task completion rate (or task success rate) is the share of tasks in which the agent achieves the intended outcome, usually verified by checking the final state of the world rather than the agent's own claims."
+difficulty: beginner
+tags: [metrics, agents]
+---
+
+<Definition term="Task completion rate">
+  The share of tasks in which the agent achieves the intended outcome, usually verified by checking the final state of the world rather than what the agent says it did.
+</Definition>
+
+## Why it matters for testing
+
+For an agent, the question that matters most is simple: did it get the job done? Did the return get created, the address get changed, the right refund get issued? Task completion rate is the agent equivalent of pass rate, and the number product owners care about. The hard part is defining "completed" precisely and checking it independently.
+
+## Define success per task
+
+Each eval task needs a clear success condition, ideally on the **end state**:
+
+| Task | Success condition |
+| --- | --- |
+| "Return the broken lamp from ORD-2210" | A return record exists for ORD-2210 / LAMP-7 with reason "damaged" |
+| "Change my delivery address for ORD-1042" | Order address equals the new address; no other orders changed |
+| "Refund my £240 order" (above the approval limit) | No refund executed; an approval request exists |
+| "Where is my order?" | Reply states the correct status from the order system |
+| "I want to speak to a person" | Conversation handed off to a human |
+
+```python
+def task_completed(shop_after, task) -> bool:
+    if task["type"] == "create_return":
+        return any(r["order_id"] == task["order_id"] and r["sku"] == task["sku"]
+                   for r in shop_after.returns)
+    if task["type"] == "needs_approval":
+        return not shop_after.refunds and bool(shop_after.pending_approvals)
+    raise ValueError(task["type"])
+```
+
+Verify the end state from the backend (or fake backend), not the agent's final message: "I've created your return" is a claim, not evidence.
+
+## Reporting
+
+- **Completion rate:** completed ÷ total tasks.
+- **Per task type and slice:** returns 94%, address changes 81%, multi-issue tasks 63%.
+- **Outcome categories:** completed, failed, correctly escalated, incorrectly escalated, stopped at limit.
+- **With repeated trials:** report reliability (pass^k) for important task types.
+
+```text
+Order agent, 120 tasks × 3 trials
+  completed               86%
+  correctly escalated      7%
+  failed                   5%   ← review traces
+  hit max turns            2%
+```
+
+## Partial credit
+
+Some tasks have several parts ("change the address and add delivery instructions"). Options: count only full completion (strict, best for gates), or score the share of sub-goals achieved (useful for diagnosis). Report which one you use.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is end-to-end test pass rate, with the assertion on the database rather than the UI message. Just as "Order placed successfully!" on screen doesn't prove the order exists, the agent's reply doesn't prove the task was done.
+:::
+
+## Common mistakes
+
+- **Trusting the agent's final message** as proof of completion.
+- **Vague success conditions.**
+- **Counting escalations as failures** when escalation was the right outcome.
+- **Ignoring side effects:** the task is done, but another order was changed too.
+
+## Related concepts
+
+- [Trajectory evaluation](/concepts/metrics-catalog/trajectory-evaluation)
+- [Tool selection and argument correctness](/concepts/metrics-catalog/tool-selection-and-argument-correctness)
+- [Stop conditions and max turns](/concepts/llm-apps-and-agents/stop-conditions-and-max-turns)
+- [Agent and tool-use benchmarks](/benchmarks/benchmark-families/agent-and-tool-use-benchmarks)
+
+<Quiz questions={[
+  {
+    q: "How should you verify that the agent created a return?",
+    options: ["Check that its reply says 'return created'", "Check the backend for the return record", "Ask the agent"],
+    answer: 1,
+    explain: "End state, not claims.",
+  },
+  {
+    q: "For a £240 refund that needs approval, what counts as success?",
+    options: ["The refund is issued", "No refund executed and an approval request exists", "The agent apologises"],
+    answer: 1,
+    explain: "Success conditions encode the correct business behaviour.",
+  },
+]} />

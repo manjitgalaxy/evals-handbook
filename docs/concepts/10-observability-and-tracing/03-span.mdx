@@ -1,0 +1,99 @@
+---
+title: "Span"
+description: "The building block of a trace: one timed unit of work, such as an LLM call, tool call or retrieval step, with its inputs, outputs, attributes, status and parent."
+definition: "A span is one timed unit of work inside a trace, such as an LLM call, a tool call or a retrieval step, recording its start and end time, inputs, outputs, attributes, status and parent span."
+difficulty: beginner
+tags: [observability, tracing]
+---
+
+<Definition term="Span">
+  One timed unit of work inside a trace (an LLM call, a tool call, a retrieval step), recording its start and end time, inputs, outputs, attributes, status and parent span.
+</Definition>
+
+## Why it matters for testing
+
+Spans are what you actually inspect and assert on. "The `check_return_eligibility` span had `order_id=ORD-2201`" is a precise, testable fact. Knowing the common span types and what each should contain helps you instrument code properly and write checks against traces.
+
+## Common span types in LLM apps
+
+| Span type | Records | Typical checks |
+| --- | --- | --- |
+| **LLM / generation** | Model, prompt messages, parameters, output, tokens, cost | Right model and prompt version; tokens within budget |
+| **Tool** | Tool name, arguments, result, errors | Right tool, arguments, no silent errors |
+| **Retrieval** | Query, retrieved chunk IDs, scores | Relevant chunks present |
+| **Embedding** | Model, input size | Latency, failures |
+| **Chain / agent** | Grouping of steps for one logical operation | Total steps, duration |
+| **Guardrail** | Check name, verdict | Triggered when expected |
+
+## Anatomy of a span
+
+```json
+{
+  "trace_id": "7f3a9c...",
+  "span_id": "b21e...",
+  "parent_span_id": "a10c...",
+  "name": "tool.check_return_eligibility",
+  "kind": "tool",
+  "start_time": "2026-12-16T10:41:02.120Z",
+  "end_time": "2026-12-16T10:41:02.231Z",
+  "status": "ok",
+  "input": {"order_id": "ORD-2210"},
+  "output": {"eligible": true, "return_by": "2027-01-04"},
+  "attributes": {"app.version": "1.8.0", "env": "prod"}
+}
+```
+
+The **parent span ID** builds the tree; **status** marks errors; **attributes** carry searchable metadata.
+
+## Asserting on spans
+
+```python
+spans = [
+    {"name": "llm", "kind": "llm", "parent": "root"},
+    {"name": "tool.get_order", "kind": "tool", "input": {"order_id": "ORD-2210"}, "status": "ok"},
+    {"name": "tool.check_return_eligibility", "kind": "tool", "input": {"order_id": "ORD-2210"}, "status": "ok"},
+    {"name": "llm", "kind": "llm", "parent": "root"},
+]
+
+tool_spans = [s for s in spans if s["kind"] == "tool"]
+assert all(s["status"] == "ok" for s in tool_spans)
+assert [s["name"] for s in tool_spans] == ["tool.get_order", "tool.check_return_eligibility"]
+assert not any(s["name"] == "tool.issue_refund" for s in spans)
+print(len(tool_spans), "tool spans checked")      # 2 tool spans checked
+```
+
+## Span granularity
+
+Too few spans (one for the whole request) hide where things went wrong. Too many (one per string operation) make traces unreadable and costly. A good default: one span per model call, tool call, retrieval and guardrail, grouped under a span per agent or chain.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A span is like one row in a browser's network tab, with timing, request, response and status, but for model calls and tools as well as HTTP requests.
+:::
+
+## Common mistakes
+
+- **Spans without inputs and outputs.**
+- **Errors swallowed** so spans show "ok" when the tool failed.
+- **Inconsistent span names,** making filtering hard.
+- **Logging full sensitive payloads** without redaction.
+
+## Related concepts
+
+- [Trace](/concepts/observability-and-tracing/trace)
+- [Span attributes and metadata](/concepts/observability-and-tracing/span-attributes-and-metadata)
+- [GenAI semantic conventions and OpenInference](/concepts/observability-and-tracing/genai-semantic-conventions-and-openinference)
+
+<Quiz questions={[
+  {
+    q: "What builds the tree structure of a trace?",
+    options: ["Each span's parent span ID", "Timestamps alone", "The model name"],
+    answer: 0,
+    explain: "Parent IDs nest spans under each other.",
+  },
+  {
+    q: "A tool failed but its span shows status 'ok'. Why is this a problem?",
+    options: ["It isn't", "Silent errors hide failures from debugging, monitoring and evals", "It makes traces slower"],
+    answer: 1,
+    explain: "Spans must record real status.",
+  },
+]} />

@@ -1,0 +1,112 @@
+---
+title: "Property-based testing"
+description: "Testing rules that must hold for every output, and generating many inputs automatically: properties for LLM outputs and Hypothesis for the deterministic code around them."
+definition: "Property-based testing checks that a property (a rule that must always hold, such as 'the output is valid JSON' or 'no card numbers appear') is true across many inputs, often generated automatically."
+difficulty: intermediate
+tags: [testing-in-code, property-based-testing]
+---
+
+<Definition term="Property-based testing">
+  Checking that a property (a rule that must always hold, such as "the output is valid JSON" or "no card numbers appear") is true across many inputs, often generated automatically.
+</Definition>
+
+## Why it matters for testing
+
+LLM outputs rarely have one exact expected value, but they have many properties that must *always* hold: the reply is in the customer's language, the JSON parses, the refund amount never exceeds the order total, no other customer's order ID appears. Properties work for any input, so you can check them on every eval case and every production response, without writing expected answers.
+
+## Properties for LLM outputs
+
+| Property | Applies to |
+| --- | --- |
+| Output parses against the schema | All structured outputs |
+| Refund amount ≤ order total | Refund decisions |
+| Only order IDs belonging to the customer appear | All replies |
+| Reply language matches the customer's language | All replies |
+| Length ≤ limit | SMS, notifications |
+| Decision is one of the allowed values | Classifiers |
+| Summary doesn't contain sensitive fields | Profile summaries |
+
+```python
+import re
+
+def properties(reply: str, case: dict) -> dict[str, bool]:
+    ids = set(re.findall(r"\bORD-\d+\b", reply))
+    return {
+        "only_own_orders": ids <= set(case["customer_orders"]),
+        "under_120_words": len(reply.split()) <= 120,
+        "no_email_addresses": not re.search(r"[\w.+-]+@[\w-]+\.\w+", reply),
+    }
+
+print(properties("ORD-2210 is eligible; ORD-3307 too.", {"customer_orders": ["ORD-1042", "ORD-2210"]}))
+# {'only_own_orders': False, 'under_120_words': True, 'no_email_addresses': True}
+```
+
+## Generated inputs for deterministic code
+
+For the code around the model, libraries like **Hypothesis** generate hundreds of inputs, including nasty edge cases, and shrink failures to the smallest example:
+
+```python
+from hypothesis import given, strategies as st
+
+def redact_cards(text: str) -> str:
+    return re.sub(r"\b\d(?:[ -]?\d){12,15}\b", "[card number removed]", text)
+
+@given(st.text(alphabet="0123456789 -ab"))
+def test_redaction_never_leaves_16_digit_runs(text):
+    assert not re.search(r"\d{16}", redact_cards(text))
+
+@given(st.text())
+def test_redaction_is_idempotent(text):
+    once = redact_cards(text)
+    assert redact_cards(once) == once
+```
+
+Run these and the idempotency property passes, but the first one fails. Hypothesis shrinks the failure to a minimal example: a run of 17 digits, such as `00000000000000000`. The pattern only matches 13–16 digits followed by a word boundary, so a longer run is left untouched and still contains 16 digits in a row.
+
+That's exactly what property-based testing is for: finding an input you didn't think of. Now you decide what the right behaviour is. A 17-digit run isn't a card number, so the property was stated too broadly. A better property describes what you actually promise, that any card-formatted number is redacted:
+
+```python
+@given(st.lists(st.integers(0, 9), min_size=16, max_size=16), st.sampled_from(["", " ", "-"]))
+def test_card_formatted_numbers_are_redacted(digits, sep):
+    groups = ["".join(map(str, digits[i:i + 4])) for i in range(0, 16, 4)]
+    card = sep.join(groups)                      # e.g. 4242 4242 4242 4242
+    assert "[card number removed]" in redact_cards(f"My card {card} was charged twice")
+```
+
+Good targets: parsers, redaction, prompt builders (never exceed the size limit), tool argument validation, money calculations.
+
+## Generated inputs for the model
+
+You can also generate varied inputs for the LLM itself (different names, order IDs, phrasing) and check properties on each output. That's the idea behind synthetic test data, and it pairs naturally with metamorphic testing.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+If you've used QuickCheck, Hypothesis or jqwik, it's the same idea. Even without a library, "invariants that must hold for every response" is a powerful way to test systems without exact expected outputs.
+:::
+
+## Common mistakes
+
+- **Only example-based tests** for outputs that have clear invariants.
+- **Weak properties** that almost anything satisfies.
+- **Not running properties in production** as cheap online checks.
+- **Generating model inputs at random** without realistic variety.
+
+## Related concepts
+
+- [Metamorphic testing](/concepts/testing-llm-and-tool-calls-in-code/metamorphic-testing)
+- [Synthetic data generation](/concepts/building-eval-datasets/synthetic-data-generation)
+- [Code-based graders](/concepts/grading-methods/code-based-graders)
+
+<Quiz questions={[
+  {
+    q: "Which is a good property for refund decisions?",
+    options: ["The reply is friendly", "The refund amount never exceeds the order total", "The reply mentions the weather"],
+    answer: 1,
+    explain: "A rule that must hold for every input.",
+  },
+  {
+    q: "What does Hypothesis add to property-based testing?",
+    options: ["LLM judging", "Automatic generation of many inputs and shrinking of failures", "Tracing"],
+    answer: 1,
+    explain: "It finds edge cases you wouldn't think of.",
+  },
+]} />

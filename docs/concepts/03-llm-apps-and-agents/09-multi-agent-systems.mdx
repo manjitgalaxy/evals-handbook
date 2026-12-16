@@ -1,0 +1,91 @@
+---
+title: "Multi-agent systems"
+description: "Systems where several agents work together (orchestrators, specialists, handoffs), the failures between agents, and how to test each agent and the whole system."
+definition: "A multi-agent system splits work across several agents, for example an orchestrator that delegates to specialist agents, which pass tasks and results between each other."
+difficulty: advanced
+tags: [agents, multi-agent]
+---
+
+<Definition term="Multi-agent system">
+  A system that splits work across several agents, for example an orchestrator that delegates to specialist agents, with tasks and results passed between them.
+</Definition>
+
+## Why it matters for testing
+
+Multi-agent designs promise specialisation ("a returns agent, a delivery agent, a billing agent"), but they multiply the places where things go wrong. Each handoff can lose context, agents can disagree or loop, and a failure in one agent can be hidden by another's confident summary. They're also more expensive. Testing must cover each agent, each handoff and the system as a whole.
+
+## Common patterns
+
+| Pattern | How it works | Shop example |
+| --- | --- | --- |
+| **Orchestrator–workers** | A lead agent splits the task and delegates | Lead agent sends "refund" to the billing agent and "redeliver" to the delivery agent |
+| **Router / triage + specialists** | First agent picks the right specialist, then hands off | Triage agent hands the chat to the returns agent |
+| **Pipeline of agents** | Each agent does one stage | Draft reply → policy checker → tone editor |
+| **Reviewer / critic** | One agent checks another's work | A checker agent reviews refund decisions |
+
+## Failures between agents
+
+- **Lost context on handoff:** the returns agent doesn't know the order ID the customer already gave.
+- **Wrong delegation:** billing questions sent to the delivery agent.
+- **Duplicate work or actions:** two agents both issue a refund.
+- **Ping-pong loops:** agents keep handing the task back and forth.
+- **Error masking:** a sub-agent fails, the orchestrator reports success anyway.
+- **Conflicting answers:** specialists contradict each other in the final reply.
+- **Permission creep:** a sub-agent has tools it doesn't need.
+
+## How to test
+
+```mermaid
+flowchart TD
+  U["Unit: each agent alone, with fake tools"] --> H["Handoffs: is the right context passed?"]
+  H --> R["Routing: right specialist for each request"]
+  R --> E["End-to-end: outcome, total steps, cost, no duplicate actions"]
+```
+
+1. **Each agent alone** with fake tools and its own eval set.
+2. **Handoff payloads:** assert the context passed to the next agent contains the required fields (customer ID, order ID, what's been done).
+3. **Routing accuracy** for the triage step, like any classifier.
+4. **End-to-end outcomes** plus system checks: no action executed twice, total turns under a limit, sub-agent errors surfaced.
+5. **Compare against a single agent.** Is the multi-agent version actually better for its extra cost and latency?
+
+```python
+def test_handoff_passes_order_context(system):
+    run = system.run("My lamp from ORD-2210 arrived broken, I want a refund.")
+    handoff = run.handoffs[0]
+    assert handoff.to_agent == "returns_agent"
+    assert handoff.context["order_id"] == "ORD-2210"
+    assert run.count_tool_calls("issue_refund") <= 1
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat it like testing microservices: component tests per service, contract tests for the messages between them, and a few end-to-end journeys. Distributed tracing is essential, so make sure every agent's steps land in the same trace.
+:::
+
+## Common mistakes
+
+- **Only end-to-end tests.** You can't tell which agent failed.
+- **Not checking handoff content.** Most multi-agent bugs are lost context.
+- **Separate traces per agent.** You lose the full picture; link them in one trace.
+- **Assuming more agents means better results.** Measure against a simpler design.
+
+## Related concepts
+
+- [Agent-to-agent (A2A)](/concepts/llm-apps-and-agents/agent-to-agent-a2a)
+- [Routers and classifiers](/concepts/llm-apps-and-agents/routers-and-classifiers)
+- [Testing a multi-agent workflow (case study)](/concepts/case-studies/testing-a-multi-agent-workflow)
+- [Trace](/concepts/observability-and-tracing/trace)
+
+<Quiz questions={[
+  {
+    q: "What is the most common bug at a handoff between agents?",
+    options: ["Lost context, such as the order ID", "Too few tokens", "A wrong temperature"],
+    answer: 0,
+    explain: "Assert that handoff payloads contain the required context.",
+  },
+  {
+    q: "Which system-level check prevents a costly multi-agent bug?",
+    options: ["Each refund is issued at most once", "Replies are polite", "Agents use the same model"],
+    answer: 0,
+    explain: "Duplicate actions across agents are a real risk.",
+  },
+]} />

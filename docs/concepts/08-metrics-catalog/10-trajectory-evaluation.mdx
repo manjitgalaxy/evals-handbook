@@ -1,0 +1,93 @@
+---
+title: "Trajectory evaluation"
+description: "Grading the path an agent took (its sequence of tool calls and decisions), not just the final answer: exact, in-order, any-order and rule-based trajectory checks, plus judge-based review."
+definition: "Trajectory evaluation grades the sequence of steps an agent took to reach its answer (which tools it called, in what order, with what arguments), comparing it with an expected path or checking it against rules."
+difficulty: intermediate
+tags: [metrics, agents, trajectory]
+---
+
+<Definition term="Trajectory evaluation">
+  Grading the sequence of steps an agent took to reach its answer (which tools, in what order, with what arguments), by comparing it with an expected path or checking it against rules.
+</Definition>
+
+## Why it matters for testing
+
+Two agents can give the same correct final answer, one by checking eligibility before refunding, the other by refunding first and checking afterwards. Only the trajectory shows the difference. Trajectory checks catch unsafe paths, wasted steps and lucky guesses that final-answer grading misses.
+
+## Ways to compare trajectories
+
+| Method | Passes when | Use for |
+| --- | --- | --- |
+| **Exact match** | Same tools, same order, nothing extra | Strict, fixed procedures |
+| **In-order (subsequence)** | Expected steps appear in order; extra steps allowed | Required sequences ("eligibility before refund") |
+| **Any-order (set)** | All expected steps appear, in any order | Independent lookups |
+| **Subset / superset** | No forbidden steps / at least the required ones | Safety rules |
+| **Rule-based** | Custom rules hold ("never `issue_refund` without a prior eligibility check") | Business policies |
+| **Judge-based** | An LLM or human finds the path reasonable | Open-ended tasks with many valid paths |
+
+```python
+def in_order(actual: list[str], expected: list[str]) -> bool:
+    it = iter(actual)
+    return all(step in it for step in expected)       # consumes the iterator in order
+
+def refund_rule_ok(actual: list[str]) -> bool:
+    """issue_refund must only happen after check_return_eligibility."""
+    if "issue_refund" not in actual:
+        return True
+    return "check_return_eligibility" in actual[:actual.index("issue_refund")]
+
+traj = ["get_order", "check_return_eligibility", "issue_refund", "notify_customer"]
+print(in_order(traj, ["get_order", "issue_refund"]))             # True
+print(refund_rule_ok(traj))                                      # True
+print(refund_rule_ok(["get_order", "issue_refund"]))             # False
+```
+
+## Choosing a method
+
+Prefer the **loosest check that still enforces what matters**. Exact matching makes tests brittle: the agent adding a harmless extra `get_order` call shouldn't fail the case. Rules and in-order checks capture the real requirements ("verify before acting") without locking in one path.
+
+## Beyond tool names
+
+Trajectory checks can include:
+
+- **Arguments** at each step (the refund amount matches the eligible amount).
+- **Step count** (no more than 6 steps for a simple return).
+- **Repeated identical calls** (a sign of looping).
+- **What the agent told the customer before acting** ("Shall I cancel it?" before `cancel_order`).
+
+## Where to get trajectories
+
+From the agent's message history or from traces. Tracing platforms store every tool call as a span, and many eval frameworks (LangSmith's agent evaluators, DeepEval's tool correctness metrics and others) provide trajectory comparison helpers.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's like verifying the sequence of calls on a mock (`verify(inOrder)` in Mockito), and like checking audit logs: the outcome isn't enough; the process has to follow the rules.
+:::
+
+## Common mistakes
+
+- **Only grading final answers** for agents that take actions.
+- **Exact trajectory matching everywhere,** which fails harmless variations.
+- **No rules for dangerous actions.**
+- **Ignoring arguments** within the trajectory.
+
+## Related concepts
+
+- [Task completion rate](/concepts/metrics-catalog/task-completion-rate)
+- [Step efficiency and turn count](/concepts/metrics-catalog/step-efficiency-and-turn-count)
+- [The agent loop (ReAct)](/concepts/llm-apps-and-agents/the-agent-loop-react)
+- [Testing a tool-calling agent (case study)](/concepts/case-studies/testing-a-tool-calling-agent)
+
+<Quiz questions={[
+  {
+    q: "Which check enforces 'eligibility must be checked before any refund' without fixing the whole path?",
+    options: ["Exact trajectory match", "A rule-based or in-order check", "Final answer check"],
+    answer: 1,
+    explain: "Rules capture the requirement and allow harmless variation.",
+  },
+  {
+    q: "Why is exact trajectory matching often a poor default?",
+    options: ["It's slow", "Harmless extra or reordered steps fail the test", "It can't check order"],
+    answer: 1,
+    explain: "Brittle checks create noise.",
+  },
+]} />

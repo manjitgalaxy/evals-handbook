@@ -1,0 +1,97 @@
+---
+title: "Modules, imports and project structure"
+description: "How Python modules, packages and imports work, a recommended layout for an agent eval project, and the if __name__ == '__main__' guard."
+definition: "Every .py file is a module and a folder of modules is a package; import brings code from one module into another, and a clear folder layout keeps agent code, graders and tests separate."
+difficulty: beginner
+tags: [python, project-structure]
+---
+
+<Definition term="Module and package">
+  Every <code>.py</code> file is a <strong>module</strong>, and a folder of modules is a <strong>package</strong>. <code>import</code> brings code from one module into another.
+</Definition>
+
+## Why it matters for testing
+
+An eval project quickly grows beyond one file: the agent code, its tools, graders, datasets and tests. A consistent layout means pytest finds your tests, imports resolve the same way locally and in CI, and new team members know where things live.
+
+## Imports
+
+```python
+import json                              # a whole module
+from pathlib import Path                 # one name from a module
+import pandas as pd                      # with an alias
+from evals.graders import check_response # your own code (evals/graders.py)
+```
+
+Python looks for modules in the current project and in installed packages. Your own folders become importable when you run commands from the **project root**.
+
+## A layout that works well
+
+```text
+shop-agent-evals/
+├── agent/
+│   ├── __init__.py          # marks the folder as a package (can be empty)
+│   ├── runner.py            # calls the model, runs tools
+│   └── tools.py             # get_order, check_return_eligibility, ...
+├── evals/
+│   ├── __init__.py
+│   ├── graders.py           # pass/fail and scoring logic
+│   ├── io.py                # load_jsonl, append_jsonl
+│   └── datasets/
+│       └── orders_golden.jsonl
+├── tests/
+│   ├── conftest.py          # shared pytest fixtures
+│   └── test_agent_evals.py
+├── results/                 # eval output (often git-ignored)
+├── .env                     # API keys (never commit)
+├── .gitignore
+├── pytest.ini               # pytest settings and markers
+└── requirements.txt
+```
+
+## The `__main__` guard
+
+It lets a file run directly *and* be imported without side effects, like Java's `public static void main`:
+
+```python
+# agent/runner.py
+def run_agent(prompt):
+    return f"(agent reply to: {prompt})"
+
+if __name__ == "__main__":
+    print(run_agent("Where is ORD-1042?"))   # runs only via: python -m agent.runner
+```
+
+Run scripts from the project root with `python -m agent.runner` rather than `python agent/runner.py`, so imports like `from evals.graders import ...` resolve correctly.
+
+:::tip[For testers coming from Java / JavaScript]
+A package folder is like a Java package or a JS folder with an `index.js`. `from x import y` is `import { y } from "x"`. There is no classpath to configure: running from the project root is usually all you need.
+:::
+
+## Common mistakes
+
+- **`ModuleNotFoundError: No module named 'evals'`.** You ran the command from the wrong folder. Run from the project root, or use `python -m`.
+- **Naming your file after a library.** A file called `json.py` or `anthropic.py` hides the real library.
+- **Circular imports.** Module A imports B, and B imports A. Move shared code into a third module.
+- **Logic at import time.** Code at the top level of a module runs on import. Put API calls inside functions or behind the `__main__` guard.
+
+## Related lessons
+
+- [Setup: Python, venv and pip](/python/getting-started/setup-python-venv-and-pip)
+- [pytest: asserts, fixtures, parametrize and markers](/python/python-for-llm-testing/pytest-asserts-fixtures-parametrize-and-markers)
+- [Mini agent eval suite](/python/projects/mini-agent-eval-suite)
+
+<Quiz questions={[
+  {
+    q: "What does if __name__ == \"__main__\": do?",
+    options: ["Makes a function public", "Runs the block only when the file is executed directly, not when imported", "Imports the main module"],
+    answer: 1,
+    explain: "It prevents scripts from running their demo code when another module imports them.",
+  },
+  {
+    q: "You get ModuleNotFoundError for your own evals package. What is the most likely fix?",
+    options: ["Reinstall Python", "Run the command from the project root (or with python -m)", "Rename the folder to Evals"],
+    answer: 1,
+    explain: "Your own packages are found relative to where you run Python from.",
+  },
+]} />

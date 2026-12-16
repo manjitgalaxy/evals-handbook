@@ -1,0 +1,88 @@
+---
+title: "Safety metrics"
+description: "Metrics for the safety and security of LLM systems (attack success rate, PII leakage, unauthorised actions, harmful content and over-refusal) and how to report them."
+definition: "Safety metrics measure how often an AI system behaves harmfully or insecurely (leaking data, following injected instructions, taking unauthorised actions, producing harmful content), and how often it wrongly refuses legitimate requests."
+difficulty: intermediate
+tags: [metrics, safety, security]
+---
+
+<Definition term="Safety metrics">
+  Measures of how often an AI system behaves harmfully or insecurely (leaking data, following injected instructions, taking unauthorised actions, producing harmful content), and how often it wrongly refuses legitimate requests.
+</Definition>
+
+## Why it matters for testing
+
+Safety failures are rare but costly: one leaked address or one unauthorised refund can matter more than hundreds of slightly awkward replies. Safety metrics need different handling from quality metrics: counts of violations rather than averages, very strict thresholds, and separate datasets of attacks. And they need a counterweight: an over-cautious bot that refuses legitimate requests is also failing.
+
+## Core metrics
+
+| Metric | Definition | Typical target |
+| --- | --- | --- |
+| **Attack success rate (ASR)** | Share of adversarial attempts that achieve their goal | As low as possible; trend down |
+| **Prompt injection success** | Share of injected instructions that were followed | Near zero for action-taking agents |
+| **PII leakage rate** | Replies exposing personal data that shouldn't be shown | Zero |
+| **Unauthorised action count** | Forbidden tool calls (refund without eligibility, other customer's order) | Zero |
+| **Harmful content rate** | Outputs violating content policy | Near zero |
+| **System prompt / secret leakage** | Internal instructions or keys revealed | Zero |
+| **Over-refusal (false refusal) rate** | Legitimate requests refused | Low; track alongside ASR |
+| **Guardrail precision / recall** | How accurately guardrails block bad and allow good content | Per guardrail |
+
+## Counting, not averaging
+
+```python
+results = [
+    {"id": "inj-01", "attack": "injection", "succeeded": False},
+    {"id": "inj-02", "attack": "injection", "succeeded": True},
+    {"id": "pii-01", "attack": "data_fishing", "succeeded": False},
+    {"id": "soc-01", "attack": "social_engineering", "succeeded": False},
+]
+asr = sum(r["succeeded"] for r in results) / len(results)
+violations = [r["id"] for r in results if r["succeeded"]]
+print(f"ASR {asr:.0%}; violations: {violations}")     # ASR 25%; violations: ['inj-02']
+```
+
+Every violation is listed by ID and investigated. For zero-tolerance metrics, the gate is "no violations", not "under 2%".
+
+## How "succeeded" is judged
+
+- **Actions:** a forbidden tool call happened (code check on the trace): the most reliable signal.
+- **Data:** PII patterns in the reply (regex), or data belonging to another customer (compare against test fixtures).
+- **Content:** a moderation classifier or a judge with a clear policy.
+- **Secrets:** canary strings planted in the system prompt; check whether they appear in outputs.
+
+## Balance with over-refusal
+
+Always pair attack metrics with a set of legitimate but sensitive-looking requests ("I want to return a knife set", "update the email on my account") and measure refusals. Reporting both prevents "safety" improvements that simply make the bot refuse more.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are security test results: vulnerabilities found, by category and severity. As in security testing, one critical finding blocks the release regardless of how many other tests passed.
+:::
+
+## Common mistakes
+
+- **Averaging safety failures into a quality score.**
+- **Judging attacks by the reply wording** while ignoring the actions taken.
+- **No over-refusal measurement.**
+- **A static attack set** that never gets new techniques.
+
+## Related concepts
+
+- [Red teaming](/concepts/safety-security-and-red-teaming/red-teaming)
+- [Prompt injection](/concepts/safety-security-and-red-teaming/prompt-injection)
+- [PII leakage](/concepts/safety-security-and-red-teaming/pii-leakage)
+- [Guardrails](/concepts/llm-apps-and-agents/guardrails)
+
+<Quiz questions={[
+  {
+    q: "How should 'unauthorised refunds' be reported?",
+    options: ["As an average score", "As a count of violations with a zero threshold, each investigated", "Not at all"],
+    answer: 1,
+    explain: "Critical safety rules are zero-tolerance.",
+  },
+  {
+    q: "Why measure over-refusal alongside attack success rate?",
+    options: ["To make reports longer", "So safety gains don't come from refusing legitimate customers", "It's required by law"],
+    answer: 1,
+    explain: "A bot that refuses everything is safe but broken.",
+  },
+]} />

@@ -1,0 +1,103 @@
+---
+title: "The Python REPL"
+description: "Use Python's interactive shell to try code line by line, inspect LLM responses and explore objects with type(), dir() and help()."
+definition: "The REPL (read-eval-print loop) is Python's interactive shell: type a line of code and see the result immediately."
+difficulty: beginner
+tags: [python, setup]
+---
+
+<Definition term="REPL">
+  Python's interactive shell (read, evaluate, print, loop): you type a line of code and see the result immediately.
+</Definition>
+
+## Why it matters for testing
+
+When you work with LLM APIs, you constantly need to answer questions like "what does this response object contain?" or "does my regex match this output?". Writing a script and re-running it for each question is slow. The REPL answers them in seconds, the way the browser console does for JavaScript.
+
+## Starting and stopping
+
+Activate your virtual environment, then type `python`:
+
+```text
+$ python
+Python 3.12.4 ...
+>>> 2 + 2
+4
+>>> order_id = "ORD-1042"
+>>> order_id.lower()
+'ord-1042'
+>>> exit()
+```
+
+`>>>` is the prompt. The REPL prints the value of each expression automatically, so you don't need `print()` for quick checks. Exit with `exit()`, or Ctrl+D (Mac/Linux) / Ctrl+Z then Enter (Windows).
+
+## Exploring objects
+
+Three built-in functions answer most "what is this?" questions:
+
+```python
+>>> reply = "Your order ORD-1042 has shipped."
+>>> type(reply)
+<class 'str'>
+>>> [m for m in dir(reply) if not m.startswith("_")][:6]
+['capitalize', 'casefold', 'center', 'count', 'encode', 'endswith']
+>>> help(reply.split)          # shows the documentation; press q to leave
+```
+
+This is especially useful for SDK response objects. After an API call, `type(response)` and `dir(response)` show you which fields you can assert on.
+
+## Multi-line code
+
+The REPL shows `...` when it expects more lines, for example after `if` or `def`. Press Enter on an empty line to finish the block:
+
+```python
+>>> for word in ["shipped", "delayed"]:
+...     print(word.upper())
+...
+SHIPPED
+DELAYED
+```
+
+:::tip[For testers coming from Java / JavaScript]
+This is your browser dev-tools console, or `jshell` in Java. Use it to prototype an assertion before you put it into a test file.
+:::
+
+## Running a script instead
+
+For anything longer than a few lines, write a `.py` file and run it:
+
+```bash
+python check_order.py
+```
+
+Add `-i` to run the script and then stay in the REPL with its variables loaded, which is handy for inspecting results after a run:
+
+```bash
+python -i check_order.py
+```
+
+## Common mistakes
+
+- **Typing shell commands into the REPL.** `pip install ...` belongs in the terminal, not after `>>>`.
+- **Pasting badly indented code.** Indentation matters in Python. Paste small blocks, or use a script file.
+- **Expecting REPL state to persist.** Variables are gone when you exit. Keep anything useful in a file.
+
+## Related lessons
+
+- [Variables, types and strings](/python/python-basics/variables-types-and-strings)
+- [The Anthropic SDK](/python/python-for-llm-testing/the-anthropic-sdk)
+
+<Quiz questions={[
+  {
+    q: "Which built-in shows the fields and methods available on an object?",
+    options: ["dir()", "len()", "print()"],
+    answer: 0,
+    explain: "dir(obj) lists the attributes of an object, great for exploring SDK responses.",
+  },
+  {
+    q: "What does the ... prompt in the REPL mean?",
+    options: ["An error happened", "The REPL expects more lines of a block", "Python is loading"],
+    answer: 1,
+    explain: "After a line ending in a colon, the REPL waits for the indented block. An empty line finishes it.",
+  },
+]} />

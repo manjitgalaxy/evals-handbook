@@ -1,0 +1,117 @@
+---
+title: "JSON Schema and Pydantic validation"
+description: "Validating structured LLM output against a JSON Schema or a Pydantic model: required fields, types, enums, ranges and patterns, plus measuring validity and correctness separately."
+definition: "Schema validation is a grader that checks structured output against a definition of the expected structure (a JSON Schema or a Pydantic model), covering required fields, types, allowed values and formats."
+difficulty: intermediate
+tags: [grading, structured-output, pydantic]
+---
+
+<Definition term="Schema validation">
+  A grader that checks structured output against a definition of the expected structure (a JSON Schema or a Pydantic model): required fields, types, allowed values and formats.
+</Definition>
+
+## Why it matters for testing
+
+When LLM output feeds into code (a returns system, an invoice database, a ticket queue), invalid structure breaks the pipeline. One schema check covers dozens of individual assertions: is it JSON, are all fields present, are the types right, is the category one of the allowed values, is the confidence between 0 and 1? It's also the same check you'd use as a production guardrail.
+
+## JSON Schema
+
+A language-neutral standard, also used for tool input schemas:
+
+```python
+from jsonschema import validate, ValidationError
+
+schema = {
+    "type": "object",
+    "properties": {
+        "order_id": {"type": "string", "pattern": "^ORD-[0-9]+$"},
+        "decision": {"enum": ["approve", "reject", "needs_human"]},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+    },
+    "required": ["order_id", "decision", "confidence"],
+    "additionalProperties": False,
+}
+
+try:
+    validate({"order_id": "ORD-2210", "decision": "maybe", "confidence": 0.9}, schema)
+except ValidationError as e:
+    print(e.message)     # 'maybe' is not one of ['approve', 'reject', 'needs_human']
+```
+
+## Pydantic
+
+In Python, Pydantic gives you validation plus a typed object, and can generate the JSON Schema:
+
+```python
+from typing import Literal
+from pydantic import BaseModel, Field, ValidationError
+
+class ReturnDecision(BaseModel):
+    order_id: str = Field(pattern=r"^ORD-\d+$")
+    decision: Literal["approve", "reject", "needs_human"]
+    confidence: float = Field(ge=0, le=1)
+    reasons: list[str] = []
+
+def grade_schema(raw: str) -> tuple[bool, str]:
+    try:
+        ReturnDecision.model_validate_json(raw)
+        return True, ""
+    except ValidationError as e:
+        return False, "; ".join(f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors())
+
+print(grade_schema('{"order_id": "2210", "decision": "approve", "confidence": 1.2}'))
+# (False, "order_id: String should match pattern '^ORD-\\d+$'; confidence: Input should be less than or equal to 1")
+```
+
+## Validity and correctness are different metrics
+
+```text
+Schema valid:      198 / 200  (99%)
+Decision correct:  181 / 198  (91% of valid outputs)
+```
+
+Report both. A model change might raise validity while lowering correctness, or the reverse.
+
+## What schemas can and can't check
+
+| Can check | Can't check |
+| --- | --- |
+| Required fields, types | Whether the decision is right |
+| Allowed values (enums) | Whether the reasons are true |
+| Ranges and patterns | Whether the order ID is the customer's |
+| No unexpected fields | Business rules across fields (unless you add custom validators) |
+
+Pydantic validators can encode some cross-field rules, for example "if decision is reject, reasons must not be empty".
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is JSON schema validation from API testing, applied to model output. Keep the schema in one place and use it in three spots: the prompt or tool definition, the eval grader, and the production guardrail.
+:::
+
+## Common mistakes
+
+- **`json.loads` and no schema.** Valid JSON can still be wrong-shaped.
+- **Free strings for categories.** Use enums.
+- **Allowing extra fields silently.** Typos like `"desicion"` slip through.
+- **Treating validity as correctness.**
+
+## Related concepts
+
+- [Structured output and JSON mode](/concepts/llm-fundamentals/structured-output-and-json-mode)
+- [Tool schemas](/concepts/llm-apps-and-agents/tool-schemas)
+- [Type hints and Pydantic (Python)](/python/python-for-llm-testing/type-hints-and-pydantic)
+- [Pydantic (tool)](/tools/supporting-libraries/pydantic)
+
+<Quiz questions={[
+  {
+    q: "Which schema feature catches a misspelled field like 'desicion'?",
+    options: ["additionalProperties: false (or forbidding extra fields)", "A longer description", "minimum/maximum"],
+    answer: 0,
+    explain: "Forbidding unknown fields exposes typos and invented fields.",
+  },
+  {
+    q: "Output is schema-valid 99% of the time. Is the system 99% correct?",
+    options: ["Yes", "No: validity and correctness are separate metrics"],
+    answer: 1,
+    explain: "A valid structure can still contain wrong values.",
+  },
+]} />

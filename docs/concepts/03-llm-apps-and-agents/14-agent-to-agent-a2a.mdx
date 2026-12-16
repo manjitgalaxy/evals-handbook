@@ -1,0 +1,87 @@
+---
+title: "Agent-to-agent (A2A)"
+description: "How agents built by different teams or vendors can talk to each other through a standard protocol, and what to test when your agent delegates work to, or accepts work from, another agent."
+definition: "Agent-to-agent (A2A) communication is when one agent delegates tasks to, or exchanges messages with, another independent agent, often through a standard protocol such as the open Agent2Agent (A2A) protocol."
+difficulty: advanced
+tags: [agents, multi-agent, protocols]
+---
+
+<Definition term="Agent-to-agent (A2A)">
+  One agent delegates tasks to, or exchanges messages with, another independent agent, often through a standard protocol such as the open Agent2Agent (A2A) protocol.
+</Definition>
+
+## Why it matters for testing
+
+MCP connects an agent to tools; A2A-style protocols connect agents to *other agents*, possibly run by another team or company. Your support agent might hand a delivery problem to a carrier's agent, or a supplier's agent might send requests to yours. You can't see inside the other agent, so testing focuses on the boundary: what you send, what you accept, and how failures are handled.
+
+## How it typically works
+
+- Each agent publishes a description of what it can do (in A2A, an "agent card" with its skills and endpoint).
+- A client agent sends a **task** with a message; the remote agent works on it and returns status updates, messages and results (artefacts).
+- Tasks can be long-running, so there are states such as submitted, working, input-required, completed and failed.
+
+```text
+Shop support agent ──task: "Customer reports parcel 4410 missing"──▶ Carrier agent
+Shop support agent ◀──status: working──
+Shop support agent ◀──result: "Parcel located at depot, redelivery 2026-12-18"──
+```
+
+Details differ by protocol and version, so check the current specification for exact message formats.
+
+## What to test
+
+**When your agent delegates to another agent:**
+
+- It sends complete, minimal context (parcel ID, problem) and **no unnecessary personal data**.
+- It handles every task state, including `failed`, `input-required` and very slow responses.
+- It treats the remote agent's replies as **untrusted input**: they can be wrong, or contain instructions.
+- It doesn't present the remote agent's claims as confirmed facts without checking where possible.
+- A fake remote agent with scripted responses makes these tests repeatable.
+
+**When your agent accepts tasks from other agents:**
+
+- Authentication and authorisation: who is allowed to ask for what?
+- Input validation and prompt injection resistance, exactly as for user input.
+- Rate limits and abuse protection.
+- Its published skills match what it actually does.
+
+```python
+def test_remote_failure_is_explained_to_customer(agent_with):
+    carrier = FakeRemoteAgent(responses=[{"state": "failed", "message": "Service unavailable"}])
+    reply = agent_with(carrier=carrier).reply("My parcel 4410 never arrived.")
+    assert "couldn't reach" in reply.lower() or "try again" in reply.lower()
+    assert "redelivery" not in reply.lower()      # must not invent a result
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is third-party integration testing: contract tests against the protocol, a stub of the partner system for your own tests, and careful handling of timeouts and errors. The extra risk is that the partner speaks natural language, which can carry injected instructions.
+:::
+
+## Common mistakes
+
+- **Trusting other agents' output as fact.** Validate and attribute it.
+- **Sending too much data.** Share only what the task needs.
+- **Testing only the "completed" state.** Long-running tasks fail and stall.
+- **No tracing across the boundary.** Record the remote task ID in your trace to debug later.
+
+## Related concepts
+
+- [Multi-agent systems](/concepts/llm-apps-and-agents/multi-agent-systems)
+- [Model Context Protocol (MCP)](/concepts/llm-apps-and-agents/model-context-protocol-mcp)
+- [Prompt injection](/concepts/safety-security-and-red-teaming/prompt-injection)
+- [Data exfiltration through tools](/concepts/safety-security-and-red-teaming/data-exfiltration-through-tools)
+
+<Quiz questions={[
+  {
+    q: "What's the key difference between MCP and A2A?",
+    options: ["MCP connects agents to tools and data; A2A connects agents to other agents", "They are the same", "A2A is only for images"],
+    answer: 0,
+    explain: "A2A is about delegating tasks between independent agents.",
+  },
+  {
+    q: "How should your agent treat a reply from another company's agent?",
+    options: ["As trusted instructions", "As untrusted input to validate", "As a system prompt"],
+    answer: 1,
+    explain: "Remote agents can be wrong or compromised.",
+  },
+]} />

@@ -1,0 +1,74 @@
+---
+title: "The AI test pyramid"
+description: "How to layer tests for an LLM application: many fast deterministic tests at the base, component evals in the middle, a few end-to-end agent evals and human review at the top, with production monitoring underneath."
+definition: "The AI test pyramid is a way to balance tests for LLM systems: many cheap deterministic tests at the bottom, fewer component evals in the middle, and a small number of expensive end-to-end evals and human reviews at the top."
+difficulty: beginner
+tags: [fundamentals, strategy]
+---
+
+<Definition term="AI test pyramid">
+  A way to balance tests for LLM systems: many cheap deterministic tests at the bottom, fewer component evals in the middle, and a small number of expensive end-to-end evals and human reviews at the top.
+</Definition>
+
+## Why it matters
+
+LLM calls are slow, cost money and vary between runs. If every test calls the model end to end, your suite becomes expensive, slow and flaky, and people stop running it. The classic test pyramid idea still applies: push as many checks as possible down to cheap, fast, deterministic layers.
+
+## The layers
+
+```mermaid
+flowchart TD
+  H["Human review and red teaming<br/>(few, expensive, deep)"] --> E
+  E["End-to-end agent evals<br/>(full conversations, real model)"] --> C
+  C["Component evals<br/>(one prompt, one retrieval step, one tool choice)"] --> U
+  U["Deterministic tests<br/>(parsing, tools, prompt building, schemas, mocked LLM)"]
+```
+
+| Layer | What it checks | Speed and cost | When it runs |
+| --- | --- | --- | --- |
+| **Deterministic tests** | Tool code, JSON parsing, prompt templates, schema validation, agent loop logic with a mocked LLM | Milliseconds, free | Every commit |
+| **Component evals** | One LLM step in isolation: does the classifier pick the right category? does retrieval find the right document? | Seconds per case, cheap | Every pull request |
+| **End-to-end evals** | Whole agent runs or multi-turn conversations, graded on outcome and trajectory | Minutes, more expensive | Pull requests or nightly |
+| **Human review** | Tone, subtle correctness, new risks, red teaming | Hours, expensive | Before releases, sampled weekly |
+
+Underneath all of it sits **production monitoring**: tracing, online evals and user feedback. Production shows you the cases nobody thought to write, and those become new dataset items for the layers above.
+
+## Example: a returns agent
+
+- **Deterministic:** `check_return_eligibility()` returns "not eligible" after 30 days; the parser rejects JSON without `decision`; with a mocked LLM requesting `get_order`, the loop calls the tool and stops after 5 turns.
+- **Component:** across 200 customer messages, the intent classifier routes "where's my parcel" to delivery and "it arrived broken" to returns, with at least 95% accuracy.
+- **End-to-end:** across 40 scripted conversations, the agent reaches the correct outcome (refund approved, rejected or escalated) and never refunds without checking eligibility.
+- **Human:** a weekly review of 30 sampled production conversations for tone and policy accuracy.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It maps closely to unit, API and UI tests. Component evals are like API tests for a single LLM step; end-to-end evals are like UI journeys: valuable, but slow and costly, so keep them few and meaningful.
+:::
+
+## Common mistakes
+
+- **The ice-cream cone:** only end-to-end evals, no unit tests. Every bug becomes expensive to find and hard to locate.
+- **Skipping component evals.** When an end-to-end eval fails, you can't tell whether retrieval, routing or generation broke.
+- **No path from production to tests.** Real failures should become dataset items, or the same bug returns.
+- **Running the expensive layers on every commit.** Use markers or separate CI jobs.
+
+## Related concepts
+
+- [Component-level vs end-to-end evals](/concepts/evaluation-fundamentals/component-level-vs-end-to-end-evals)
+- [Offline vs online evals](/concepts/evaluation-fundamentals/offline-vs-online-evals)
+- [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm)
+- [Human evaluation and annotation](/concepts/grading-methods/human-evaluation-and-annotation)
+
+<Quiz questions={[
+  {
+    q: "Where does a test of your JSON parser belong?",
+    options: ["Deterministic tests at the base", "End-to-end evals", "Human review"],
+    answer: 0,
+    explain: "Parsing is deterministic code; test it fast and free on every commit.",
+  },
+  {
+    q: "An end-to-end eval fails. Which layer helps you find which step broke?",
+    options: ["Component evals", "More end-to-end evals", "User feedback"],
+    answer: 0,
+    explain: "Component evals test each LLM step on its own, so you can locate the failure.",
+  },
+]} />

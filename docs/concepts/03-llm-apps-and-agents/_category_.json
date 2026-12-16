@@ -1,0 +1,11 @@
+{
+  "label": "LLM apps and agents",
+  "position": 3,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/llm-apps-and-agents",
+    "description": "LLM apps and agents: lessons in AI, LLM and Agent Testing Concepts."
+  }
+}

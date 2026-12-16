@@ -1,0 +1,94 @@
+---
+title: "A/B testing prompts and models"
+description: "Comparing prompt or model variants on live traffic: randomisation, choosing success and guardrail metrics, sample size and duration, and when offline evals should come first."
+definition: "A/B testing prompts and models means randomly splitting live users or conversations between two (or more) variants and comparing their outcomes on pre-chosen metrics, to decide which variant performs better in the real world."
+difficulty: intermediate
+tags: [production, experimentation, a-b-testing]
+---
+
+<Definition term="A/B testing prompts and models">
+  Randomly splitting live users or conversations between two or more variants and comparing their outcomes on pre-chosen metrics, to decide which performs better in the real world.
+</Definition>
+
+## Why it matters for testing
+
+Offline evals tell you a variant is safe and good on your dataset. Only real users tell you whether it actually improves resolution, satisfaction or cost. A/B tests answer that, as long as they're designed properly. Testers help by making sure variants pass offline evals first and by defining guardrail metrics that must not get worse.
+
+## Offline first, then online
+
+```mermaid
+flowchart LR
+  V["New prompt v16"] --> O{"Offline evals pass?<br/>(quality, safety, cost)"}
+  O -->|"No"| X["Fix or drop"]
+  O -->|"Yes"| A["A/B test: 10% of traffic"]
+  A --> D{"Primary metric better,<br/>guardrails OK?"}
+  D -->|"Yes"| R["Roll out"]
+  D -->|"No"| X
+```
+
+Never A/B test a variant that hasn't passed safety evals: real customers are the test subjects.
+
+## Designing the test
+
+| Element | Example |
+| --- | --- |
+| **Hypothesis** | Prompt v16's clearer next-step instruction raises resolution without escalation |
+| **Unit of randomisation** | Per customer (not per message, so one conversation doesn't mix variants) |
+| **Primary metric** | Resolution without escalation |
+| **Guardrail metrics** | Faithfulness, safety violations (must stay 0), p95 latency, cost per conversation, thumbs-down rate |
+| **Traffic split** | 90/10 to start, 50/50 once confident it's safe |
+| **Duration / size** | Enough conversations to detect the expected effect; include full weekly cycles |
+| **Decision rule** | Written before starting |
+
+## Reading results
+
+```text
+                         Control (v15)   Variant (v16)
+Conversations                 24,800          24,650
+Resolved, no escalation        78.1%           80.4%    (+2.3 pts, 95% CI +1.6 to +3.0)
+Faithfulness (sampled)         96.8%           96.9%
+Safety violations                  0               0
+Cost per conversation          $0.012          $0.014   (+17%)
+```
+
+Is +2.3 points of resolution worth +17% cost? That's a product decision, and a good A/B report makes it explicit.
+
+## Pitfalls specific to LLMs
+
+- **Novelty and learning effects** are small, but **traffic mix** changes daily: run over full weeks.
+- **Multiple metrics:** decide the primary metric up front, or you'll find a "win" by chance.
+- **Changing variants mid-test** (prompt tweaks) invalidates the results.
+- **Variant leakage:** caches or memory shared across variants.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is standard product experimentation applied to prompts and models. Your role is the quality gate before the experiment and the guardrail metrics during it.
+:::
+
+## Common mistakes
+
+- **A/B testing without offline evals first.**
+- **Randomising per message** instead of per user or conversation.
+- **No guardrail metrics.**
+- **Stopping early** when results look good.
+
+## Related concepts
+
+- [Canary and shadow deployments](/concepts/production-monitoring/canary-and-shadow-deployments)
+- [Experiment](/concepts/evaluation-fundamentals/experiment)
+- [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals)
+- [Preference tests, Elo and arenas](/concepts/grading-methods/preference-tests-elo-and-arenas)
+
+<Quiz questions={[
+  {
+    q: "What should a variant pass before it gets live traffic?",
+    options: ["Nothing", "Offline quality and safety evals", "A vibe check only"],
+    answer: 1,
+    explain: "Real customers shouldn't test unsafe variants.",
+  },
+  {
+    q: "Why randomise per customer rather than per message?",
+    options: ["So one conversation doesn't mix variants", "It's faster", "It's cheaper"],
+    answer: 0,
+    explain: "Mixing variants mid-conversation confuses users and results.",
+  },
+]} />

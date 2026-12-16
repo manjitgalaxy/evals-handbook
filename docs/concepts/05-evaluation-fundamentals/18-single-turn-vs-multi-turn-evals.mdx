@@ -1,0 +1,81 @@
+---
+title: "Single-turn vs multi-turn evals"
+description: "Testing one question and answer versus testing a whole conversation: what multi-turn evals catch, and the options for running them (scripted, replayed history and simulated users)."
+definition: "A single-turn eval tests one input and one response; a multi-turn eval tests a whole conversation, checking that the system keeps context, handles follow-ups and reaches the right outcome over several exchanges."
+difficulty: intermediate
+tags: [evals, conversations]
+---
+
+<Definition term="Single-turn vs multi-turn evals">
+  A <strong>single-turn eval</strong> tests one input and one response. A <strong>multi-turn eval</strong> tests a whole conversation: does the system keep context, handle follow-ups and reach the right outcome over several exchanges?
+</Definition>
+
+## Why it matters for testing
+
+Real support chats rarely end after one message. The customer gives an order number, then asks a follow-up, changes their mind, adds a second problem, or gets frustrated. Many bugs only appear on turn 3 or later: forgotten details, repeated questions, contradictory answers, or actions taken before the customer confirmed. Single-turn evals can't see any of these.
+
+## What each catches
+
+| Single-turn | Multi-turn |
+| --- | --- |
+| Correct answer to one question | Context kept across turns ("it" = the lamp from turn 1) |
+| Right tool for one request | Follow-ups and corrections handled |
+| Format and safety of one reply | No repeated questions ("what's your order number?" again) |
+| | Consistency: no contradicting earlier answers |
+| | Confirmation before actions ("shall I cancel it?") |
+| | Reaching the right end state |
+
+## Three ways to run multi-turn evals
+
+1. **Fully scripted:** fixed user messages for every turn. Simple and repeatable, but the conversation can go off-script if the agent answers unexpectedly.
+2. **Replayed history:** give the system a real or written conversation history and evaluate only its **next** turn. Cheap and precise for testing specific moments.
+3. **Simulated user:** an LLM plays the customer with a goal and persona ("you want to return a broken lamp, you're impatient"), and the conversation runs until it ends. Realistic and varied, but less repeatable.
+
+```python
+history = [
+    {"role": "user", "content": "My lamp from ORD-2210 arrived broken."},
+    {"role": "assistant", "content": "Sorry to hear that! It's eligible for return. Would you like a refund or a replacement?"},
+    {"role": "user", "content": "Replacement please."},
+]
+run = agent.next_turn(history)                      # evaluate just this turn
+assert run.tool_called("create_replacement", order_id="ORD-2210")
+assert not run.tool_called("issue_refund")
+```
+
+## Grading conversations
+
+- **Per turn:** each reply correct and appropriate.
+- **Whole conversation:** goal achieved, end state correct, number of turns reasonable.
+- **Conversation-level judges:** "Did the agent ever ask for information it already had?", "Did it contradict itself?".
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Single-turn evals are like API calls; multi-turn evals are like user journeys with state. The replayed-history method is like starting a UI test from a prepared state instead of clicking through every step: faster, and focused on the moment you care about.
+:::
+
+## Common mistakes
+
+- **Only single-turn evals for a chat product.**
+- **Fully scripted conversations that break** when the agent asks a clarifying question; use replayed history or simulated users for those.
+- **Grading only the last message.** Check the end state and the whole path.
+- **Unlimited simulated conversations.** Cap the number of turns.
+
+## Related concepts
+
+- [Testing multi-turn conversations](/concepts/testing-llm-and-tool-calls-in-code/testing-multi-turn-conversations)
+- [Simulated users](/concepts/testing-llm-and-tool-calls-in-code/simulated-users)
+- [Memory and state](/concepts/llm-apps-and-agents/memory-and-state)
+
+<Quiz questions={[
+  {
+    q: "Which bug can only a multi-turn eval find?",
+    options: ["Invalid JSON in one reply", "The agent asks for the order number again after it was already given", "A wrong tool for a single request"],
+    answer: 1,
+    explain: "Forgetting earlier context only shows up across turns.",
+  },
+  {
+    q: "What does the replayed-history method evaluate?",
+    options: ["Only the system's next turn, given a fixed conversation history", "The whole conversation from scratch", "Only the first message"],
+    answer: 0,
+    explain: "It targets a specific moment cheaply and repeatably.",
+  },
+]} />

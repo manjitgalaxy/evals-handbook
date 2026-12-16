@@ -1,0 +1,88 @@
+---
+title: "Feedback and annotations on traces"
+description: "Attaching scores, user feedback and human review labels to traces, so production data becomes measurable: thumbs up and down, judge scores, reviewer labels, and annotation queues."
+definition: "Feedback and annotations are scores or labels attached to a trace or span after it is recorded, coming from users (thumbs up or down), automated graders (judge scores) or human reviewers (labels and notes)."
+difficulty: beginner
+tags: [observability, feedback, human-evaluation]
+---
+
+<Definition term="Feedback and annotations on traces">
+  Scores or labels attached to a trace or span after it's recorded, from users (thumbs up or down), automated graders (judge scores) or human reviewers (labels and notes).
+</Definition>
+
+## Why it matters for testing
+
+A trace tells you what happened; feedback tells you whether it was good. Attaching both to the same record lets you filter ("show me thumbs-down conversations about returns"), measure ("faithfulness score by prompt version"), and turn real failures into test cases. It's how production becomes part of your test process instead of a black box.
+
+## Sources of feedback
+
+| Source | Example | Strengths | Weaknesses |
+| --- | --- | --- | --- |
+| **Explicit user feedback** | Thumbs down, "was this helpful?", comment | Real customer opinion | Sparse (few users click), biased towards strong reactions |
+| **Implicit signals** | Asked to speak to a human, rephrased the question, abandoned chat | Plentiful | Indirect, noisy |
+| **Automated scores** | Online faithfulness judge, PII regex, guardrail hit | Every trace, consistent | Only as good as the grader |
+| **Human annotations** | Support lead labels a sampled conversation "wrong policy" | Highest quality | Expensive, limited volume |
+
+## Recording feedback
+
+Tracing platforms let you attach feedback to a trace ID, at the time or later:
+
+```python
+def record_feedback(tracing_client, trace_id: str, thumbs_up: bool, comment: str | None = None):
+    tracing_client.create_score(               # name varies by platform: score, feedback, annotation
+        trace_id=trace_id,
+        name="user_thumbs",
+        value=1 if thumbs_up else 0,
+        comment=comment,
+    )
+```
+
+Your front end needs the trace ID of the reply the customer is rating, so pass it back with every response.
+
+## Annotation queues
+
+Most platforms provide queues where reviewers work through selected traces:
+
+1. A rule fills the queue: all thumbs-down, 2% random sample, low judge scores, escalations.
+2. Reviewers label each trace using a rubric (correct policy? faithful? resolved?).
+3. Labels are stored on the trace, so they can be aggregated, used to calibrate judges, and exported as dataset items.
+
+## Using feedback well
+
+- **Track rates, not counts:** thumbs-down per 1,000 conversations, by feature and version.
+- **Read the comments:** they often name the failure directly.
+- **Compare automated scores with human labels** to calibrate judges on real traffic.
+- **Remember the bias:** most unhappy customers don't click thumbs down, and some thumbs-downs are about policy, not the bot.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of it as linking bug reports to the exact logs of the failing request. Instead of "the bot was wrong", you get "trace 7f3a, thumbs down, comment: 'it said my refund was done'".
+:::
+
+## Common mistakes
+
+- **Feedback not linked to traces,** so it can't be investigated.
+- **Treating thumbs-down rate as a complete quality metric.**
+- **Never reviewing positive feedback,** which can reveal wrong answers customers liked.
+- **Annotation labels that never become test cases.**
+
+## Related concepts
+
+- [User feedback signals](/concepts/production-monitoring/user-feedback-signals)
+- [Human evaluation and annotation](/concepts/grading-methods/human-evaluation-and-annotation)
+- [Turning traces into dataset items](/concepts/observability-and-tracing/turning-traces-into-dataset-items)
+- [Online evaluation](/concepts/production-monitoring/online-evaluation)
+
+<Quiz questions={[
+  {
+    q: "What must the front end send with a thumbs-down click?",
+    options: ["The customer's email", "The trace ID of the rated reply", "The model name"],
+    answer: 1,
+    explain: "Feedback must link to the trace.",
+  },
+  {
+    q: "Why is thumbs-down rate alone an incomplete quality metric?",
+    options: ["Most users never click, and clicks are biased towards strong reactions", "It's too accurate", "It's not a number"],
+    answer: 0,
+    explain: "Combine it with automated scores and human review.",
+  },
+]} />

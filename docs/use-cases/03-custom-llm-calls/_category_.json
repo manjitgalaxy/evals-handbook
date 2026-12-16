@@ -1,0 +1,11 @@
+{
+  "label": "Custom LLM calls",
+  "position": 3,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/custom-llm-calls",
+    "description": "Custom LLM calls: lessons in AI Testing Use Cases."
+  }
+}

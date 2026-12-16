@@ -1,0 +1,30 @@
+name: Claim a lesson
+description: Tell others you are writing a lesson marked "soon", so nobody duplicates the work.
+title: "Lesson: <lesson title>"
+labels: ["lesson", "in progress"]
+body:
+  - type: input
+    id: url
+    attributes:
+      label: Lesson
+      description: The page URL or file path of the placeholder lesson.
+      placeholder: /concepts/grading-methods/llm-as-a-judge
+    validations:
+      required: true
+  - type: textarea
+    id: plan
+    attributes:
+      label: Your plan
+      description: A few bullet points on what you will cover and the example you will use.
+  - type: input
+    id: eta
+    attributes:
+      label: Expected pull request date
+      description: Roughly when you expect to open the pull request. If plans change, just comment here so someone else can pick it up.
+  - type: checkboxes
+    id: read
+    attributes:
+      label: Before you start
+      options:
+        - label: I have read CONTRIBUTING.md and will use templates/lesson-template.mdx
+          required: true

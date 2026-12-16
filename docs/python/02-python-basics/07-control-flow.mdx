@@ -1,0 +1,115 @@
+---
+title: "Control flow"
+description: "if / elif / else, one-line conditionals, for loops with enumerate, range and zip, and while loops, shown with eval examples."
+definition: "Control flow is how a program decides and repeats: if / elif / else for decisions, for and while for loops, with a colon and indentation marking each block."
+difficulty: beginner
+tags: [python, basics]
+---
+
+<Definition term="Control flow">
+  How a program decides and repeats: <code>if</code> / <code>elif</code> / <code>else</code> for decisions, <code>for</code> and <code>while</code> for loops. A colon and indentation mark each block.
+</Definition>
+
+## Why it matters for testing
+
+Eval scripts loop over test cases, run flaky cases several times, and turn scores into verdicts like pass, review or fail. All of that is control flow.
+
+## if, elif, else
+
+```python
+score = 0.72
+
+if score >= 0.9:
+    verdict = "pass"
+elif score >= 0.7:          # not 'else if'
+    verdict = "review"
+else:
+    verdict = "fail"
+
+# One-line conditional, like a ternary
+label = "PASS" if score >= 0.7 else "FAIL"
+```
+
+## for loops
+
+`for` always loops over a collection. There is no C-style `for (i = 0; ...)`.
+
+```python
+test_cases = [{"id": "TC-001"}, {"id": "TC-002"}]
+
+for case in test_cases:
+    print(case["id"])
+
+for i, case in enumerate(test_cases, start=1):   # index + item
+    print(f"{i}. {case['id']}")
+
+for attempt in range(3):                          # 0, 1, 2: run a flaky eval 3 times
+    print("run", attempt)
+
+questions = ["Where is ORD-1?", "Cancel ORD-2"]
+expected = ["get_order", "update_order"]
+for q, tool in zip(questions, expected):          # walk two lists together
+    print(q, "->", tool)
+```
+
+## break, continue and while
+
+```python
+for case in test_cases:
+    if case.get("skip"):
+        continue            # go to the next case
+    if case["id"] == "TC-999":
+        break               # stop the loop
+
+attempts = 0
+while attempts < 3:
+    attempts += 1           # no ++ in Python
+```
+
+## match (optional)
+
+Python 3.10+ has `match`, similar to `switch`. It's handy for routing on a classification:
+
+```python
+category = "billing"
+
+match category:
+    case "billing" | "refund":
+        queue = "finance"
+    case "delivery":
+        queue = "logistics"
+    case _:
+        queue = "general"
+```
+
+:::tip[For testers coming from Java / JavaScript]
+No parentheses around conditions and no braces: a colon and indentation do the work. `elif` replaces `else if`. `enumerate()` replaces the index variable you'd write in a Java `for` loop.
+:::
+
+## Common mistakes
+
+- **Missing colon** at the end of `if`, `for`, `while` or `def` lines: a `SyntaxError`.
+- **Mixing tabs and spaces.** Configure your editor to insert 4 spaces.
+- **`for i in range(len(cases)):`** works but is unidiomatic. Loop over the items, or use `enumerate()`.
+- **Infinite `while` loops** in agent loops. Always cap the number of turns.
+
+## Related lessons
+
+- [Truthiness and comparisons](/python/python-basics/truthiness-and-comparisons)
+- [Functions](/python/python-basics/functions)
+- [Running N trials and handling flakiness](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness)
+
+<Quiz questions={[
+  {
+    q: "Which loop gives you both the position and the item?",
+    options: ["for case in cases:", "for i, case in enumerate(cases):", "while cases:"],
+    answer: 1,
+    explain: "enumerate() yields (index, item) pairs.",
+  },
+  {
+    q: "How do you increase a counter by one in Python?",
+    options: ["count++", "count += 1", "inc(count)"],
+    answer: 1,
+    explain: "Python has no ++ operator.",
+  },
+]} />

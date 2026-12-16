@@ -1,0 +1,104 @@
+---
+title: "Retries and backoff"
+description: "Handling transient API failures with retries and exponential backoff: which errors to retry, how to test retry logic with fakes, and the difference between retrying infrastructure and retrying bad output."
+definition: "Retries and backoff mean automatically repeating a failed request after a delay that grows with each attempt (exponential backoff, usually with random jitter), for errors that are likely temporary such as timeouts, rate limits and overloaded servers."
+difficulty: intermediate
+tags: [testing-in-code, reliability, error-handling]
+---
+
+<Definition term="Retries and backoff">
+  Automatically repeating a failed request after a delay that grows with each attempt (exponential backoff, usually with random jitter), for errors that are likely temporary: timeouts, rate limits, overloaded servers.
+</Definition>
+
+## Why it matters for testing
+
+LLM APIs return transient errors: rate limits (HTTP 429), overloaded servers (529 or 503), timeouts. Production code needs to retry them sensibly, and so does your eval harness, or a busy afternoon turns into "20% of evals failed". Retry logic is also code with bugs of its own: retrying forever, retrying errors that will never succeed, or retrying a tool call that already charged the customer.
+
+## What to retry
+
+| Retry | Don't retry |
+| --- | --- |
+| Timeouts, connection errors | Authentication errors (401, 403) |
+| Rate limits (429), honouring any retry-after header | Invalid requests (400): fix the request |
+| Server overloaded / unavailable (5xx, 529) | Content too long for the context window |
+| | Non-idempotent tool calls that may have succeeded (refunds) |
+
+Official SDKs usually include built-in retries with backoff for the right errors; check their defaults before writing your own.
+
+## Exponential backoff with jitter
+
+```python
+import random, time
+
+class TransientError(Exception): ...
+
+def with_retries(fn, max_attempts=4, base=0.5, cap=8.0, sleep=time.sleep):
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return fn()
+        except TransientError:
+            if attempt == max_attempts:
+                raise
+            delay = min(cap, base * 2 ** (attempt - 1)) * random.uniform(0.5, 1.0)
+            sleep(delay)
+
+# Testing it with a fake that fails twice, then succeeds, and a fake sleep
+attempts, waits = [], []
+def flaky():
+    attempts.append(1)
+    if len(attempts) < 3:
+        raise TransientError("overloaded")
+    return "ok"
+
+print(with_retries(flaky, sleep=waits.append), len(attempts), len(waits))   # ok 3 2
+```
+
+Injecting `sleep` makes the retry logic testable instantly: no real waiting.
+
+## Tests for retry logic
+
+- Succeeds after N transient failures.
+- Gives up after the maximum attempts and raises a clear error.
+- Never retries non-retryable errors.
+- Delays grow and stay under the cap.
+- Non-idempotent tools use an **idempotency key**, so a retried refund doesn't pay twice.
+
+## Retrying bad output is different
+
+Some apps re-ask the model when its output fails validation ("your JSON was invalid, try again"). That's a legitimate design, but:
+
+- Count it as a separate metric (first-try validity vs eventual validity).
+- Limit attempts.
+- Don't let it hide a prompt regression in evals.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Same patterns as any distributed system client. Test retries with fault injection (fakes that fail on cue), and pay special attention to idempotency, as you would for payment APIs.
+:::
+
+## Common mistakes
+
+- **Retrying everything,** including errors that can never succeed.
+- **No jitter,** so many clients retry at the same moment.
+- **Retrying non-idempotent actions** without idempotency keys.
+- **Retries hiding failures** in eval results and metrics.
+
+## Related concepts
+
+- [Tokens, cost and rate limits](/concepts/llm-fundamentals/tokens-cost-and-rate-limits)
+- [Running N trials and handling flakiness](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness)
+- [Errors, exceptions and retries (Python)](/python/working-with-data/errors-exceptions-and-retries)
+
+<Quiz questions={[
+  {
+    q: "Which error should NOT be retried?",
+    options: ["A rate limit (429)", "An authentication error (401)", "A timeout"],
+    answer: 1,
+    explain: "Retrying won't fix bad credentials.",
+  },
+  {
+    q: "Why do retried refund calls need an idempotency key?",
+    options: ["So a retry after an unclear failure can't refund twice", "To make them faster", "APIs require random keys"],
+    answer: 0,
+    explain: "The first attempt may have succeeded.",
+  },
+]} />

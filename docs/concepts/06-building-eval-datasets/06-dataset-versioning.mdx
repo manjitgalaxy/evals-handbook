@@ -1,0 +1,92 @@
+---
+title: "Dataset versioning"
+description: "Why and how to version eval datasets, so scores over time stay comparable and every change to cases and expected answers is reviewed and traceable."
+definition: "Dataset versioning is keeping a recorded history of an eval dataset's changes, with version identifiers, so every eval run can say exactly which cases and expected answers it used."
+difficulty: beginner
+tags: [datasets, process]
+---
+
+<Definition term="Dataset versioning">
+  Keeping a recorded history of an eval dataset's changes, with version identifiers, so every eval run can say exactly which cases and expected answers it used.
+</Definition>
+
+## Why it matters for testing
+
+If you add 20 hard cases on Tuesday, Wednesday's score drops, but nothing in the system got worse. If someone quietly "fixes" an expected answer, an old failure becomes a pass. Without versioning, score changes become impossible to interpret. With it, every comparison is fair: same dataset version, or a clearly noted difference.
+
+## What to version
+
+- The test cases (inputs and context).
+- Expected outputs, labels and criteria.
+- Grader code and judge prompts (they change scores too).
+- Metadata used for slicing.
+
+## Ways to version
+
+| Approach | How | Good for |
+| --- | --- | --- |
+| **Git** | JSONL files in the repo; changes go through pull requests | Most teams; easy review and history |
+| **Semantic version tags** | `orders_golden v1.3` in the file or a manifest | Referring to versions in reports |
+| **Content hash** | Hash of the file stored with each run | Proving exactly which data ran |
+| **Eval platform datasets** | Built-in versions in LangSmith, Langfuse, Braintrust and others | Linking versions to experiments |
+| **Data versioning tools** | Tools like DVC for large files | Big datasets, images, documents |
+
+```python
+import hashlib, json
+
+def dataset_fingerprint(path: str) -> str:
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:12]
+
+run_record = {
+    "dataset": "orders_golden",
+    "dataset_version": "1.3",
+    "dataset_hash": "3f9a1c0b2e7d",    # e.g. dataset_fingerprint("evals/datasets/orders_golden.jsonl")
+    "grader_version": "2.1",
+}
+print(json.dumps(run_record))
+```
+
+## A changelog helps
+
+```text
+orders_golden
+
+1.3  2026-12-10  +18 sale-item cases (new sale policy); fixed expected deadline in ret-012
+1.2  2026-11-20  +12 cases from production failures (gift orders); removed 3 duplicates
+1.1  2026-11-02  Returns window changed 14 → 30 days; updated 9 cases
+```
+
+When comparing runs across versions, either re-run the old system on the new version, or compare only the cases common to both.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat datasets like test code: in version control, changed through reviewed pull requests, with a reason recorded for each change. "Who changed this expected result and why?" should always have an answer.
+:::
+
+## Common mistakes
+
+- **Editing datasets in place with no history.**
+- **Comparing scores across dataset versions as if they were the same test.**
+- **Forgetting graders and judge prompts** when tracking versions.
+- **Fixing expected answers to make failures go away** without review.
+
+## Related concepts
+
+- [Golden dataset](/concepts/evaluation-fundamentals/golden-dataset)
+- [Experiment](/concepts/evaluation-fundamentals/experiment)
+- [Prompt management and versioning](/concepts/process-and-llmops/prompt-management-and-versioning)
+
+<Quiz questions={[
+  {
+    q: "The score dropped after 20 hard cases were added. Did the system get worse?",
+    options: ["Yes", "Not necessarily: the dataset changed, so compare like with like"],
+    answer: 1,
+    explain: "Versioning shows when score changes come from the dataset.",
+  },
+  {
+    q: "Besides test cases, what else should be versioned?",
+    options: ["Grader code and judge prompts", "The CI server", "Nothing"],
+    answer: 0,
+    explain: "Graders affect scores just as much as cases.",
+  },
+]} />

@@ -1,0 +1,11 @@
+{
+  "label": "Benchmark basics",
+  "position": 1,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/benchmark-basics",
+    "description": "Benchmark basics: lessons in AI Benchmarks."
+  }
+}

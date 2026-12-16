@@ -1,0 +1,85 @@
+---
+title: "Embedding models"
+description: "The models that turn text into vectors for retrieval: how to choose one, what they struggle with, and how to test an embedding model change."
+definition: "An embedding model is a model that converts text into vectors (embeddings) so that texts with similar meaning end up close together, which is what makes semantic search and RAG retrieval work."
+difficulty: intermediate
+tags: [rag, embeddings]
+---
+
+<Definition term="Embedding model">
+  A model that converts text into vectors (embeddings) so that texts with similar meanings end up close together. It's what makes semantic search and RAG retrieval work.
+</Definition>
+
+## Why it matters for testing
+
+The embedding model decides which chunks look "similar" to a question. A model that's weak on your domain (product codes, abbreviations, other languages) quietly ruins retrieval, and no prompt can fix context that was never retrieved. Changing the embedding model is a major change: every document must be re-embedded, and retrieval quality must be re-tested.
+
+## What to know
+
+- **Separate from the chat model:** embedding models are usually smaller, cheaper models built for this one job.
+- **Same model for documents and queries:** vectors from different models can't be compared.
+- **Dimensions and cost:** more dimensions can capture more detail but cost more storage and compute.
+- **Domain and language coverage:** general models can be weak on product SKUs, internal jargon or less common languages.
+- **Input limits:** each model has a maximum input length; longer chunks are truncated.
+
+## Typical weak spots
+
+| Weak spot | Example |
+| --- | --- |
+| Exact identifiers | "LAMP-7" vs "LAMP-17" look almost the same |
+| Negation | "eligible for return" vs "not eligible for return" |
+| Numbers | "30 days" vs "60 days" |
+| Jargon and abbreviations | "RMA", "COD", internal team names |
+| Short queries | "refund?" carries little meaning |
+| Multilingual queries | Question in Spanish, documents in English |
+
+Many systems combine embeddings with keyword search ([hybrid search](/concepts/rag/hybrid-search)) to handle identifiers and exact terms.
+
+## How to test an embedding model
+
+1. **Build a retrieval test set:** questions with the IDs of the chunks that should be found.
+2. **Measure retrieval metrics** (hit rate, recall@k, MRR) per model you're considering.
+3. **Slice by question type:** identifiers, negations, short queries, each language.
+4. **Compare cost and latency** of embedding your whole document set and each query.
+5. **On a model change:** re-embed everything, re-run the full retrieval and end-to-end evals, and compare case by case.
+
+```python
+results = {}
+for model in ["embed-model-a", "embed-model-b"]:
+    index = build_index(chunks, embedding_model=model)
+    results[model] = recall_at_k(index, retrieval_cases, k=5)
+print(results)   # e.g. {'embed-model-a': 0.81, 'embed-model-b': 0.88}
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat an embedding model switch like swapping a search engine. You'd run a relevance test set against both and compare result rankings before switching. Do the same here, by query type.
+:::
+
+## Common mistakes
+
+- **Mixing vectors from different embedding models** in one index.
+- **Changing the model without re-indexing.**
+- **Choosing a model from a public leaderboard alone.** Test on your own questions and documents.
+- **Ignoring identifier lookups.** Use hybrid search or metadata filters for exact matches.
+
+## Related concepts
+
+- [Embeddings and vector similarity](/concepts/llm-fundamentals/embeddings-and-vector-similarity)
+- [Vector databases](/concepts/rag/vector-databases)
+- [Hybrid search](/concepts/rag/hybrid-search)
+- [Retrieval metrics: hit rate, MRR, nDCG, recall@k](/concepts/metrics-catalog/retrieval-metrics-hit-rate-mrr-ndcg-recall-at-k)
+
+<Quiz questions={[
+  {
+    q: "You switch to a new embedding model. What must happen to existing documents?",
+    options: ["Nothing", "They must be re-embedded with the new model", "Only new documents use the new model"],
+    answer: 1,
+    explain: "Vectors from different models aren't comparable.",
+  },
+  {
+    q: "Which kind of query do pure embedding searches often handle poorly?",
+    options: ["Exact product codes like LAMP-7", "Full natural-language questions", "Long questions"],
+    answer: 0,
+    explain: "Exact identifiers are better served by keyword or hybrid search.",
+  },
+]} />

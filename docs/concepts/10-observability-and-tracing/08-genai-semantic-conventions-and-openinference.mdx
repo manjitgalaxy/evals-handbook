@@ -1,0 +1,79 @@
+---
+title: "GenAI semantic conventions and OpenInference"
+description: "Standard attribute names for LLM spans: the OpenTelemetry GenAI semantic conventions and the OpenInference specification, what they define, and why standard names matter for tooling."
+definition: "Semantic conventions are agreed names and meanings for telemetry attributes; the OpenTelemetry GenAI conventions and the OpenInference specification define standard attributes for LLM, tool, retrieval and agent spans, such as model name, token usage and messages."
+difficulty: advanced
+tags: [observability, opentelemetry, standards]
+---
+
+<Definition term="GenAI semantic conventions and OpenInference">
+  Agreed names and meanings for telemetry attributes. The <strong>OpenTelemetry GenAI semantic conventions</strong> and the <strong>OpenInference</strong> specification define standard attributes for LLM, tool, retrieval and agent spans, such as model name, token usage and messages.
+</Definition>
+
+## Why it matters for testing
+
+If every team names attributes differently, no tool can reliably show "tokens per request" or "which model was used". Standard conventions mean dashboards, cost reports, eval tools and trace viewers understand your spans without custom mapping. When you write checks against traces, standard names also make those checks portable across platforms.
+
+## Two related standards
+
+| | OpenTelemetry GenAI conventions | OpenInference |
+| --- | --- | --- |
+| **From** | The OpenTelemetry project | Arize (open source), used by Phoenix and others |
+| **Scope** | Generative AI spans, metrics and events within OTel | Spans for LLM apps: LLM, chain, tool, retriever, embedding, reranker, agent |
+| **Status** | Evolving; names may still change between versions | Stable specification with instrumentations for many frameworks |
+| **Built on** | OTel | OTel |
+
+Both are OpenTelemetry-based, and tools increasingly support one or both.
+
+## Typical attributes
+
+Illustrative examples (check the current specs, as names evolve):
+
+| Concept | OTel GenAI (examples) | OpenInference (examples) |
+| --- | --- | --- |
+| Operation / span kind | `gen_ai.operation.name` | `openinference.span.kind` (LLM, TOOL, RETRIEVER…) |
+| Provider / system | `gen_ai.system` or provider name | `llm.provider` |
+| Model | `gen_ai.request.model` | `llm.model_name` |
+| Input tokens | `gen_ai.usage.input_tokens` | `llm.token_count.prompt` |
+| Output tokens | `gen_ai.usage.output_tokens` | `llm.token_count.completion` |
+| Tool name | `gen_ai.tool.name` | `tool.name` |
+| Retrieved documents | (events / attributes) | `retrieval.documents` |
+
+## Practical guidance
+
+- **Use an instrumentation library** that emits a convention for you (OpenInference instrumentations, OpenLLMetry, or your platform's SDK) rather than hand-naming attributes.
+- **Pick one convention per system** and document it.
+- **Pin library versions** and re-check dashboards after upgrades, because evolving names can break queries.
+- **Add your own attributes under your own prefix** (`app.prompt_version`, `app.feature`) for business data the standards don't cover.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's like agreeing on standard HTTP header names: anyone's tools can read them. Without conventions, every dashboard and query needs custom glue code.
+:::
+
+## Common mistakes
+
+- **Inventing attribute names** for things the conventions already cover.
+- **Mixing conventions** in one system.
+- **Assuming names are frozen;** the GenAI conventions are still evolving.
+- **Putting business metadata in standard namespaces** instead of your own prefix.
+
+## Related concepts
+
+- [OpenTelemetry](/concepts/observability-and-tracing/opentelemetry)
+- [Span attributes and metadata](/concepts/observability-and-tracing/span-attributes-and-metadata)
+- [Arize Phoenix (tool)](/tools/tracing-and-eval-platforms/arize-phoenix)
+
+<Quiz questions={[
+  {
+    q: "Why use standard attribute names for LLM spans?",
+    options: ["They're shorter", "Tools and dashboards can understand spans without custom mapping", "They're required by models"],
+    answer: 1,
+    explain: "Shared conventions make data portable.",
+  },
+  {
+    q: "Where should your own business attributes, such as prompt version, go?",
+    options: ["In the gen_ai namespace", "Under your own prefix, such as app.", "Nowhere"],
+    answer: 1,
+    explain: "Keep custom data in your own namespace.",
+  },
+]} />

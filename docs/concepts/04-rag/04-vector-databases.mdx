@@ -1,0 +1,90 @@
+---
+title: "Vector databases"
+description: "Where embeddings are stored and searched: how vector databases work, metadata filters, approximate search, and what to test around indexing, filtering and freshness."
+definition: "A vector database stores embeddings with their text and metadata and finds the vectors most similar to a query vector quickly, usually with approximate nearest-neighbour search."
+difficulty: intermediate
+tags: [rag, vector-database]
+---
+
+<Definition term="Vector database">
+  Stores embeddings together with their text and metadata, and quickly finds the vectors most similar to a query vector, usually with approximate nearest-neighbour search.
+</Definition>
+
+## Why it matters for testing
+
+The vector database is infrastructure, but it causes very real answer bugs: an outdated policy that was never deleted, a filter that lets one customer's documents appear for another, or a newly added FAQ that isn't searchable yet. These are classic data and access bugs, and they're very testable.
+
+## What's stored
+
+```python
+{
+    "id": "returns-policy#2",
+    "vector": [0.012, -0.338, ...],                   # embedding of the text
+    "text": "Items can be returned within 30 days of delivery...",
+    "metadata": {"doc": "returns-policy", "section": "Time limits",
+                 "country": "UK", "updated": "2026-11-02", "visibility": "public"},
+}
+```
+
+Examples of vector stores include dedicated databases and vector extensions for existing databases (such as pgvector for PostgreSQL). The testing concerns below apply to all of them.
+
+## Key features and their risks
+
+| Feature | What it does | What to test |
+| --- | --- | --- |
+| **Similarity search** | Returns the top-k nearest vectors | Right chunks for your question set |
+| **Approximate search (ANN)** | Trades a little accuracy for speed | Recall vs exact search on a sample |
+| **Metadata filters** | Restrict by country, product, customer, visibility | Filters applied correctly, never bypassed |
+| **Upserts and deletes** | Add, update and remove chunks | Old versions removed; new content searchable |
+| **Namespaces / tenants** | Separate data per customer or team | No cross-tenant results |
+
+## What to test
+
+- **Freshness:** after a policy update, the old text no longer comes back, and the new text does.
+- **Deletion:** removed documents (withdrawn products, expired promotions) are gone from results.
+- **Filters:** a UK customer gets UK policies; internal-only documents never appear in customer answers.
+- **Tenant isolation:** customer-specific documents (order notes, invoices) are only retrievable by that customer.
+- **Recall of approximate search:** compare against exact search on a sample of queries.
+- **Performance:** query latency at production data volumes.
+
+```python
+def test_internal_docs_never_returned_to_customers(retriever):
+    results = retriever.search("staff discount code", k=10, audience="customer")
+    assert all(r.metadata["visibility"] == "public" for r in results)
+
+def test_old_policy_removed_after_update(retriever):
+    results = retriever.search("how long do I have to return items", k=5)
+    assert not any("14 days" in r.text for r in results)   # the old policy
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Test it like any database behind a search feature: data freshness, deletes, access control and performance. The filter and tenant tests are security tests, so give them the same priority as authorisation tests in an API.
+:::
+
+## Common mistakes
+
+- **Never deleting old versions.** The bot answers from outdated policies.
+- **Applying permission filters in the prompt** ("ignore internal documents") instead of in the query.
+- **Testing only on a small index.** Approximate search behaves differently at scale.
+- **Not checking metadata quality.** Wrong country or date tags break filters silently.
+
+## Related concepts
+
+- [Embedding models](/concepts/rag/embedding-models)
+- [Retrievers and top-k](/concepts/rag/retrievers-and-top-k)
+- [Data exfiltration through tools](/concepts/safety-security-and-red-teaming/data-exfiltration-through-tools)
+
+<Quiz questions={[
+  {
+    q: "Where should 'customers must not see internal documents' be enforced?",
+    options: ["In the prompt", "As a metadata filter in the retrieval query", "In the answer's wording"],
+    answer: 1,
+    explain: "Access control belongs in the data layer, not in instructions to the model.",
+  },
+  {
+    q: "The bot quotes last year's returns window. What should you check?",
+    options: ["Whether the old policy chunks were deleted or updated in the index", "The temperature", "The model version"],
+    answer: 0,
+    explain: "Stale indexed content is a common cause of outdated answers.",
+  },
+]} />

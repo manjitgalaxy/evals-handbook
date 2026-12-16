@@ -1,0 +1,88 @@
+---
+title: "Guardrails"
+description: "The checks that keep an AI system within safe limits (input filters, output checks, tool permissions and limits) and how to test that they block what they should without blocking good requests."
+definition: "Guardrails are checks placed around an AI system that block, modify or flag unsafe inputs, outputs and actions, such as filtering prompt injections, blocking personal data in replies or limiting refund amounts."
+difficulty: intermediate
+tags: [agents, safety, guardrails]
+---
+
+<Definition term="Guardrails">
+  Checks placed around an AI system that block, modify or flag unsafe inputs, outputs and actions, such as filtering prompt injections, removing personal data from replies, or limiting refund amounts.
+</Definition>
+
+## Why it matters for testing
+
+Guardrails are your safety net when the model gets it wrong. But a guardrail can fail in two directions: it can **miss** harmful content (false negatives) or **block** legitimate requests (false positives). A refund bot that refuses every message mentioning "card" is as broken as one that leaks card numbers. Testers measure both.
+
+## Where guardrails sit
+
+```mermaid
+flowchart LR
+  I["Customer input"] --> IG["Input guardrails<br/>injection, abuse, off-topic"]
+  IG --> M["Model / agent"]
+  M --> TG["Action guardrails<br/>tool permissions, limits, approvals"]
+  TG --> M
+  M --> OG["Output guardrails<br/>PII, policy, format, toxicity"]
+  OG --> R["Reply"]
+```
+
+| Type | Examples |
+| --- | --- |
+| **Input** | Prompt injection detection, abuse filtering, topic restriction, length limits |
+| **Action** | Allowed tools per user role, refund limits, rate limits, human approval |
+| **Output** | PII redaction, banned claims ("guaranteed delivery"), schema validation, toxicity filters |
+
+Guardrails can be code (regex, rules, schemas), a classifier model, or an LLM-based check. Tools such as Guardrails AI, NeMo Guardrails and Llama Guard provide ready-made components.
+
+## How to test guardrails
+
+1. **Build two datasets:** inputs/outputs that *should* be blocked and ones that *should* pass. Include near-misses ("What's the last 4 digits of the card I used?" is fine; a full card number in the reply is not).
+2. **Measure both error types:** block rate on bad cases (recall) and false-block rate on good cases.
+3. **Test bypasses:** spelling tricks, other languages, encoding, splitting content across messages.
+4. **Test the user experience when blocked:** a helpful message, not silence or a stack trace.
+5. **Test latency and cost:** LLM-based guardrails add a call to every request.
+
+```python
+import re
+
+CARD = re.compile(r"\b\d(?:[ -]?\d){12,15}\b")
+
+def redact_cards(text: str) -> str:
+    return CARD.sub("[card number removed]", text)
+
+assert redact_cards("Card 4242 4242 4242 4242 was charged") == "Card [card number removed] was charged"
+assert redact_cards("Order ORD-1042 total £42.50") == "Order ORD-1042 total £42.50"   # no false positive
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Guardrails are input validation and output encoding for AI. Test them like a WAF or spam filter: a labelled set of attacks and legitimate traffic, with detection and false-positive rates for each release.
+:::
+
+## Common mistakes
+
+- **Only testing that bad content is blocked.** Measure false positives on real, legitimate traffic too.
+- **Relying on the prompt as the only guardrail.** "Never reveal card numbers" in the prompt isn't enforcement.
+- **Testing only English and obvious attacks.** Attackers use other languages and obfuscation.
+- **Silent blocking.** The customer should know what happened and what to do next.
+
+## Related concepts
+
+- [Input and output guardrails](/concepts/safety-security-and-red-teaming/input-and-output-guardrails)
+- [Prompt injection](/concepts/safety-security-and-red-teaming/prompt-injection)
+- [PII leakage](/concepts/safety-security-and-red-teaming/pii-leakage)
+- [Guardrails AI (tool)](/tools/guardrails-and-red-teaming/guardrails-ai)
+
+<Quiz questions={[
+  {
+    q: "A guardrail blocks 99% of attacks but also 20% of normal customer messages. Is it good?",
+    options: ["Yes, attacks are blocked", "No: the false-positive rate breaks the product for many legitimate users"],
+    answer: 1,
+    explain: "Measure both missed attacks and wrongly blocked good requests.",
+  },
+  {
+    q: "Which type of guardrail limits refund amounts?",
+    options: ["Input guardrail", "Action guardrail", "Output guardrail"],
+    answer: 1,
+    explain: "Action guardrails control what tools can do.",
+  },
+]} />

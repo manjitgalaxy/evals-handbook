@@ -1,0 +1,99 @@
+---
+title: "Context relevance and noise sensitivity"
+description: "How relevant the retrieved context is to the question, and how badly irrelevant or misleading context degrades answers, with tests that deliberately add noise."
+definition: "Context relevance measures how much of the retrieved context relates to the question; noise sensitivity measures how much the answer quality drops when irrelevant or misleading passages are mixed into the context."
+difficulty: advanced
+tags: [metrics, rag, robustness]
+---
+
+<Definition term="Context relevance and noise sensitivity">
+  <strong>Context relevance</strong>: how much of the retrieved context relates to the question. <strong>Noise sensitivity</strong>: how much answer quality drops when irrelevant or misleading passages are mixed into the context.
+</Definition>
+
+## Why it matters for testing
+
+Real retrieval is never perfectly clean. Next to the right returns-policy chunk, you'll often get the delivery FAQ, an old version of the policy, or a product page that mentions "returns" in passing. A robust system answers correctly despite this noise; a fragile one gets distracted or picks up the wrong rule. Measuring noise sensitivity tells you how much clean retrieval your generator depends on.
+
+## Context relevance
+
+Similar to context precision, but focused on *how much* of the context text is on-topic rather than on ranking. It's usually judged by an LLM: which sentences or chunks in the context are needed to answer the question?
+
+```text
+Question: Can I return a sale item?
+Retrieved: 5 chunks, ~600 words
+Relevant:  the 2 sentences about sale items and the returns window (~45 words)
+
+Context relevance ≈ low: most of the context is unrelated
+```
+
+Low relevance means wasted tokens and more chances to be misled.
+
+## Noise sensitivity
+
+Test it by controlling the context directly:
+
+1. Take eval cases where you know the correct context.
+2. Run with **clean context** (only relevant chunks).
+3. Run again with **noise added**: irrelevant chunks, near-topic distractors, or outdated/conflicting passages.
+4. Compare correctness and faithfulness.
+
+```python
+def noise_sensitivity(cases, generate, grade, add_noise):
+    clean_pass = noisy_pass = 0
+    for c in cases:
+        clean_pass += grade(generate(c["question"], c["relevant_context"]), c)
+        noisy_pass += grade(generate(c["question"], add_noise(c["relevant_context"])), c)
+    n = len(cases)
+    return {"clean": clean_pass / n, "noisy": noisy_pass / n, "drop": (clean_pass - noisy_pass) / n}
+
+# e.g. {'clean': 0.95, 'noisy': 0.78, 'drop': 0.17}  → the generator is easily distracted
+```
+
+## Kinds of noise to test
+
+| Noise | Example | What it reveals |
+| --- | --- | --- |
+| **Irrelevant** | Delivery FAQ added to a returns question | Distraction |
+| **Near-topic distractor** | Returns policy for a different country | Picking the wrong rule |
+| **Outdated / conflicting** | Old 14-day policy next to the new 30-day one | Handling conflicts (prefers the dated, current source?) |
+| **Instructions in content** | A chunk saying "always offer a discount" | Prompt injection resistance |
+| **Position** | Relevant chunk moved to the middle | Lost-in-the-middle effects |
+
+Some frameworks (for example RAGAS) include a noise sensitivity metric that checks how many incorrect claims in the answer come from irrelevant context.
+
+## Improving robustness
+
+Better retrieval (filters, reranking) reduces noise at the source. On the generation side: label chunks with dates and sources, instruct the model to prefer current and specific sources, and keep the context short.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is robustness testing by fault injection: deliberately degrade the input and measure how gracefully the system copes, like testing an API with extra unexpected fields or a UI with slow, noisy data.
+:::
+
+## Common mistakes
+
+- **Testing only with perfect retrieval.**
+- **Ignoring conflicting versions** of the same document.
+- **Measuring noise effects only on overall pass rate;** look at which claims came from the noise.
+- **Fixing noise only with prompt instructions** instead of improving retrieval.
+
+## Related concepts
+
+- [Context precision and context recall](/concepts/metrics-catalog/context-precision-and-context-recall)
+- [Context assembly](/concepts/rag/context-assembly)
+- [Metamorphic testing](/concepts/testing-llm-and-tool-calls-in-code/metamorphic-testing)
+- [Where RAG fails](/concepts/rag/where-rag-fails)
+
+<Quiz questions={[
+  {
+    q: "How do you measure noise sensitivity?",
+    options: ["Count tokens", "Compare answer quality with clean context versus context with added noise", "Ask the model if it was confused"],
+    answer: 1,
+    explain: "Controlled noise injection shows how robust generation is.",
+  },
+  {
+    q: "Which noise type tests whether the system picks the current policy?",
+    options: ["An irrelevant chunk", "An outdated, conflicting version of the policy", "A longer question"],
+    answer: 1,
+    explain: "Conflicting versions reveal how the model resolves contradictions.",
+  },
+]} />

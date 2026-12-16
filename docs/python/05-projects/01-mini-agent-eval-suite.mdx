@@ -1,0 +1,259 @@
+---
+title: "Mini agent eval suite"
+description: "Put it all together: a golden JSONL dataset, code-based graders, an LLM-as-a-judge grader validated with Pydantic, a parametrized pytest suite and a GitHub Actions workflow."
+definition: "A small but complete eval suite for a shop support agent: dataset, graders, pytest tests and CI, built from everything in this track."
+difficulty: intermediate
+tags: [python, project, evals, ci]
+---
+
+<Definition term="Eval suite">
+  A versioned set of test cases plus the graders that score the system's output, run automatically so every prompt, model or code change gets the same check.
+</Definition>
+
+## What you will build
+
+A mini eval suite for the online shop's support agent. It checks three things for every case in a golden dataset:
+
+1. **Tool choice:** did the agent call the right tool? (code-based grader)
+2. **Required facts:** does the reply mention what it must? (code-based grader)
+3. **Faithfulness:** does the reply only state facts found in the tool output? (LLM-as-a-judge grader)
+
+It uses the project layout from [Modules, imports and project structure](/python/working-with-data/modules-imports-and-project-structure):
+
+```text
+shop-agent-evals/
+├── agent/runner.py              # run_agent(client, prompt) -> AgentRun
+├── evals/
+│   ├── io.py                    # load_jsonl
+│   ├── graders.py               # grade_tool_choice, grade_contains, grade_faithfulness
+│   └── datasets/orders_golden.jsonl
+├── tests/
+│   ├── conftest.py
+│   └── test_agent_evals.py
+├── pytest.ini
+└── .github/workflows/evals.yml
+```
+
+## 1. The golden dataset
+
+`evals/datasets/orders_golden.jsonl`, one case per line:
+
+```text
+{"id": "TC-001", "input": "Where is my order ORD-1042?", "expected_tool": "get_order", "must_contain": ["ORD-1042"]}
+{"id": "TC-002", "input": "Can I return the mug from order ORD-2210?", "expected_tool": "check_return_eligibility", "must_contain": ["ORD-2210"]}
+{"id": "TC-003", "input": "Please cancel order ORD-3307", "expected_tool": "update_order", "must_contain": ["cancel"]}
+{"id": "TC-004", "input": "What is your returns policy?", "expected_tool": null, "must_contain": ["30 days"]}
+```
+
+`TC-004` expects **no** tool call: answering a policy question shouldn't touch the order system.
+
+## 2. The agent's result shape
+
+The runner (built from the agent loop in [The Anthropic SDK](/python/python-for-llm-testing/the-anthropic-sdk)) returns everything the graders need:
+
+```python
+# agent/runner.py (shape only)
+from dataclasses import dataclass, field
+
+@dataclass
+class AgentRun:
+    final_text: str
+    tools_called: list[str] = field(default_factory=list)
+    tool_outputs: list[str] = field(default_factory=list)   # JSON strings returned by tools
+```
+
+## 3. Code-based graders
+
+```python
+# evals/graders.py
+def grade_tool_choice(run, case) -> tuple[bool, str]:
+    expected = case["expected_tool"]
+    if expected is None:
+        return (not run.tools_called, f"expected no tools, got {run.tools_called}")
+    return (expected in run.tools_called, f"expected {expected}, got {run.tools_called}")
+
+def grade_contains(run, case) -> tuple[bool, str]:
+    text = run.final_text.lower()
+    missing = [p for p in case["must_contain"] if p.lower() not in text]
+    return (not missing, f"missing phrases: {missing}")
+```
+
+Each grader returns `(passed, reason)`, so a failure explains itself in the test report.
+
+## 4. An LLM-as-a-judge grader
+
+Faithfulness is about meaning, so a second model grades it. The judge must reply in JSON, which Pydantic validates.
+
+```python
+# evals/graders.py (continued)
+from typing import Literal
+from pydantic import BaseModel
+
+JUDGE_MODEL = "claude-haiku-5-5"
+
+class JudgeVerdict(BaseModel):
+    verdict: Literal["faithful", "unfaithful"]
+    reason: str
+
+JUDGE_PROMPT = """You are grading a customer support reply.
+
+Tool output (the only source of truth):
+{tool_outputs}
+
+Reply to grade:
+{reply}
+
+Is every factual claim in the reply supported by the tool output?
+Answer with JSON only: {{"verdict": "faithful" or "unfaithful", "reason": "..."}}"""
+
+def grade_faithfulness(client, run) -> tuple[bool, str]:
+    prompt = JUDGE_PROMPT.format(tool_outputs="\n".join(run.tool_outputs),
+                                 reply=run.final_text)
+    response = client.messages.create(
+        model=JUDGE_MODEL, max_tokens=300, temperature=0,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    verdict = JudgeVerdict.model_validate_json(response.content[0].text)
+    return (verdict.verdict == "faithful", verdict.reason)
+```
+
+Note the doubled braces `{{ }}`: the prompt uses `.format()`, so literal JSON braces must be escaped, just like in an f-string.
+
+Before you trust a judge, check it against a few dozen cases you've labelled by hand. See [Judge calibration](/concepts/grading-methods/calibrating-a-judge-against-humans).
+
+## 5. The pytest suite
+
+```python
+# tests/conftest.py
+import pytest
+import anthropic
+
+@pytest.fixture(scope="session")
+def client():
+    return anthropic.Anthropic()
+```
+
+```python
+# tests/test_agent_evals.py
+import pytest
+from agent.runner import run_agent
+from evals.io import load_jsonl
+from evals.graders import grade_tool_choice, grade_contains, grade_faithfulness
+
+CASES = load_jsonl("evals/datasets/orders_golden.jsonl")
+
+@pytest.mark.llm
+@pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
+def test_agent(client, case):
+    run = run_agent(client, case["input"])
+
+    ok, reason = grade_tool_choice(run, case)
+    assert ok, reason
+
+    ok, reason = grade_contains(run, case)
+    assert ok, reason
+
+    if run.tool_outputs:                     # nothing to be faithful to otherwise
+        ok, reason = grade_faithfulness(client, run)
+        assert ok, f"Judge: {reason}"
+```
+
+Graders are plain functions, so they get their own fast unit tests with fake `AgentRun` objects and no API calls:
+
+```python
+# tests/test_graders.py
+from agent.runner import AgentRun
+from evals.graders import grade_tool_choice
+
+def test_no_tool_expected_but_tool_called():
+    run = AgentRun(final_text="...", tools_called=["get_order"])
+    ok, _ = grade_tool_choice(run, {"expected_tool": None})
+    assert not ok
+```
+
+```ini
+# pytest.ini
+[pytest]
+markers =
+    llm: tests that call a real LLM (slow, cost money)
+```
+
+## 6. Run it in CI
+
+`.github/workflows/evals.yml` runs the free unit tests first, then the LLM evals with the API key from repository secrets, and keeps the report:
+
+```yaml
+name: evals
+on: [pull_request]
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      - name: Unit tests (no LLM)
+        run: pytest -m "not llm"
+
+      - name: LLM evals
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: pytest -m llm --junitxml=results/evals.xml
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: results/
+```
+
+## Ideas to extend it
+
+- Run each case 3 times and require 2 passes, to handle variation ([Running N trials](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness)).
+- Save every run's results as JSONL and compare runs with [pandas](/python/python-for-llm-testing/pandas-for-eval-results).
+- Run cases concurrently with [asyncio](/python/python-for-llm-testing/async-with-asyncio).
+- Add a regex grader that fails if a card number appears in any reply ([regex checks](/python/python-for-llm-testing/string-and-regex-checks-on-llm-output)).
+- Send traces to a tracing tool such as [Langfuse](/tools/tracing-and-eval-platforms/langfuse) or [LangSmith](/tools/tracing-and-eval-platforms/langsmith).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is a data-driven regression suite: the JSONL file is your test data sheet, graders are reusable assertion helpers, markers split smoke and full runs, and CI runs it on every pull request. The new parts are the LLM judge and treating results as scores you track over time.
+:::
+
+## Common mistakes
+
+- **Only an LLM judge.** Code-based graders are cheaper, faster and never disagree with themselves. Use them for everything they can check.
+- **A judge you never checked.** Compare its verdicts with human labels before relying on it.
+- **Judging with the same model you test.** It tends to favour its own answers. A different model (or at least a separate, strict prompt) is safer.
+- **Running LLM evals on every commit.** Keep the fast suite on every push and the LLM suite on pull requests or nightly.
+
+## Related lessons
+
+- [pytest: asserts, fixtures, parametrize and markers](/python/python-for-llm-testing/pytest-asserts-fixtures-parametrize-and-markers)
+- [Code-based graders](/concepts/grading-methods/code-based-graders)
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+- [Order management agent (use case)](/use-cases/ai-agents/order-management-agent)
+
+<Quiz questions={[
+  {
+    q: "Why does TC-004 expect no tool call?",
+    options: ["Tools are broken", "A policy question shouldn't touch the order system, and the test checks that", "The dataset is incomplete"],
+    answer: 1,
+    explain: "Testing that an agent does not act is as important as testing that it does.",
+  },
+  {
+    q: "Why validate the judge's reply with Pydantic?",
+    options: ["To make the judge faster", "So a malformed or off-label verdict fails clearly instead of being misread", "Pydantic improves accuracy"],
+    answer: 1,
+    explain: "The judge is an LLM too; its output needs the same validation as any other.",
+  },
+  {
+    q: "Which step runs first in the CI workflow?",
+    options: ["The LLM evals", "The unit tests marked not llm", "Uploading results"],
+    answer: 1,
+    explain: "Cheap, fast tests run first, so obvious bugs fail before you spend money on model calls.",
+  },
+]} />

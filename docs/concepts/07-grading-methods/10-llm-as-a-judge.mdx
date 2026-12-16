@@ -1,0 +1,107 @@
+---
+title: "LLM-as-a-judge"
+description: "Using a language model to grade outputs against criteria: how to write a judge prompt, structure its verdict, validate it against humans and keep it reliable."
+definition: "LLM-as-a-judge means using a language model, given clear criteria and often a reference or source context, to grade another system's output and return a structured verdict with a reason."
+difficulty: intermediate
+tags: [grading, llm-as-a-judge]
+---
+
+<Definition term="LLM-as-a-judge">
+  Using a language model, given clear criteria and often a reference answer or source context, to grade another system's output and return a structured verdict with a reason.
+</Definition>
+
+## Why it matters for testing
+
+Many qualities that matter most can't be checked with code: is the answer faithful to the order data? Does it actually address the customer's question? Is the tone appropriate for an angry customer? Human review answers these but doesn't scale. An LLM judge can grade thousands of outputs in minutes, consistently enough to track trends, as long as you design and validate it carefully.
+
+## Anatomy of a good judge
+
+```python
+from typing import Literal
+from pydantic import BaseModel
+
+class Verdict(BaseModel):
+    reasoning: str
+    verdict: Literal["pass", "fail"]
+
+JUDGE_PROMPT = """You are grading a reply from an online shop's support assistant.
+
+Criterion: FAITHFULNESS. Every factual claim in the reply (dates, amounts, statuses,
+policies) must be supported by the TOOL OUTPUT. Claims not supported by it are failures,
+even if they sound plausible. Politeness and style do not matter for this criterion.
+
+TOOL OUTPUT:
+{tool_output}
+
+REPLY:
+{reply}
+
+First explain your reasoning briefly, listing any unsupported claims.
+Then answer with JSON only: {{"reasoning": "...", "verdict": "pass" or "fail"}}"""
+
+def judge_faithfulness(client, reply: str, tool_output: str) -> Verdict:
+    response = client.messages.create(
+        model="claude-sonnet-5-5", max_tokens=400, temperature=0,
+        messages=[{"role": "user", "content": JUDGE_PROMPT.format(tool_output=tool_output, reply=reply)}],
+    )
+    return Verdict.model_validate_json(response.content[0].text)
+```
+
+What makes this work:
+
+- **One criterion per judge,** clearly defined, with what to ignore.
+- **The evidence it needs** (tool output, retrieved context, reference answer).
+- **Binary or small scales** rather than 1–10.
+- **Reasoning before the verdict,** which tends to improve consistency and helps you debug.
+- **Structured output,** validated in code.
+- **Temperature 0** and a pinned judge model.
+
+## Validate before you trust
+
+A judge is a model too: it makes mistakes and has biases. Before relying on it:
+
+1. Have people label 50–100 outputs for the same criterion.
+2. Run the judge on them.
+3. Measure agreement (accuracy, and especially how often it misses real failures).
+4. Read the disagreements; improve the prompt or criteria.
+5. Re-check periodically and whenever the judge model or prompt changes.
+
+See [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans).
+
+## Cost and placement
+
+Judges cost a model call per output (or more). Use code checks first, and only send outputs to the judge for the criteria code can't handle. A smaller, cheaper model can often judge simple criteria well; validate it like any judge.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of the judge as an automated reviewer following a checklist. Like any automation, it needs its own tests: known good and bad examples it must classify correctly, re-run whenever it changes.
+:::
+
+## Common mistakes
+
+- **Vague criteria** like "is this a good answer?".
+- **Many criteria in one prompt,** producing muddled verdicts.
+- **No human validation.**
+- **Trusting the judge's reasoning as truth.** It can rationalise wrong verdicts.
+- **Using the judge for things code can check.**
+
+## Related concepts
+
+- [Rubrics and criteria](/concepts/grading-methods/rubrics-and-criteria)
+- [Judge biases](/concepts/grading-methods/judge-biases)
+- [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans)
+- [Faithfulness](/concepts/metrics-catalog/faithfulness)
+
+<Quiz questions={[
+  {
+    q: "Why give the judge only one criterion at a time?",
+    options: ["It's cheaper", "Verdicts are clearer and more consistent, and failures are easier to interpret", "Models can't read long prompts"],
+    answer: 1,
+    explain: "Mixing criteria muddles the verdict.",
+  },
+  {
+    q: "What must you do before trusting a new judge?",
+    options: ["Nothing", "Compare its verdicts with human labels on a sample", "Run it twice"],
+    answer: 1,
+    explain: "Validation against humans shows whether the judge can be trusted.",
+  },
+]} />

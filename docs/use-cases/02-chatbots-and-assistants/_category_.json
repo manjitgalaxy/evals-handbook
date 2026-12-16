@@ -1,0 +1,11 @@
+{
+  "label": "Chatbots and assistants",
+  "position": 2,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/chatbots-and-assistants",
+    "description": "Chatbots and assistants: lessons in AI Testing Use Cases."
+  }
+}

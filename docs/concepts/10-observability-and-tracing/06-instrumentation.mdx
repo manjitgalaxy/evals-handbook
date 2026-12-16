@@ -1,0 +1,117 @@
+---
+title: "Instrumentation"
+description: "Adding tracing to an LLM application: automatic instrumentation for SDKs and frameworks, manual spans for your own steps, what to capture, and how to test that instrumentation works."
+definition: "Instrumentation is adding code (or libraries) to an application so it emits traces, spans, metrics and logs, either automatically for known SDKs and frameworks or manually for your own functions."
+difficulty: intermediate
+tags: [observability, tracing, instrumentation]
+---
+
+<Definition term="Instrumentation">
+  Adding code or libraries to an application so it emits traces, spans, metrics and logs, either automatically for known SDKs and frameworks or manually for your own functions.
+</Definition>
+
+## Why it matters for testing
+
+You can only debug and monitor what you capture. Poor instrumentation leaves gaps exactly where you need visibility: the tool span is missing, the retrieval step records no chunk IDs, or the prompt version isn't attached. Testers often find these gaps first, because they're the ones trying to explain failures.
+
+## Automatic vs manual
+
+| | Automatic instrumentation | Manual instrumentation |
+| --- | --- | --- |
+| **How** | A library patches SDKs and frameworks (model clients, LangChain, LlamaIndex, HTTP) | You wrap your own functions in spans |
+| **Captures** | Model calls, tokens, framework steps | Business steps: tools, guardrails, routing decisions |
+| **Effort** | One or two lines at startup | A decorator or context manager per function |
+| **Gaps** | Your custom logic | Anything you forget to wrap |
+
+Most real apps use both: auto-instrumentation for model calls, manual spans for tools and business logic.
+
+## Manual spans with a decorator
+
+Many tracing SDKs offer a decorator. The idea, with OpenTelemetry:
+
+```python
+import functools, json
+from opentelemetry import trace
+
+tracer = trace.get_tracer("shop-support")
+
+def traced_tool(fn):
+    @functools.wraps(fn)
+    def wrapper(**kwargs):
+        with tracer.start_as_current_span(f"tool.{fn.__name__}") as span:
+            span.set_attribute("tool.name", fn.__name__)
+            span.set_attribute("tool.args", json.dumps(kwargs))
+            try:
+                result = fn(**kwargs)
+                span.set_attribute("tool.result", json.dumps(result)[:2000])   # cap size
+                return result
+            except Exception as e:
+                span.record_exception(e)
+                span.set_status(trace.Status(trace.StatusCode.ERROR))
+                raise
+    return wrapper
+
+@traced_tool
+def get_order(order_id: str) -> dict:
+    return {"order_id": order_id, "status": "shipped"}
+```
+
+## What to capture
+
+- **Model calls:** model, parameters, messages (redacted), output, tokens, latency, errors.
+- **Tools:** name, arguments, result (capped), errors.
+- **Retrieval:** query, chunk IDs, scores.
+- **Guardrails and routing:** decision and reason.
+- **Metadata:** prompt version, app version, session ID, environment.
+
+## Test your instrumentation
+
+Instrumentation is code and can break silently. Use an in-memory exporter in tests and assert on the spans produced:
+
+```python
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+def test_tool_spans_are_emitted(run_agent):
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    trace.set_tracer_provider(provider)
+
+    run_agent("Where is ORD-1042?")
+    names = [s.name for s in exporter.get_finished_spans()]
+    assert "tool.get_order" in names
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat observability as a feature with requirements and tests. "Every tool call produces a span with its arguments" is a testable requirement, just like "every API error is logged".
+:::
+
+## Common mistakes
+
+- **Only auto-instrumentation,** leaving tools and business logic invisible.
+- **Unbounded payloads** in span attributes.
+- **No redaction** of personal data.
+- **Never testing that spans are actually produced.**
+
+## Related concepts
+
+- [OpenTelemetry](/concepts/observability-and-tracing/opentelemetry)
+- [Span](/concepts/observability-and-tracing/span)
+- [OpenTelemetry and OpenLLMetry (tool)](/tools/supporting-libraries/opentelemetry-and-openllmetry)
+
+<Quiz questions={[
+  {
+    q: "What does automatic instrumentation usually miss?",
+    options: ["Model calls", "Your own business logic, such as custom tools and routing", "Token counts"],
+    answer: 1,
+    explain: "Add manual spans for your own steps.",
+  },
+  {
+    q: "How can you test that instrumentation works?",
+    options: ["Look at the dashboard occasionally", "Use an in-memory exporter in tests and assert on emitted spans", "You can't"],
+    answer: 1,
+    explain: "Instrumentation is code: test it.",
+  },
+]} />

@@ -1,0 +1,105 @@
+---
+title: "f-strings and multi-line prompts"
+description: "Build prompts and log messages with Python f-strings and triple-quoted strings, format numbers, and escape braces when a prompt contains JSON."
+definition: "An f-string is a string prefixed with f that fills in {expressions} at runtime; triple quotes let a string span many lines, which suits long prompts."
+difficulty: beginner
+tags: [python, basics, prompts]
+---
+
+<Definition term="f-string">
+  A string with an <code>f</code> in front that fills in values between braces at runtime, like a JavaScript template literal.
+</Definition>
+
+## Why it matters for testing
+
+You build prompts from templates and test data all day: "Summarise order ORD-1042 for the customer". You also print readable failure messages and score reports. f-strings do both, and triple-quoted strings keep long system prompts readable.
+
+## f-strings
+
+```python
+order_id = "ORD-1042"
+prompt = f"Summarise the status of order {order_id} for the customer."
+
+score = 0.8734
+print(f"Accuracy: {score:.2%}")       # Accuracy: 87.34%
+print(f"Latency: {1.23456:.2f}s")     # Latency: 1.23s
+print(f"{'case':<10}|")               # pad to 10 characters: 'case      |'
+```
+
+Anything inside the braces is a Python expression:
+
+```python
+items = ["mug", "lamp"]
+print(f"{len(items)} items: {', '.join(items)}")   # 2 items: mug, lamp
+```
+
+Add `=` to print the expression and its value, handy for debugging:
+
+```python
+tokens = 1532
+print(f"{tokens=}")        # tokens=1532
+```
+
+## Multi-line strings for prompts
+
+Triple quotes (`"""` or `'''`) let a string span several lines:
+
+```python
+system_prompt = """You are a support assistant for an online shop.
+Only answer using the order data you are given.
+If you are unsure, say "I don't know"."""
+```
+
+Combine both for templates:
+
+```python
+customer_name = "Sam"
+user_prompt = f"""Customer name: {customer_name}
+Order: {order_id}
+
+Write a two-sentence update about this order."""
+```
+
+## Braces inside an f-string
+
+Prompts that contain JSON examples need literal braces. Double them:
+
+```python
+prompt = f"""Classify this ticket: {order_id}
+Reply with JSON only: {{"category": "...", "priority": "..."}}"""
+print(prompt)
+# Classify this ticket: ORD-1042
+# Reply with JSON only: {"category": "...", "priority": "..."}
+```
+
+:::tip[For testers coming from Java / JavaScript]
+`f"Hi {name}"` is `` `Hi ${name}` `` in JavaScript, or `String.format("Hi %s", name)` in Java. Triple quotes are like Java text blocks (`"""`).
+:::
+
+## Common mistakes
+
+- **Forgetting the `f`.** `"Order {order_id}"` prints the braces literally.
+- **Single braces around JSON in an f-string.** Python tries to evaluate them and raises an error. Use `{{` and `}}`.
+- **Mixing quote types incorrectly.** Inside `f"..."`, use single quotes for dict keys: `f"{case['id']}"`.
+- **Building prompts by `+` concatenation.** It works, but f-strings are clearer and less error-prone.
+
+## Related lessons
+
+- [Variables, types and strings](/python/python-basics/variables-types-and-strings)
+- [The Anthropic SDK](/python/python-for-llm-testing/the-anthropic-sdk)
+- [Prompts and message roles](/concepts/llm-fundamentals/prompts-and-message-roles)
+
+<Quiz questions={[
+  {
+    q: "What does f\"{0.8734:.1%}\" produce?",
+    options: ["0.8734", "87.3%", "87%"],
+    answer: 1,
+    explain: ".1% formats as a percentage with one decimal place.",
+  },
+  {
+    q: "How do you write a literal { inside an f-string?",
+    options: ["\\{", "{{", "It isn't possible"],
+    answer: 1,
+    explain: "Double braces produce one literal brace in an f-string.",
+  },
+]} />

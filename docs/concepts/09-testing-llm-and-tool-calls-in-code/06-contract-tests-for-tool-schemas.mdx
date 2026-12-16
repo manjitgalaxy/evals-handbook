@@ -1,0 +1,112 @@
+---
+title: "Contract tests for tool schemas"
+description: "Keeping tool schemas, tool implementations, fakes and the real backend in agreement with contract tests, so a renamed field or new enum value doesn't silently break the agent."
+definition: "A contract test for a tool checks that the tool's declared schema, its implementation (real and fake) and the system behind it agree on inputs and outputs, so changes on either side are caught before the agent breaks."
+difficulty: intermediate
+tags: [testing-in-code, tools, contract-testing]
+---
+
+<Definition term="Contract tests for tool schemas">
+  Tests that check a tool's declared schema, its implementations (real and fake) and the system behind it all agree on inputs and outputs, so a change on one side is caught before the agent breaks.
+</Definition>
+
+## Why it matters for testing
+
+An agent depends on several contracts at once: the schema the model sees, the function that runs, the backend API it calls, and the fake used in tests. If the order API renames `status` to `order_status`, the tool may return `None` for status and the model will happily tell customers "your order status is unknown", or invent one. Contract tests catch these mismatches at build time.
+
+## The contracts to protect
+
+```mermaid
+flowchart LR
+  S["Tool schema<br/>(what the model sees)"] --- F["Tool function<br/>(your code)"]
+  F --- B["Backend API<br/>(order system)"]
+  F --- K["Fake tool<br/>(used in tests)"]
+```
+
+| Contract | Test |
+| --- | --- |
+| Schema ↔ function | Every schema parameter exists in the function signature, with compatible types; required matches required |
+| Function ↔ backend | Real responses still contain the fields the function reads |
+| Fake ↔ real | Fake and real tool return the same shape for the same scenarios |
+| Output ↔ model expectations | Tool results keep stable field names the prompt or model relies on |
+
+## Example: schema matches the function
+
+```python
+import inspect
+
+def get_order(order_id: str, include_items: bool = False) -> dict: ...
+
+GET_ORDER_SCHEMA = {
+    "name": "get_order",
+    "input_schema": {
+        "type": "object",
+        "properties": {"order_id": {"type": "string"}, "include_items": {"type": "boolean"}},
+        "required": ["order_id"],
+    },
+}
+
+def test_schema_matches_function():
+    params = inspect.signature(get_order).parameters
+    props = GET_ORDER_SCHEMA["input_schema"]["properties"]
+    required = set(GET_ORDER_SCHEMA["input_schema"]["required"])
+    assert set(props) == set(params), "schema and function parameters differ"
+    no_default = {n for n, p in params.items() if p.default is inspect.Parameter.empty}
+    assert required == no_default, "required fields don't match parameters without defaults"
+
+test_schema_matches_function()
+```
+
+Better still, generate the schema from the function or a Pydantic model so they can't diverge; then the test checks the generator.
+
+## Example: fake and real return the same shape
+
+```python
+import pytest
+
+REQUIRED_FIELDS = {"order_id", "status", "total", "currency"}
+
+@pytest.mark.parametrize("tool", ["fake", pytest.param("real", marks=pytest.mark.integration)])
+def test_get_order_shape(tool, fake_shop, real_shop):
+    impl = fake_shop if tool == "fake" else real_shop
+    result = impl.get_order("ORD-1042")
+    assert REQUIRED_FIELDS <= result.keys()
+```
+
+The same test runs against the fake on every commit and against the real (test-environment) tool nightly.
+
+## When the contract changes
+
+Tool changes are prompt changes: the model reads names, descriptions and results. After a contract change, re-run the agent evals, not just the contract tests.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is consumer-driven contract testing (as with Pact), where the consumer is the agent. You protect both directions: the model's view of the tool, and the tool's view of the backend.
+:::
+
+## Common mistakes
+
+- **Hand-maintained schemas** that drift from the function.
+- **Fakes never checked** against the real tool.
+- **Only testing inputs,** not the output fields the model depends on.
+- **Skipping evals after a tool change** because "only the schema changed".
+
+## Related concepts
+
+- [Tool schemas](/concepts/llm-apps-and-agents/tool-schemas)
+- [Stubbing and faking tools](/concepts/testing-llm-and-tool-calls-in-code/stubbing-and-faking-tools)
+- [JSON Schema and Pydantic validation](/concepts/grading-methods/json-schema-and-pydantic-validation)
+
+<Quiz questions={[
+  {
+    q: "The order API renames 'status' to 'order_status'. Which test should catch it first?",
+    options: ["An LLM judge", "A contract test checking the backend response still has the fields the tool reads", "A vibe check"],
+    answer: 1,
+    explain: "Contract tests catch structural drift cheaply.",
+  },
+  {
+    q: "What's the best way to keep a schema and function in sync?",
+    options: ["Careful code review", "Generate the schema from the function or a model", "Never change either"],
+    answer: 1,
+    explain: "Generated schemas can't drift.",
+  },
+]} />

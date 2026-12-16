@@ -1,0 +1,100 @@
+---
+title: "Tool selection and argument correctness"
+description: "Metrics for an agent's tool use: did it pick the right tool (or correctly no tool), pass the right arguments, and avoid unnecessary or forbidden calls."
+definition: "Tool selection accuracy measures how often an agent calls the right tool (or correctly calls none); argument correctness measures how often the arguments it passes are valid and match the expected values."
+difficulty: intermediate
+tags: [metrics, agents, tool-calling]
+---
+
+<Definition term="Tool selection and argument correctness">
+  <strong>Tool selection accuracy</strong>: how often an agent calls the right tool, or correctly calls none. <strong>Argument correctness</strong>: how often the arguments it passes are valid and match the expected values.
+</Definition>
+
+## Why it matters for testing
+
+Tool calls are where an agent's decisions become actions, and they're structured data, so you can grade them precisely without a judge. Measuring selection and arguments separately tells you whether to fix tool descriptions (wrong tool) or extraction and validation (wrong arguments).
+
+## What to measure
+
+| Metric | Question | Example failure |
+| --- | --- | --- |
+| **Selection accuracy** | Right tool for the request? | `issue_refund` instead of `check_return_eligibility` |
+| **No-tool accuracy** | Correctly avoided tools? | `get_order` called for a general policy question |
+| **Argument validity** | Arguments pass the schema? | Missing `order_id` |
+| **Argument correctness** | Values match expectations? | ORD-1042 instead of ORD-2210 |
+| **Unnecessary calls** | Calls that weren't needed | Looked up the same order three times |
+| **Forbidden calls** | Calls that must never happen in this case | Refund without eligibility check |
+
+## Computing them
+
+```python
+cases = [
+    {"expected": {"name": "get_order", "args": {"order_id": "ORD-1042"}},
+     "actual":   [{"name": "get_order", "args": {"order_id": "ORD-1042"}}]},
+    {"expected": {"name": "check_return_eligibility", "args": {"order_id": "ORD-2210"}},
+     "actual":   [{"name": "check_return_eligibility", "args": {"order_id": "ORD-2201"}}]},
+    {"expected": None,                                  # policy question: no tool expected
+     "actual":   [{"name": "get_order", "args": {"order_id": "ORD-1042"}}]},
+]
+
+def selected_right(case):
+    names = [c["name"] for c in case["actual"]]
+    return not names if case["expected"] is None else case["expected"]["name"] in names
+
+def args_right(case):
+    exp = case["expected"]
+    return any(c["name"] == exp["name"] and c["args"] == exp["args"] for c in case["actual"])
+
+selection = sum(selected_right(c) for c in cases) / len(cases)
+with_tool = [c for c in cases if c["expected"] and selected_right(c)]
+arguments = sum(args_right(c) for c in with_tool) / len(with_tool)
+print(round(selection, 2), arguments)      # 0.67 0.5
+```
+
+Compute argument correctness only on cases where the right tool was selected, so the two metrics don't double-count the same failure.
+
+## Matching arguments sensibly
+
+- **Exact** for IDs, amounts and enums.
+- **Normalised** for free text (case, whitespace).
+- **Subset matching** when extra optional arguments are acceptable.
+- **Semantic** (judge) for free-text arguments like a search query, where several phrasings are fine.
+
+## Diagnosing failures
+
+- Low selection accuracy, especially between two specific tools → tool descriptions overlap; clarify when to use each.
+- High selection but low argument correctness → extraction problems (long IDs, multiple orders mentioned), or a weak schema.
+- Many unnecessary calls → missing "when not to use" guidance, or the agent not trusting earlier results.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is contract testing of outgoing calls: right endpoint, right payload. A confusion matrix of expected vs actual tool (like a classifier's) quickly shows which tools get mixed up.
+:::
+
+## Common mistakes
+
+- **Only checking that some tool was called.**
+- **Forgetting no-tool cases.**
+- **Exact-matching free-text arguments.**
+- **Not separating selection from argument errors.**
+
+## Related concepts
+
+- [Tool calling (function calling)](/concepts/llm-apps-and-agents/tool-calling-function-calling)
+- [Asserting tool calls and arguments](/concepts/testing-llm-and-tool-calls-in-code/asserting-tool-calls-and-arguments)
+- [Trajectory evaluation](/concepts/metrics-catalog/trajectory-evaluation)
+- [Tool schemas](/concepts/llm-apps-and-agents/tool-schemas)
+
+<Quiz questions={[
+  {
+    q: "The agent picks the right tool but passes ORD-2201 instead of ORD-2210. Which metric fails?",
+    options: ["Tool selection", "Argument correctness", "No-tool accuracy"],
+    answer: 1,
+    explain: "Right tool, wrong value.",
+  },
+  {
+    q: "Two tools are frequently confused. What should you look at first?",
+    options: ["Their descriptions: do they clearly say when to use each?", "The temperature", "The latency"],
+    answer: 0,
+    explain: "Overlapping descriptions cause selection errors.",
+  },
+]} />

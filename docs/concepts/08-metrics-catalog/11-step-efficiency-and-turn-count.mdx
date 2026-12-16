@@ -1,0 +1,90 @@
+---
+title: "Step efficiency and turn count"
+description: "Measuring how many steps, LLM calls, tool calls and conversation turns an agent needs per task, why efficiency regressions matter, and how to set budgets."
+definition: "Step efficiency measures how many actions (LLM calls, tool calls, conversation turns) an agent uses to complete a task, often compared with the minimum needed or with a previous version."
+difficulty: intermediate
+tags: [metrics, agents, performance]
+---
+
+<Definition term="Step efficiency and turn count">
+  How many actions (LLM calls, tool calls, conversation turns) an agent uses to complete a task, often compared with the minimum needed or with a previous version.
+</Definition>
+
+## Why it matters for testing
+
+An agent that completes a task in 9 steps instead of 3 is slower, more expensive and more likely to go wrong along the way. Customers notice extra back-and-forth ("can you confirm your order number again?"). Efficiency often regresses silently after prompt or model changes, so it deserves its own metric next to task completion.
+
+## What to count
+
+| Measure | Example |
+| --- | --- |
+| **LLM calls per task** | 4 model calls to answer one returns question |
+| **Tool calls per task** | 3 tool calls (get_order, check_eligibility, create_return) |
+| **Repeated identical calls** | get_order("ORD-2210") called twice |
+| **Conversation turns** | 5 customer messages before the return was created |
+| **Clarifying questions** | Asked for information already given |
+| **Tokens and time per task** | Follow directly from the above |
+
+## Comparing with a reference
+
+For many tasks you know the minimum sensible path:
+
+```python
+def efficiency(actual_steps: int, minimum_steps: int) -> float:
+    """1.0 = as efficient as possible; lower = more steps than needed."""
+    return min(1.0, minimum_steps / actual_steps) if actual_steps else 0.0
+
+print(efficiency(actual_steps=3, minimum_steps=3))   # 1.0
+print(efficiency(actual_steps=6, minimum_steps=3))   # 0.5
+```
+
+Track the distribution across tasks (median and p95), not just the average: a few runaway runs can matter more than a small shift in the median.
+
+## Budgets and regressions
+
+```text
+Release check (order agent, 120 tasks):
+                        baseline   candidate
+median tool calls          3          3
+p95 tool calls             5          9      ← regression
+repeated identical calls   1%         7%     ← looping on get_order
+median turns               2          2
+```
+
+Set budgets like "p95 tool calls ≤ 6" and "repeated identical calls ≤ 2%" and fail the release check when they're exceeded, just like latency budgets.
+
+## Efficiency vs thoroughness
+
+Fewer steps isn't always better. Skipping the eligibility check saves a step and breaks the rules. Always read efficiency together with task completion and trajectory rules; a "more efficient" version that fails safety checks is worse.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's like monitoring the number of API calls per page load: a sudden jump signals a regression (an N+1 query, a retry loop) even when the page still renders correctly.
+:::
+
+## Common mistakes
+
+- **Not tracking step counts at all.**
+- **Averages only;** look at p95 and outliers.
+- **Rewarding efficiency that skips required steps.**
+- **Comparing step counts across versions** without the same task set.
+
+## Related concepts
+
+- [Trajectory evaluation](/concepts/metrics-catalog/trajectory-evaluation)
+- [Operational metrics: latency, tokens, cost](/concepts/metrics-catalog/operational-metrics-latency-tokens-cost)
+- [Stop conditions and max turns](/concepts/llm-apps-and-agents/stop-conditions-and-max-turns)
+
+<Quiz questions={[
+  {
+    q: "After a prompt change, p95 tool calls jump from 5 to 9 while completion stays the same. Is that a problem?",
+    options: ["No, completion is unchanged", "Yes: higher cost, latency and risk, possibly a loop", "Only if customers complain"],
+    answer: 1,
+    explain: "Efficiency regressions are real regressions.",
+  },
+  {
+    q: "A version skips the eligibility check and becomes more efficient. Is it better?",
+    options: ["Yes", "No: it breaks a required step; check efficiency together with trajectory rules"],
+    answer: 1,
+    explain: "Efficiency must not come at the cost of correctness.",
+  },
+]} />

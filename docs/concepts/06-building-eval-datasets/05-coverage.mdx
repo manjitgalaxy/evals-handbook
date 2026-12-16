@@ -1,0 +1,85 @@
+---
+title: "Coverage"
+description: "How to tell whether an eval dataset covers what matters: requirements, intents, tools, risks and real traffic, with a simple coverage matrix."
+definition: "Coverage describes how completely an eval dataset exercises the system's requirements, behaviours, tools, risks and the kinds of input it receives in real use."
+difficulty: intermediate
+tags: [datasets, test-design]
+---
+
+<Definition term="Coverage">
+  How completely an eval dataset exercises the system's requirements, behaviours, tools, risks and the kinds of input it receives in real use.
+</Definition>
+
+## Why it matters for testing
+
+An eval with a great pass rate but poor coverage gives false confidence. If no case asks about gift orders, you won't know the bot mishandles them until customers complain. There's no code coverage tool for LLM behaviour, so you build coverage deliberately, with checklists and matrices, as testers always have.
+
+## Dimensions of coverage
+
+| Dimension | Question | Example check |
+| --- | --- | --- |
+| **Requirements / rules** | Is every rule in the policy and prompt tested? | Each returns rule has a passing and a failing case |
+| **Intents / topics** | Is every kind of request represented? | Cases for all 12 intents in the router |
+| **Tools** | Is every tool exercised, including errors? | Each tool: success, not found, failure |
+| **Paths** | Are important multi-step flows covered? | Eligible → refund; not eligible → explain; disputed → escalate |
+| **Risks** | Are high-impact failures tested? | Unauthorised refunds, PII leaks, injections |
+| **Input variety** | Languages, styles, lengths, typos | Each language has at least 30 cases |
+| **Production mix** | Does the dataset reflect real traffic? | Topic distribution compared with last month's traffic |
+
+## A simple coverage matrix
+
+```text
+                         normal  edge  adversarial  negative
+delivery status            12      5        2          1
+returns eligibility        15      8        4          2
+refunds                     6      4        6          1
+billing questions           9      3        1          1
+change address              4      2        3          0   ← gap
+out of scope                -      -        -          8
+```
+
+Empty or thin cells are where to add cases next.
+
+## Comparing with production
+
+Periodically compare the dataset's topic mix with real traffic (from traces or a topic classifier). If 20% of real questions are about delivery delays but only 3% of your cases are, the eval under-weights a common experience. Some rare topics deserve more cases than their traffic share, because of their risk.
+
+```python
+dataset_mix = df_cases["topic"].value_counts(normalize=True)
+traffic_mix = df_traffic["topic"].value_counts(normalize=True)
+gaps = (traffic_mix - dataset_mix).sort_values(ascending=False)
+print(gaps.head())     # topics most under-represented in the dataset
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is requirements traceability plus risk-based testing. A traceability matrix (rule → test cases) works perfectly for prompts and policies; add a risk column and a "seen in production" column, and you have a coverage map for an AI feature.
+:::
+
+## Common mistakes
+
+- **Assuming a big dataset has good coverage.** Size and coverage are different things.
+- **Untested tools and error paths.**
+- **No link from rules to cases.** When a policy changes, you can't find affected cases.
+- **Never comparing with production.** The dataset drifts away from reality.
+
+## Related concepts
+
+- [Dataset slices](/concepts/building-eval-datasets/dataset-slices)
+- [Edge, adversarial and negative cases](/concepts/building-eval-datasets/edge-adversarial-and-negative-cases)
+- [Sourcing test cases](/concepts/building-eval-datasets/sourcing-test-cases)
+- [Failure taxonomy](/concepts/building-eval-datasets/failure-taxonomy)
+
+<Quiz questions={[
+  {
+    q: "How do you find coverage gaps in an eval dataset?",
+    options: ["Count total cases", "Map cases against rules, intents, tools and risks, and look for empty cells", "Run it more often"],
+    answer: 1,
+    explain: "A coverage matrix shows what's missing.",
+  },
+  {
+    q: "Should rare but risky topics have only as many cases as their traffic share?",
+    options: ["Yes", "No: high-risk topics deserve extra cases"],
+    answer: 1,
+    explain: "Coverage is about risk as well as frequency.",
+  },
+]} />

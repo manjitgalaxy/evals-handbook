@@ -1,0 +1,87 @@
+---
+title: "Pass/fail vs graded scores"
+description: "When to grade outputs as simply pass or fail, when to use graded scores such as 1–5 or 0–1, and how each choice affects reliability and decision-making."
+definition: "Pass/fail grading gives each output a binary verdict; graded scoring gives a value on a scale (such as 1–5 or 0–1) that can express partial quality."
+difficulty: beginner
+tags: [evals, grading, metrics]
+---
+
+<Definition term="Pass/fail vs graded scores">
+  <strong>Pass/fail</strong> grading gives each output a yes/no verdict. <strong>Graded scoring</strong> gives a value on a scale, such as 1–5 or 0–1, that can express partial quality.
+</Definition>
+
+## Why it matters for testing
+
+It feels natural to rate answers from 1 to 5, but graded scales are harder to apply consistently, for people and for LLM judges alike. What's the difference between a 3 and a 4? Pass/fail with clear criteria is usually more reliable and easier to act on. Graded scores have their place, but choose them deliberately.
+
+## Comparison
+
+| | Pass/fail | Graded (1–5, 0–1) |
+| --- | --- | --- |
+| **Consistency** | High, when criteria are clear | Lower; neighbouring scores blur |
+| **Actionability** | "12 cases failed: here's why" | "Average dropped from 4.2 to 4.0" — what broke? |
+| **Sensitivity** | Misses small quality changes | Can show gradual improvement |
+| **Thresholds** | Simple: pass rate | Need a cut-off or average target |
+| **Good for** | Rules, facts, safety, tool use, format | Overall quality, helpfulness, tone comparisons |
+
+## Turning scales into checklists
+
+Instead of "rate helpfulness 1–5", break the quality into specific pass/fail criteria:
+
+```text
+Instead of:  "Helpfulness: 1–5"
+
+Use:
+  ✓ Answers the customer's actual question
+  ✓ States the next step clearly
+  ✓ Uses the correct order details
+  ✗ Under 80 words
+→ 3 of 4 criteria passed (and you know exactly which one failed)
+```
+
+The fraction of criteria passed gives you a graded score *and* a clear reason.
+
+## When graded scores make sense
+
+- Comparing two prompt versions on overall quality, where small differences matter.
+- Similarity or relevance metrics that are naturally continuous (0–1).
+- Ranking outputs or tracking gradual improvement.
+
+If you use a scale:
+
+- Define every level with examples ("3 = correct but misses the next step").
+- Keep scales short (1–3 or 1–5, not 1–10).
+- Report the distribution, not only the mean.
+- Check consistency: grade the same outputs twice and compare.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Pass/fail is your normal assertion. Breaking fuzzy quality into several pass/fail criteria is like turning a vague requirement ("the page should be user friendly") into testable acceptance criteria.
+:::
+
+## Common mistakes
+
+- **1–10 scales.** Nobody, human or model, applies them consistently.
+- **Undefined scale levels.**
+- **Averaging scores and hiding failures:** an average of 4.1 can include several 1s.
+- **Graded scores for safety rules.** A leaked card number isn't "2 out of 5"; it's a fail.
+
+## Related concepts
+
+- [Binary vs Likert-scale scoring](/concepts/grading-methods/binary-vs-likert-scale-scoring)
+- [Rubrics and criteria](/concepts/grading-methods/rubrics-and-criteria)
+- [Metric, score and threshold](/concepts/evaluation-fundamentals/metric-score-and-threshold)
+
+<Quiz questions={[
+  {
+    q: "Why is pass/fail often more reliable than a 1–5 scale?",
+    options: ["It's faster to compute", "Clear yes/no criteria are applied more consistently than fuzzy scale levels", "Scales aren't allowed"],
+    answer: 1,
+    explain: "Graders disagree most about neighbouring scale points.",
+  },
+  {
+    q: "How can you get a graded score that still explains failures?",
+    options: ["Use a 1–10 scale", "Score the fraction of specific pass/fail criteria met", "Average several runs"],
+    answer: 1,
+    explain: "Checklists give both a number and the reason.",
+  },
+]} />

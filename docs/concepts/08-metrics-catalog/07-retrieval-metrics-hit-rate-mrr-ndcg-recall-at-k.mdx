@@ -1,0 +1,96 @@
+---
+title: "Retrieval metrics: hit rate, MRR, nDCG, recall@k"
+description: "The standard ranking metrics for search and RAG retrieval (hit rate, recall@k, precision@k, MRR and nDCG), with code and guidance on which to use."
+definition: "Retrieval metrics score how well a search or retrieval step ranks relevant results: hit rate and recall@k check whether relevant items appear in the top k, MRR rewards ranking the first relevant item high, and nDCG rewards putting the most relevant items at the top."
+difficulty: intermediate
+tags: [metrics, retrieval, rag]
+---
+
+<Definition term="Retrieval metrics">
+  Scores for how well a retrieval step ranks relevant results. <strong>Hit rate</strong> and <strong>recall@k</strong> check whether relevant items appear in the top k; <strong>MRR</strong> rewards ranking the first relevant item high; <strong>nDCG</strong> rewards putting the most relevant items at the top.
+</Definition>
+
+## Why it matters for testing
+
+These metrics come from search engineering and need no LLM at all: just a list of questions, the IDs of the relevant chunks for each, and what the retriever returned. They're cheap, deterministic and fast, which makes them ideal for comparing chunking strategies, embedding models, top-k values and rerankers.
+
+## The metrics
+
+For one question, with retrieved IDs in rank order and a set of relevant IDs:
+
+| Metric | Formula (per question) | Question it answers |
+| --- | --- | --- |
+| **Hit rate@k** | 1 if any relevant ID in top k, else 0 | Did we find anything useful? |
+| **Recall@k** | relevant in top k ÷ all relevant | Did we find everything needed? |
+| **Precision@k** | relevant in top k ÷ k | How much of the top k is useful? |
+| **Reciprocal rank** | 1 ÷ rank of the first relevant result | How quickly does a relevant result appear? |
+| **nDCG@k** | Discounted gain of relevant results ÷ the best possible | Are the most relevant results at the very top? |
+
+Average each over all questions (MRR = mean reciprocal rank).
+
+```python
+import math
+
+def hit_rate(retrieved, relevant, k):   return float(any(r in relevant for r in retrieved[:k]))
+def recall_at_k(retrieved, relevant, k): return len(set(retrieved[:k]) & relevant) / len(relevant)
+def reciprocal_rank(retrieved, relevant):
+    return next((1 / i for i, r in enumerate(retrieved, 1) if r in relevant), 0.0)
+
+def ndcg_at_k(retrieved, relevant, k):
+    dcg = sum(1 / math.log2(i + 1) for i, r in enumerate(retrieved[:k], 1) if r in relevant)
+    ideal = sum(1 / math.log2(i + 1) for i in range(1, min(len(relevant), k) + 1))
+    return dcg / ideal
+
+retrieved = ["delivery#1", "returns#5", "returns#2", "faq#9", "returns#7"]
+relevant = {"returns#2", "returns#5"}
+
+print(hit_rate(retrieved, relevant, 3))              # 1.0
+print(recall_at_k(retrieved, relevant, 3))           # 1.0
+print(reciprocal_rank(retrieved, relevant))          # 0.5 (first relevant at rank 2)
+print(round(ndcg_at_k(retrieved, relevant, 5), 3))   # 0.693
+```
+
+nDCG can also use graded relevance (2 = essential, 1 = helpful), which the binary version above simplifies.
+
+## Which to use
+
+- **Hit rate@k:** quick health check; good when one chunk is usually enough.
+- **Recall@k:** when answers often need several chunks (rule + exception).
+- **MRR:** when the top result matters most (e.g. you only pass the top 3 to the model).
+- **nDCG:** comparing rankers and rerankers in detail.
+- **Precision@k:** when context size and noise matter.
+
+Choose k to match what your system actually sends to the model.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+If you've tested e-commerce search ("is the right product on the first page, and how high?"), you've informally used these metrics. Here you compute them over a labelled query set and track them per release.
+:::
+
+## Common mistakes
+
+- **Using a k different from what the system sends to the model.**
+- **One relevant ID per question** when answers really need several chunks.
+- **No per-slice breakdown** (identifier queries vs paraphrases).
+- **Labels that go stale** after re-chunking changes chunk IDs.
+
+## Related concepts
+
+- [Retrievers and top-k](/concepts/rag/retrievers-and-top-k)
+- [Rerankers](/concepts/rag/rerankers)
+- [Context precision and context recall](/concepts/metrics-catalog/context-precision-and-context-recall)
+- [Retrieval and embedding benchmarks](/benchmarks/benchmark-families/retrieval-and-embedding-benchmarks)
+
+<Quiz questions={[
+  {
+    q: "The first relevant chunk is at rank 4. What's the reciprocal rank?",
+    options: ["4", "0.25", "1"],
+    answer: 1,
+    explain: "1 ÷ 4 = 0.25.",
+  },
+  {
+    q: "Which value of k should you use for recall@k?",
+    options: ["Always 10", "The number of chunks your system actually sends to the model", "1"],
+    answer: 1,
+    explain: "Measure what the model will really see.",
+  },
+]} />

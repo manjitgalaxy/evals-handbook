@@ -1,0 +1,93 @@
+---
+title: "G-Eval and chain-of-thought judges"
+description: "Judges that reason step by step before scoring, the G-Eval method of generating evaluation steps from criteria, and how to use reasoning to make judges more consistent and debuggable."
+definition: "A chain-of-thought judge reasons through explicit evaluation steps before giving its verdict; G-Eval is a published method that has the model derive evaluation steps from the criteria and then score using them."
+difficulty: advanced
+tags: [grading, llm-as-a-judge]
+---
+
+<Definition term="G-Eval and chain-of-thought judges">
+  A <strong>chain-of-thought judge</strong> reasons through explicit evaluation steps before giving its verdict. <strong>G-Eval</strong> is a published method in which the model first derives evaluation steps from the criteria, then scores using them.
+</Definition>
+
+## Why it matters for testing
+
+A judge that jumps straight to "score: 4" is hard to trust and hard to debug. Asking it to work through specific checks first ("list every factual claim; check each against the tool output; then decide") usually makes verdicts more consistent and gives you a readable explanation for every grade. Several eval frameworks implement G-Eval-style metrics (for example DeepEval's `GEval`), so you'll meet the name.
+
+## Chain-of-thought judging
+
+Give the judge explicit steps and ask for reasoning before the verdict:
+
+```text
+Evaluate FAITHFULNESS of the reply against the TOOL OUTPUT.
+
+Steps:
+1. List every factual claim in the reply (dates, amounts, statuses, policies).
+2. For each claim, quote the supporting text from the TOOL OUTPUT, or write "NOT FOUND".
+3. The verdict is "fail" if any claim is NOT FOUND or contradicted; otherwise "pass".
+
+Return JSON: {"claims": [{"claim": "...", "support": "..."}], "verdict": "pass" | "fail"}
+```
+
+Output like this is easy to audit: you can see exactly which claim failed. It also lets you check the judge's work in code (for example, that quoted support actually appears in the tool output).
+
+## The G-Eval idea
+
+G-Eval adds an automatic step: from a short criterion description, the model first writes its own evaluation steps, then uses those steps to score each output. In the original method, scores are weighted by the probabilities the model gives to each score, producing finer-grained results.
+
+```mermaid
+flowchart LR
+  C["Criterion: 'Is the reply faithful to the order data?'"] --> S["Model writes evaluation steps"]
+  S --> J["Judge each output using the steps"]
+  J --> V["Score (optionally probability-weighted)"]
+```
+
+Practical notes:
+
+- **Review the generated steps** and freeze them, rather than regenerating them on every run; otherwise your grader changes between runs.
+- **Probability weighting** needs access to token probabilities, which not every API provides; frameworks usually handle what's available.
+- **Validate against humans,** as with any judge.
+
+## When reasoning helps, and when it doesn't
+
+| Helps | Doesn't fix |
+| --- | --- |
+| Multi-part criteria (check each claim) | A vague criterion |
+| Debugging verdicts | A judge model that lacks the knowledge |
+| Consistency across runs | Biases such as preferring longer answers |
+| Catching subtle contradictions | Wrong or missing evidence in the prompt |
+
+Reasoning costs extra output tokens, so judge calls get slower and more expensive. For simple checks (is the reply in English?) it isn't worth it.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's the difference between a reviewer who says "looks wrong" and one who files a bug with steps and evidence. Structured reasoning turns the judge's verdict into an auditable report.
+:::
+
+## Common mistakes
+
+- **Regenerating evaluation steps every run,** so the grader keeps changing.
+- **Trusting the reasoning as proof.** Judges can produce convincing but wrong explanations.
+- **Using step-by-step reasoning for trivial checks.**
+- **Skipping human validation** because "it explains itself".
+
+## Related concepts
+
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+- [Rubrics and criteria](/concepts/grading-methods/rubrics-and-criteria)
+- [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans)
+- [DeepEval (tool)](/tools/eval-frameworks/deepeval)
+
+<Quiz questions={[
+  {
+    q: "What's the main benefit of asking a judge to list and check each claim before deciding?",
+    options: ["Lower cost", "More consistent, auditable verdicts", "No need for human validation"],
+    answer: 1,
+    explain: "Explicit steps make verdicts easier to trust and debug.",
+  },
+  {
+    q: "Why freeze G-Eval's generated evaluation steps?",
+    options: ["So the grader doesn't change between runs", "To save tokens only", "The method requires it"],
+    answer: 0,
+    explain: "A grader that changes every run makes scores incomparable.",
+  },
+]} />

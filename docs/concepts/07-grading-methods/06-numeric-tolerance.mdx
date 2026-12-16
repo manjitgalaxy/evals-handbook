@@ -1,0 +1,96 @@
+---
+title: "Numeric tolerance"
+description: "Grading numbers in LLM output: extracting values, comparing with absolute or relative tolerance, handling currency and formatting, and when to require exact values."
+definition: "A numeric tolerance check extracts a number from the output and passes if it is within an allowed margin of the expected value, either an absolute amount (±0.01) or a relative percentage (±1%)."
+difficulty: beginner
+tags: [grading, graders]
+---
+
+<Definition term="Numeric tolerance">
+  A check that extracts a number from the output and passes if it's within an allowed margin of the expected value: an absolute amount (±0.01) or a relative percentage (±1%).
+</Definition>
+
+## Why it matters for testing
+
+Refund amounts, order totals, delivery days, discounts and averages all appear in LLM output, and LLMs are unreliable with arithmetic. A wrong refund amount is a real financial bug. But comparing numbers as text fails on harmless differences: "£42.50" vs "42.5", "1,840.50" vs "1840.5". Numeric graders extract the value and compare it properly.
+
+## Extract, then compare
+
+```python
+import math
+import re
+
+def extract_amounts(text: str) -> list[float]:
+    """Find money-like numbers such as £1,840.50 or 42.5 and return them as floats."""
+    raw = re.findall(r"£?\s?(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)", text)
+    return [float(r.replace(",", "")) for r in raw]
+
+def within(actual: float, expected: float, abs_tol: float = 0.0, rel_tol: float = 0.0) -> bool:
+    return math.isclose(actual, expected, abs_tol=abs_tol, rel_tol=rel_tol)
+
+reply = "We'll refund £42.50 to your card within 5 days."
+amounts = extract_amounts(reply)
+print(amounts)                                          # [42.5, 5.0]
+print(any(within(a, 42.50, abs_tol=0.01) for a in amounts))   # True
+```
+
+## Choosing a tolerance
+
+| Value | Tolerance | Why |
+| --- | --- | --- |
+| Refund or payment amounts | Exact to the penny (abs ±0.005) | Money must be right |
+| Item counts, days, quantities | Exact | Integers |
+| Averages, percentages in summaries | Small relative tolerance (±1%) or rounding rules | Rounding differences are fine |
+| Estimates ("about 3–5 days") | Range check | The source is a range |
+
+Decide tolerance from the business meaning, not from what the model happens to get right.
+
+## Better: don't let the model do the maths
+
+The most reliable approach is to calculate numbers in code (or a tool) and let the model only phrase them. Then test the calculation with ordinary unit tests, and use numeric checks in evals to confirm the model copied the number correctly.
+
+```python
+def test_refund_amount_copied_correctly(agent_with):
+    shop = FakeShop(refund_quote={"ORD-2210": 42.50})
+    reply = agent_with(shop).reply("How much will I get back for ORD-2210?")
+    assert any(within(a, 42.50, abs_tol=0.005) for a in extract_amounts(reply))
+```
+
+## Watch out for
+
+- **Several numbers in one reply** (amount, days, order number): extract the right one, for example by matching the currency sign or a nearby keyword.
+- **Locale formats:** "1.840,50" in some countries.
+- **Units:** pence vs pounds, days vs working days.
+- **Spelled-out numbers:** "five days".
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's `assertEquals(expected, actual, delta)` for doubles. And as in any financial system, test the calculation logic directly in code; the LLM eval only checks the presentation.
+:::
+
+## Common mistakes
+
+- **Comparing numbers as strings.**
+- **Generous tolerance on money.**
+- **Letting the model calculate totals** that code could compute.
+- **Grabbing the first number in the reply,** which may be the order number.
+
+## Related concepts
+
+- [Code-based graders](/concepts/grading-methods/code-based-graders)
+- [Hallucination](/concepts/llm-fundamentals/hallucination)
+- [Customer profile summary (use case)](/use-cases/custom-llm-calls/customer-profile-summary)
+
+<Quiz questions={[
+  {
+    q: "Why does a string comparison of '£42.50' and '42.5' fail even though the amounts match?",
+    options: ["Formatting differs; extract and compare as numbers", "The amounts differ", "Regex is required"],
+    answer: 0,
+    explain: "Parse numbers before comparing.",
+  },
+  {
+    q: "What's the most reliable way to get correct refund amounts in replies?",
+    options: ["Ask the model to double-check", "Calculate in code or a tool and let the model only phrase the result", "Use a bigger model"],
+    answer: 1,
+    explain: "Code is deterministic and unit-testable.",
+  },
+]} />

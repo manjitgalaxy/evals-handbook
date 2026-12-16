@@ -1,0 +1,98 @@
+---
+title: "The agent loop (ReAct)"
+description: "How an agent works step by step (think, act with a tool, observe the result, repeat) and the failures to test for in each part of the loop."
+definition: "The agent loop is the cycle at the heart of every agent: the model reasons about the task, chooses an action (usually a tool call), observes the result, and repeats until it can give a final answer. ReAct (reason + act) is the best-known name for this pattern."
+difficulty: intermediate
+tags: [agents, agent-loop]
+---
+
+<Definition term="Agent loop (ReAct)">
+  The cycle at the heart of every agent: the model reasons about the task, chooses an action (usually a tool call), observes the result, and repeats until it can give a final answer. ReAct ("reason + act") is the best-known name for the pattern.
+</Definition>
+
+## Why it matters for testing
+
+Every agent bug happens somewhere in this loop: a wrong decision, a wrong tool, bad arguments, a misread result, or a loop that never ends. If you know the loop, you can read an agent trace like a log file and pinpoint the failing step, and you can write tests for each part.
+
+## The loop
+
+```mermaid
+flowchart TD
+  U["User message"] --> M["Model: reason about what to do next"]
+  M -->|"tool call"| T["Run tool (your code)"]
+  T --> O["Tool result added to the conversation"]
+  O --> M
+  M -->|"final answer"| A["Reply to user"]
+  M -.->|"max turns reached"| S["Stop safely"]
+```
+
+A concrete run for "Can I return the lamp from order ORD-2210?":
+
+| Step | Model reasoning (simplified) | Action | Observation |
+| --- | --- | --- | --- |
+| 1 | I need the order details | `get_order("ORD-2210")` | Delivered 2026-12-05, contains LAMP-7 |
+| 2 | Check the return rules for this item | `check_return_eligibility("ORD-2210", "LAMP-7")` | Eligible until 2027-01-04 |
+| 3 | I have what I need | Final answer | "Yes, you can return it until 4 January..." |
+
+In code, the loop is your application (or a framework) calling the model, executing any tool calls, appending results and calling the model again. See [The Anthropic SDK](/python/python-for-llm-testing/the-anthropic-sdk) for a working example.
+
+## What can go wrong, step by step
+
+| Part of the loop | Failure | How to test |
+| --- | --- | --- |
+| Reasoning | Misunderstands the request | Varied phrasings of the same intent |
+| Tool choice | Wrong tool, or no tool when one was needed | Assert tool names per case |
+| Arguments | Wrong order ID, missing field | Assert arguments; schema validation |
+| Tool execution | Tool error or timeout | Fake tools that fail; check recovery |
+| Observation | Misreads or ignores the result | Faithfulness check of answer vs tool output |
+| Stopping | Never stops, or stops too early | Max turns; assert final state |
+| Repetition | Calls the same tool again and again | Count repeated identical calls |
+
+## Testing the loop itself
+
+Much of the loop is deterministic code, so test it without a real model:
+
+```python
+def test_loop_stops_at_max_turns(fake_llm_always_calls_tool):
+    run = run_agent(fake_llm_always_calls_tool, "Where is ORD-1042?", max_turns=5)
+    assert run.turns == 5
+    assert run.stopped_reason == "max_turns"
+
+def test_tool_error_is_reported_to_model(fake_llm, failing_get_order):
+    run = run_agent(fake_llm, "Where is ORD-1042?", tools={"get_order": failing_get_order})
+    tool_result = run.messages[2]["content"][0]
+    assert tool_result["is_error"] is True
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+The loop is like a test runner that decides its own next step. Each iteration is one "request → response" you can inspect. Traces show you every iteration, so debugging an agent is mostly reading the trace and finding the first wrong step.
+:::
+
+## Common mistakes
+
+- **Only grading the final answer.** A correct answer can hide a wrong path, such as skipping the eligibility check.
+- **No turn limit.** Loops can run forever and cost a lot.
+- **Swallowing tool errors.** If the model never sees the error, it may invent a result.
+- **Not testing recovery.** Real tools fail; test what the agent does next.
+
+## Related concepts
+
+- [Tool calls and tool results](/concepts/llm-apps-and-agents/tool-calls-and-tool-results)
+- [Stop conditions and max turns](/concepts/llm-apps-and-agents/stop-conditions-and-max-turns)
+- [Trajectory evaluation](/concepts/metrics-catalog/trajectory-evaluation)
+- [Debugging an agent from its trace](/concepts/observability-and-tracing/debugging-an-agent-from-its-trace)
+
+<Quiz questions={[
+  {
+    q: "What are the repeating steps of the agent loop?",
+    options: ["Reason, act (call a tool), observe the result", "Train, test, deploy", "Retrieve, rerank, generate"],
+    answer: 0,
+    explain: "ReAct combines reasoning and acting in a loop.",
+  },
+  {
+    q: "Which part of the loop can be tested without a real model?",
+    options: ["The loop logic: tool execution, error handling, turn limits", "The model's reasoning", "None of it"],
+    answer: 0,
+    explain: "Fake the model and test the deterministic code around it.",
+  },
+]} />

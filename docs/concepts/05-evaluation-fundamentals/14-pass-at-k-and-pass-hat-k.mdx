@@ -1,0 +1,92 @@
+---
+title: "pass@k and pass^k"
+description: "Two ways to summarise repeated trials: pass@k (succeeds at least once in k tries) for capability, and pass^k (succeeds every time in k tries) for reliability."
+definition: "pass@k is the probability that at least one of k attempts succeeds; pass^k (pass-hat-k) is the probability that all k attempts succeed. The first measures capability, the second reliability."
+difficulty: intermediate
+tags: [evals, metrics, reliability]
+---
+
+<Definition term="pass@k and pass^k">
+  <strong>pass@k</strong> is the chance that at least one of k attempts succeeds. <strong>pass^k</strong> ("pass-hat-k") is the chance that all k attempts succeed. The first measures capability, the second reliability.
+</Definition>
+
+## Why it matters for testing
+
+Suppose your agent handles a refund request correctly 80% of the time. Is that good? It depends on the question. If a developer can retry until it works, "can it do it at all?" (pass@k) matters. If every customer gets one attempt, and you care whether *all* customers get the right outcome, reliability (pass^k) is what counts, and it falls quickly as k grows.
+
+## The difference
+
+For a task with a per-trial success rate *p* (trials independent):
+
+- **pass@k = 1 − (1 − p)^k**: rises with k.
+- **pass^k = p^k**: falls with k.
+
+| Per-trial success p | pass@3 | pass^3 | pass^8 |
+| --- | --- | --- | --- |
+| 0.95 | 0.9999 | 0.86 | 0.66 |
+| 0.80 | 0.99 | 0.51 | 0.17 |
+| 0.50 | 0.88 | 0.13 | 0.004 |
+
+An agent that's "80% accurate" handles the same kind of request correctly three times in a row only about half the time.
+
+```python
+def pass_at_k(p: float, k: int) -> float:
+    return 1 - (1 - p) ** k
+
+def pass_hat_k(p: float, k: int) -> float:
+    return p ** k
+
+print(round(pass_at_k(0.8, 3), 3), round(pass_hat_k(0.8, 3), 3))   # 0.992 0.512
+```
+
+## Computing it from trials
+
+With n trials per task and c successes, the simplest estimates are: pass@k ≈ "did any of the first k pass?" and pass^k ≈ "did all of the first k pass?", averaged over tasks. Research papers often use an unbiased estimator from n ≥ k trials; eval frameworks may compute it for you.
+
+```python
+trials = {"refund-01": [True, True, False, True], "refund-02": [True, True, True, True]}
+k = 3
+pass_at = sum(any(r[:k]) for r in trials.values()) / len(trials)    # 1.0
+pass_hat = sum(all(r[:k]) for r in trials.values()) / len(trials)   # 0.5
+```
+
+## Which to use
+
+| Situation | Metric |
+| --- | --- |
+| Coding assistant where the developer can retry or pick the best | pass@k |
+| Exploring what a model *can* do | pass@k |
+| Customer-facing agent, one attempt per customer | pass^k (or simply per-trial rate) |
+| Agents that repeat a task many times (every order, every day) | pass^k |
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+pass@k is "it passed on retry", which in normal testing hides flakiness. pass^k is "it passes every time", the standard you'd expect from a production feature. For customer-facing behaviour, think pass^k.
+:::
+
+## Common mistakes
+
+- **Reporting pass@k for customer-facing reliability.** It makes a flaky agent look great.
+- **One trial per task, then claiming reliability.**
+- **Forgetting that trials aren't fully independent** (same prompt, same model); treat formulas as estimates.
+- **Not saying which k was used.**
+
+## Related concepts
+
+- [Task, trial and run](/concepts/evaluation-fundamentals/task-trial-and-run)
+- [Running N trials and handling flakiness](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness)
+- [Determinism and non-determinism](/concepts/llm-fundamentals/determinism-and-non-determinism)
+
+<Quiz questions={[
+  {
+    q: "A task succeeds 80% of the time. Roughly what is pass^3?",
+    options: ["0.99", "0.51", "0.80"],
+    answer: 1,
+    explain: "0.8 × 0.8 × 0.8 ≈ 0.51.",
+  },
+  {
+    q: "Which metric suits a customer-facing refund agent?",
+    options: ["pass@k", "pass^k (reliability)"],
+    answer: 1,
+    explain: "Every customer needs the right outcome, not just one lucky attempt.",
+  },
+]} />

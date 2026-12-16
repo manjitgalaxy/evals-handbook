@@ -1,0 +1,89 @@
+---
+title: "Runs, sessions and threads"
+description: "How tracing platforms group work: runs (one execution or step), traces, and sessions or threads that link the turns of a conversation, and why grouping matters for multi-turn evaluation."
+definition: "A run is one execution of a step or chain (in some platforms, the same as a span or trace); a session or thread groups the traces of several turns or requests that belong to the same conversation or user journey."
+difficulty: beginner
+tags: [observability, tracing, multi-turn]
+---
+
+<Definition term="Runs, sessions and threads">
+  A <strong>run</strong> is one execution of a step or chain (some platforms use the word for a span or trace). A <strong>session</strong> or <strong>thread</strong> groups the traces of several turns that belong to the same conversation or user journey.
+</Definition>
+
+## Why it matters for testing
+
+Each customer message usually creates its own trace. A five-message conversation is five traces, and the bug ("asked for the order number again in turn 4") only makes sense when you see them together. Sessions and threads put conversations back together, so you can review, grade and debug whole journeys.
+
+## The vocabulary across tools
+
+Different platforms use slightly different words for similar ideas:
+
+| Idea | Common names |
+| --- | --- |
+| One step (LLM call, tool call) | span, run, observation |
+| One request end to end | trace, root run |
+| A whole conversation | session, thread, conversation |
+| A batch of eval executions | experiment, test run, dataset run |
+
+LangSmith, for example, calls each step a "run" and groups conversation traces into threads; Langfuse uses traces, observations and sessions. The concepts map onto each other closely.
+
+## Grouping in practice
+
+You link traces into a session by giving them the same session or thread ID:
+
+```python
+def handle_message(session_id: str, text: str):
+    with tracer.start_as_current_span("support_turn") as span:
+        span.set_attribute("session.id", session_id)     # same ID for every turn
+        return agent.send(text)
+```
+
+Choose a stable ID that lives as long as the conversation (a chat session ID, not a per-request ID).
+
+## What sessions let you do
+
+- **Read whole conversations** in order, with every tool call.
+- **Grade conversations,** not just turns: was the issue resolved? How many turns did it take? Did the customer repeat themselves?
+- **Find conversation-level patterns:** sessions ending in escalation, sessions with repeated questions.
+- **Build multi-turn eval cases** from real sessions.
+
+## Session-level metrics
+
+```text
+Sessions this week:           12,400
+Resolved without escalation:  78%
+Median turns to resolution:   3
+Sessions with repeated question by assistant: 6%   ← investigate
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A session is like a user journey in analytics or a full end-to-end test run: individual requests only make sense when you see the sequence.
+:::
+
+## Common mistakes
+
+- **No session ID,** so conversations can't be reconstructed.
+- **A new session ID per request** by mistake.
+- **Grading only single turns** when the product is a conversation.
+- **Confusing tools' vocabulary** and comparing different things.
+
+## Related concepts
+
+- [Trace](/concepts/observability-and-tracing/trace)
+- [Testing multi-turn conversations](/concepts/testing-llm-and-tool-calls-in-code/testing-multi-turn-conversations)
+- [Single-turn vs multi-turn evals](/concepts/evaluation-fundamentals/single-turn-vs-multi-turn-evals)
+
+<Quiz questions={[
+  {
+    q: "A five-message chat produced five traces. How do you view it as one conversation?",
+    options: ["Merge the traces manually", "Give every turn's trace the same session or thread ID", "Use a longer trace"],
+    answer: 1,
+    explain: "Session IDs group traces.",
+  },
+  {
+    q: "Which question needs session-level data?",
+    options: ["How long did this LLM call take?", "Did the assistant ask for the order number twice in this conversation?", "Which model was used?"],
+    answer: 1,
+    explain: "Repeated questions only show across turns.",
+  },
+]} />

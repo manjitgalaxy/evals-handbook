@@ -1,0 +1,89 @@
+---
+title: "Where RAG fails"
+description: "A checklist of the most common RAG failure points, from missing content to wrong retrieval to unfaithful generation, with a test for each."
+definition: "RAG failures are the points in a retrieval-augmented generation pipeline where a correct answer is lost: missing or stale content, bad chunking, failed retrieval, poor context assembly, or unfaithful generation."
+difficulty: intermediate
+tags: [rag, failure-analysis]
+---
+
+<Definition term="RAG failure points">
+  The places in a RAG pipeline where a correct answer gets lost: missing or stale content, bad chunking, failed retrieval, poor context assembly, or unfaithful generation.
+</Definition>
+
+## Why it matters for testing
+
+When a RAG bot gives a wrong answer, the fix depends entirely on where it broke. Adding prompt instructions won't help if the policy was never indexed; re-chunking won't help if the model ignored a perfect context. This page is a checklist for diagnosing failures and building tests that cover each point.
+
+## Failure points and tests
+
+| # | Failure point | Shop example | How to detect |
+| --- | --- | --- | --- |
+| 1 | **Missing content** | No document covers international returns | Track "no good chunk found"; unanswerable-question tests |
+| 2 | **Stale or conflicting content** | Old 14-day and new 30-day policy both indexed | Freshness tests; search for superseded text |
+| 3 | **Bad chunking** | Rule and its exception split apart | Boundary-question tests; inspect chunks |
+| 4 | **Retrieval miss** | Right chunk exists but isn't in the top-k | Hit rate / recall@k on a labelled set |
+| 5 | **Ranking problem** | Right chunk retrieved at position 9 of 10 | MRR, nDCG; reranker comparison |
+| 6 | **Context assembly** | Chunk cut by the token budget, or lost in the middle | Builder unit tests; position tests |
+| 7 | **Ignored context** | Model answers from general knowledge | Faithfulness metric; "unusual policy" tests |
+| 8 | **Unfaithful additions** | Adds a free-returns promise not in any document | Faithfulness / hallucination checks |
+| 9 | **Incomplete answer** | Mentions the 30 days, omits "must be unworn" | Reference-based correctness; coverage checks |
+| 10 | **Wrong format or citations** | Cites a document that wasn't retrieved | Citation validation in code |
+| 11 | **Not admitting ignorance** | Invents an answer when nothing relevant was found | Unanswerable-question tests |
+
+## A diagnostic flow
+
+```mermaid
+flowchart TD
+  W["Wrong answer"] --> A{"Does the knowledge base<br/>contain the answer?"}
+  A -->|"No"| F1["Content gap (1)"]
+  A -->|"Yes"| B{"Was the right chunk retrieved?"}
+  B -->|"No"| F2["Chunking / retrieval / ranking (3–5)"]
+  B -->|"Yes"| C{"Did it reach the prompt intact?"}
+  C -->|"No"| F3["Context assembly (6)"]
+  C -->|"Yes"| F4["Generation: ignored, unfaithful,<br/>incomplete (7–9)"]
+```
+
+A trace with the retrieved chunks and the final prompt lets you walk through this flow in a minute.
+
+## Building a RAG test set that covers these
+
+- Questions with clear answers in one chunk (baseline).
+- Questions needing two chunks (rule + exception).
+- Questions with an exact identifier (product code, order ID format).
+- Paraphrased and misspelled questions.
+- Questions whose answer recently changed.
+- **Unanswerable** questions (expected answer: "I don't know" or escalation).
+- Questions in each supported language.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is root-cause analysis for a pipeline. Label each failed eval case with its failure point. After a few dozen labels you'll know where to invest, which is far more useful than "the RAG bot is 78% accurate".
+:::
+
+## Common mistakes
+
+- **Fixing every failure with prompt changes.** Find the failure point first.
+- **No unanswerable questions.** The most damaging RAG bug, confident invention, goes untested.
+- **No trace of retrieved chunks.** You can't diagnose without it.
+- **Treating the knowledge base as fixed.** Content gaps are bugs too; report them to the content owners.
+
+## Related concepts
+
+- [RAG pipeline overview](/concepts/rag/rag-pipeline-overview)
+- [Error analysis](/concepts/building-eval-datasets/error-analysis)
+- [Failure taxonomy](/concepts/building-eval-datasets/failure-taxonomy)
+- [Testing a RAG chatbot (case study)](/concepts/case-studies/testing-a-rag-chatbot)
+
+<Quiz questions={[
+  {
+    q: "The right chunk was retrieved and in the prompt, but the answer contradicts it. Where's the failure?",
+    options: ["Retrieval", "Generation (faithfulness)", "Content gap"],
+    answer: 1,
+    explain: "The model had the right context and didn't follow it.",
+  },
+  {
+    q: "Which test case catches a RAG bot inventing answers?",
+    options: ["A question the documents don't cover", "A question with an obvious answer", "A greeting"],
+    answer: 0,
+    explain: "Unanswerable questions show whether the bot admits it doesn't know.",
+  },
+]} />

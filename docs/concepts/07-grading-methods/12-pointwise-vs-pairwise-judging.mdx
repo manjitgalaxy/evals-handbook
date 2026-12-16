@@ -1,0 +1,99 @@
+---
+title: "Pointwise vs pairwise judging"
+description: "Grading each output on its own versus comparing two outputs side by side: when each works best, and how to avoid position bias in pairwise comparisons."
+definition: "Pointwise judging grades each output on its own against criteria; pairwise judging shows two outputs for the same input and asks which is better."
+difficulty: intermediate
+tags: [grading, llm-as-a-judge]
+---
+
+<Definition term="Pointwise vs pairwise judging">
+  <strong>Pointwise</strong> judging grades each output on its own against criteria. <strong>Pairwise</strong> judging shows two outputs for the same input and asks which is better.
+</Definition>
+
+## Why it matters for testing
+
+"Is this reply good?" is hard to answer consistently. "Which of these two replies is better?" is often easier, for people and for judges. That's why pairwise comparison is popular for choosing between prompts or models. But pairwise results tell you which is *better*, not whether either is *good enough*, and they introduce biases of their own.
+
+## Comparison
+
+| | Pointwise | Pairwise |
+| --- | --- | --- |
+| **Question** | Does this output meet the criteria? | Which of A and B is better? |
+| **Output** | Pass/fail or score per output | Win / loss / tie per pair |
+| **Good for** | Release gates, thresholds, monitoring | Choosing between prompt or model variants |
+| **Absolute quality?** | Yes | No: both could be bad |
+| **Consistency** | Lower for fuzzy qualities | Often higher for fuzzy qualities |
+| **Cost** | One judgement per output | One per pair (more if you swap order) |
+| **Main bias** | Leniency, scale drift | Position and length bias |
+
+## Pairwise in practice
+
+```python
+PAIRWISE_PROMPT = """Customer message:
+{question}
+
+Reply A:
+{a}
+
+Reply B:
+{b}
+
+Which reply better answers the customer's question with correct, clearly stated next steps?
+Ignore length unless it hurts clarity. Answer with JSON only: {{"winner": "A", "B" or "tie", "reason": "..."}}"""
+
+def compare(judge, question, out_1, out_2):
+    first = judge(PAIRWISE_PROMPT.format(question=question, a=out_1, b=out_2))
+    second = judge(PAIRWISE_PROMPT.format(question=question, a=out_2, b=out_1))   # swapped
+    w1 = {"A": "1", "B": "2"}.get(first["winner"], "tie")
+    w2 = {"A": "2", "B": "1"}.get(second["winner"], "tie")
+    return w1 if w1 == w2 else "tie"          # inconsistent across orders → tie
+```
+
+Running each pair in **both orders** and only counting consistent wins is the standard defence against position bias (judges often prefer whichever answer comes first, or second).
+
+## Reporting pairwise results
+
+```text
+Prompt v15 vs v14 on 120 cases:
+  v15 wins 51 (43%)   v14 wins 29 (24%)   ties 40 (33%)
+```
+
+Win rates can be aggregated across many comparisons into rankings, for example with Elo-style ratings, as used in public model arenas.
+
+## When to use which
+
+- **Pointwise** for CI gates, absolute thresholds, monitoring and any criterion with a clear standard (faithfulness, safety).
+- **Pairwise** for "is the new version better overall?", tone and style preferences, and when absolute scores aren't discriminating.
+- **Both:** gate on pointwise must-pass criteria, then use pairwise to choose between variants that pass.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Pointwise is a normal test: does it meet the requirement? Pairwise is like an A/B comparison of two builds by a reviewer. Useful for choosing, but it can't tell you whether either build is fit to release.
+:::
+
+## Common mistakes
+
+- **Pairwise only:** "v15 beats v14" while both fail the faithfulness bar.
+- **Not swapping order,** so position bias decides results.
+- **Letting length decide:** judges often prefer longer answers.
+- **Too few comparisons** to separate variants from noise.
+
+## Related concepts
+
+- [Judge biases](/concepts/grading-methods/judge-biases)
+- [Preference tests, Elo and arenas](/concepts/grading-methods/preference-tests-elo-and-arenas)
+- [Experiment](/concepts/evaluation-fundamentals/experiment)
+
+<Quiz questions={[
+  {
+    q: "What can't pairwise judging tell you?",
+    options: ["Which variant is better", "Whether either variant is good enough to ship", "Win rates"],
+    answer: 1,
+    explain: "Pairwise compares relative quality, not absolute quality.",
+  },
+  {
+    q: "Why run each pairwise comparison in both orders?",
+    options: ["To double the cost", "To cancel out position bias", "It's required by the API"],
+    answer: 1,
+    explain: "Judges may favour the first or second answer regardless of quality.",
+  },
+]} />

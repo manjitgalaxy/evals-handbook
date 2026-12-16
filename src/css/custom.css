@@ -1,0 +1,293 @@
+/* Global theme. Docusaurus uses the Infima CSS framework; override its variables here.
+ * Light, low-glare palette: off-white page, soft sage-green accent. */
+
+:root {
+  /* Accent (links, active items, buttons). Contrast on white is above 5:1. */
+  --ifm-color-primary: #237a63;
+  --ifm-color-primary-dark: #206e59;
+  --ifm-color-primary-darker: #1e6754;
+  --ifm-color-primary-darkest: #185545;
+  --ifm-color-primary-light: #26866d;
+  --ifm-color-primary-lighter: #288c72;
+  --ifm-color-primary-lightest: #2ea082;
+
+  /* Page and text */
+  --ifm-background-color: #fafbf9;
+  --ifm-background-surface-color: #ffffff;
+  --ifm-font-color-base: #2f3a35;
+  --ifm-heading-color: #1f2b26;
+  --ifm-color-emphasis-100: #f3f6f4;
+  --ifm-color-emphasis-200: #e8eeeb;
+  --ifm-color-emphasis-300: #d9e2de;
+  --ifm-toc-border-color: #e3e9e6;
+  --ifm-hr-border-color: #e3e9e6;
+  --ifm-code-background: #eef3f0;
+  --ifm-navbar-background-color: #ffffff;
+  --ifm-footer-background-color: #eef3f0;
+  --ifm-footer-color: #4a5852;
+  --ifm-footer-link-color: #3b4a43;
+  --ifm-footer-title-color: #1f2b26;
+
+  --ifm-font-family-base: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --ifm-heading-font-weight: 700;
+  --ifm-line-height-base: 1.7;
+  --ifm-code-font-size: 92%;
+  --ifm-global-radius: 8px;
+  --ifm-navbar-height: 3.75rem;
+  --doc-sidebar-width: 290px;
+  --doc-sidebar-hidden-width: 44px;
+  --docusaurus-highlighted-code-line-bg: rgba(35, 122, 99, 0.1);
+
+  /* Site-specific tokens */
+  --site-sidebar-bg: #f3f6f4;
+  --site-active-bg: #dcefe6;
+  --site-active-text: #1b6651;
+  --site-definition-bg: #ecf6f1;
+  --site-panel-bg: #f3f7f5;
+  --site-ok: #2e8a64;
+  --site-ok-bg: #e6f4ec;
+  --site-bad: #b9503f;
+  --site-bad-bg: #fbece8;
+  --site-hero-from: #e4f3ec;
+  --site-hero-to: #f6faf3;
+  --site-hero-text: #1f2b26;
+  --site-scrollbar: #c9d6d0;
+}
+
+/* Softer dark mode (dark grey-blue rather than black). */
+[data-theme='dark'] {
+  --ifm-color-primary: #6cc5a6;
+  --ifm-color-primary-dark: #55bc98;
+  --ifm-color-primary-darker: #4bb791;
+  --ifm-color-primary-darkest: #3d9c7a;
+  --ifm-color-primary-light: #83ceb4;
+  --ifm-color-primary-lighter: #8ed2ba;
+  --ifm-color-primary-lightest: #afdfce;
+
+  --ifm-background-color: #1d2327;
+  --ifm-background-surface-color: #242b30;
+  --ifm-font-color-base: #d7dfdb;
+  --ifm-heading-color: #eef3f0;
+  --ifm-color-emphasis-100: #252d31;
+  --ifm-color-emphasis-200: #2e373c;
+  --ifm-color-emphasis-300: #3a454a;
+  --ifm-toc-border-color: #323b40;
+  --ifm-hr-border-color: #323b40;
+  --ifm-code-background: #2a3237;
+  --ifm-navbar-background-color: #20272b;
+  --ifm-footer-background-color: #20272b;
+  --ifm-footer-color: #b3beb9;
+  --ifm-footer-link-color: #ccd5d1;
+  --ifm-footer-title-color: #eef3f0;
+  --docusaurus-highlighted-code-line-bg: rgba(108, 197, 166, 0.12);
+
+  --site-sidebar-bg: #20272b;
+  --site-active-bg: rgba(108, 197, 166, 0.16);
+  --site-active-text: #8ed2ba;
+  --site-definition-bg: #233630;
+  --site-panel-bg: #232b2f;
+  --site-ok: #5fb98f;
+  --site-ok-bg: #22372d;
+  --site-bad: #e08a7c;
+  --site-bad-bg: #3a1d1a;
+  --site-hero-from: #213330;
+  --site-hero-to: #1d2327;
+  --site-hero-text: #eef3f0;
+  --site-scrollbar: #3f4b50;
+}
+
+/* ---------- Top bar: subjects as tabs ---------- */
+
+.navbar {
+  box-shadow: none;
+  border-bottom: 1px solid var(--ifm-toc-border-color);
+}
+
+.navbar__title {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ifm-heading-color);
+}
+
+.navbar__item.navbar__link {
+  font-weight: 600;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  padding-bottom: calc(var(--ifm-navbar-item-padding-vertical) - 3px);
+}
+
+.navbar__item.navbar__link--active {
+  border-bottom-color: var(--ifm-color-primary);
+}
+
+/* ---------- Left panel (w3schools-style) ---------- */
+
+@media (min-width: 997px) {
+  .theme-doc-sidebar-container {
+    background: var(--site-sidebar-bg);
+  }
+}
+
+.theme-doc-sidebar-container .menu {
+  font-size: 0.93rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--site-scrollbar) transparent;
+}
+
+.theme-doc-sidebar-container .menu::-webkit-scrollbar {
+  width: 8px;
+}
+
+.theme-doc-sidebar-container .menu::-webkit-scrollbar-thumb {
+  background: var(--site-scrollbar);
+  border-radius: 8px;
+}
+
+.theme-doc-sidebar-container .menu::-webkit-scrollbar-track,
+.theme-doc-sidebar-container .menu::-webkit-scrollbar-button {
+  display: none;
+  background: transparent;
+}
+
+.theme-doc-sidebar-container .menu__list-item-collapsible > .menu__link,
+.theme-doc-sidebar-container .menu__link--sublist-caret {
+  font-weight: 700;
+  color: var(--ifm-heading-color);
+}
+
+.theme-doc-sidebar-container .menu__link:hover {
+  background: var(--ifm-color-emphasis-200);
+}
+
+.theme-doc-sidebar-container .menu__link--active:not(.menu__link--sublist) {
+  background: var(--site-active-bg);
+  color: var(--site-active-text);
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--ifm-color-primary);
+}
+
+/* Lessons that are not written yet */
+.lesson-placeholder > .menu__link:not(.menu__link--active) {
+  color: var(--ifm-color-emphasis-600);
+}
+
+.lesson-placeholder > .menu__link::after {
+  content: 'soon';
+  margin-left: auto;
+  padding: 0 0.4rem;
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1.6;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-radius: 4px;
+  color: var(--ifm-color-emphasis-700);
+  background: var(--ifm-color-emphasis-200);
+}
+
+/* ---------- Lesson pages ---------- */
+
+.theme-doc-markdown h2 {
+  margin-top: 2.25rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--ifm-toc-border-color);
+}
+
+.table-scroll {
+  overflow-x: auto;
+  margin-bottom: var(--ifm-spacing-vertical);
+}
+
+.table-scroll table {
+  display: table;
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.theme-doc-markdown table tr:nth-child(2n) {
+  background: var(--site-panel-bg);
+}
+
+.theme-code-block {
+  box-shadow: none;
+  border: 1px solid var(--ifm-toc-border-color);
+}
+
+.pagination-nav__link {
+  border: 1px solid var(--ifm-toc-border-color);
+  background: var(--ifm-background-surface-color);
+}
+
+.pagination-nav__link:hover {
+  border-color: var(--ifm-color-primary);
+}
+
+.footer {
+  border-top: 1px solid var(--ifm-toc-border-color);
+}
+
+/* ---------- Icon links in the top bar (GitHub, Discord) ---------- */
+
+.navbar-icon {
+  display: flex;
+  align-items: center;
+  padding: 0 0.5rem;
+}
+
+.navbar-icon::before {
+  content: '';
+  width: 22px;
+  height: 22px;
+  background-color: var(--ifm-navbar-link-color);
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+  transition: background-color 0.15s;
+}
+
+.navbar-icon:hover::before {
+  background-color: var(--ifm-color-primary);
+}
+
+.navbar-icon svg[class*='iconExternalLink'] {
+  display: none;
+}
+
+.navbar-icon--github {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8 0 3.2.9.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3'/%3E%3C/svg%3E");
+}
+
+.navbar-icon--discord {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20.32 4.37A19.8 19.8 0 0 0 15.4 2.85c-.21.38-.45.87-.61 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25 19.7 19.7 0 0 0-4.920 1.52C.53 9.05-.32 13.58.1 18.06a19.9 19.9 0 0 0 6.1 3.06c.46-.63.87-1.3 1.23-1.99a13.1 13.1 0 0 1-1.91-1.02l.37-.29c3.93 1.79 8.18 1.79 12.07 0l.37.3c-.6.35-1.22.65-1.87.9.36.7.77 1.36 1.22 1.990a19.8 19.8 0 0 0 6.06-3.06c.5-5.18-.84-9.67-3.58-13.69zM8.02 15.33c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.15-1.09-2.15-2.42s.95-2.42 2.15-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42z'/%3E%3C/svg%3E");
+}
+
+/* Keep the top bar on one line between tablet and wide desktop widths. */
+.navbar__item,
+.navbar__title {
+  white-space: nowrap;
+}
+
+@media (min-width: 997px) and (max-width: 1240px) {
+  .navbar__item {
+    padding-left: 0.55rem;
+    padding-right: 0.55rem;
+  }
+
+  .navbar__inner .navbar__title {
+    display: none; /* the logo alone links home */
+  }
+
+  .navbar__search-input {
+    width: 12rem;
+  }
+}
+
+/* Links inside the footer copyright line */
+.footer__copyright a {
+  color: var(--ifm-footer-link-color);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.footer__copyright a:hover {
+  color: var(--ifm-footer-link-hover-color);
+}

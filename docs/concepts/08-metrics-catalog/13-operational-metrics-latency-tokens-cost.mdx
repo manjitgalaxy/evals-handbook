@@ -1,0 +1,97 @@
+---
+title: "Operational metrics: latency, tokens, cost"
+description: "The non-functional metrics every LLM eval should record (latency percentiles, tokens, cost per task, error and retry rates) and how to turn them into budgets."
+definition: "Operational metrics measure how an LLM system runs rather than what it says: latency, token usage, cost per task, error rates, retries and rate-limit hits."
+difficulty: beginner
+tags: [metrics, performance, cost]
+---
+
+<Definition term="Operational metrics">
+  Measures of how an LLM system runs rather than what it says: latency, token usage, cost per task, error rates, retries and rate-limit hits.
+</Definition>
+
+## Why it matters for testing
+
+A prompt change that improves quality by 2 points but doubles cost and adds 3 seconds might not be worth shipping. Operational metrics come almost free with every eval run, because the API reports tokens and you can time every call, so there's no reason not to record and gate on them.
+
+## What to record per case
+
+```python
+import time
+
+start = time.perf_counter()
+run = agent.run(case["input"])           # your agent; collects usage from every model call
+elapsed = time.perf_counter() - start
+
+record = {
+    "case_id": case["id"],
+    "latency_s": round(elapsed, 2),
+    "llm_calls": run.llm_calls,
+    "input_tokens": run.input_tokens,
+    "output_tokens": run.output_tokens,
+    "cost_usd": run.cost,                # from token counts × your price table
+    "errors": run.errors,                # timeouts, tool failures
+    "retries": run.retries,
+}
+```
+
+## Aggregate metrics
+
+| Metric | Aggregate | Why |
+| --- | --- | --- |
+| Latency | p50, p95, p99 | Long tails matter to customers |
+| Time to first token | p50, p95 | Perceived speed in chat |
+| Tokens per task | mean, p95 | Cost and context pressure |
+| Cost per task | mean, total per run | Budget planning |
+| LLM / tool calls per task | median, p95 | Efficiency and loops |
+| Error rate | share of cases | Reliability of infrastructure and tools |
+| Retry and rate-limit rate | share of calls | Capacity problems |
+
+## Budgets in CI
+
+```text
+Budgets (order agent)          baseline   candidate   status
+p95 latency ≤ 8 s              6.1 s      6.4 s       ok
+mean tokens/task ≤ base +20%   3,900      5,300       FAIL (+36%)
+cost per 1,000 tasks           $4.10      $5.60       review
+error rate ≤ 1%                0.4%       0.5%        ok
+```
+
+The quality evals may pass, but the token budget catches an expensive prompt change before it reaches the monthly invoice.
+
+## Remember the eval's own cost
+
+LLM judges, repeated trials and large datasets cost money too. Track the cost of each eval run, and use cheaper models or sampling for frequent runs.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are your performance and resource metrics. Record them on every functional run, not only in dedicated load tests, so regressions show up the moment they're introduced.
+:::
+
+## Common mistakes
+
+- **Not recording tokens and latency in evals.**
+- **Average latency only.**
+- **Ignoring cost changes** when comparing prompt or model variants.
+- **Mixing infrastructure errors into quality failures.**
+
+## Related concepts
+
+- [Latency, TTFT and throughput](/concepts/llm-fundamentals/latency-ttft-and-throughput)
+- [Tokens, cost and rate limits](/concepts/llm-fundamentals/tokens-cost-and-rate-limits)
+- [Cost and latency budgets](/concepts/production-monitoring/cost-and-latency-budgets)
+- [Step efficiency and turn count](/concepts/metrics-catalog/step-efficiency-and-turn-count)
+
+<Quiz questions={[
+  {
+    q: "Quality improved slightly, but mean tokens per task rose 36%. What should happen?",
+    options: ["Ship it", "Flag it against the budget and decide whether the quality gain is worth the cost", "Ignore tokens"],
+    answer: 1,
+    explain: "Operational budgets make trade-offs visible.",
+  },
+  {
+    q: "Which latency statistics should you report?",
+    options: ["Only the mean", "Percentiles such as p50 and p95", "Only the minimum"],
+    answer: 1,
+    explain: "Percentiles show the long tail.",
+  },
+]} />

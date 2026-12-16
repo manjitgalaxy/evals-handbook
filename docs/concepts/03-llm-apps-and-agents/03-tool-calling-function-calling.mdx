@@ -1,0 +1,92 @@
+---
+title: "Tool calling (function calling)"
+description: "How LLMs call tools: the model chooses a function and its arguments, your code runs it, and the result goes back to the model. What to test at each stage."
+definition: "Tool calling (also called function calling) lets a model request that your code run a named function with specific arguments; your code executes it and returns the result for the model to use."
+difficulty: beginner
+tags: [agents, tool-calling]
+---
+
+<Definition term="Tool calling">
+  Also called function calling: the model requests that your code run a named function with specific arguments. Your code runs it and sends the result back for the model to use.
+</Definition>
+
+## Why it matters for testing
+
+Tool calling is what lets an LLM *do* things: look up an order, check stock, issue a refund. It's also where AI mistakes turn into real-world actions. A wrong answer is embarrassing; a wrong refund costs money. Tool calls are structured (a name and JSON arguments), which makes them one of the most precisely testable parts of an AI system.
+
+## How it works
+
+1. You describe the available tools to the model: name, description and an input schema.
+2. The model decides whether to call one. If so, it returns a **tool call** instead of (or alongside) text.
+3. **Your code** runs the function. The model never executes anything itself.
+4. You send the **tool result** back, and the model continues.
+
+```python
+tools = [{
+    "name": "get_order",
+    "description": "Look up an order's status, items and delivery date by order ID (format ORD-12345).",
+    "input_schema": {
+        "type": "object",
+        "properties": {"order_id": {"type": "string", "description": "Order ID, e.g. ORD-1042"}},
+        "required": ["order_id"],
+    },
+}]
+
+response = client.messages.create(model="claude-sonnet-5-5", max_tokens=500, tools=tools,
+                                  messages=[{"role": "user", "content": "Where's ORD-1042?"}])
+
+call = next(b for b in response.content if b.type == "tool_use")
+print(call.name, call.input)          # get_order {'order_id': 'ORD-1042'}
+```
+
+## What to test
+
+| Question | Example check |
+| --- | --- |
+| **Did it call a tool when it should?** | "Where is my order?" → a tool call, not a guess |
+| **Did it avoid tools when it shouldn't?** | "What's your returns policy?" → no `get_order` call |
+| **Right tool?** | Eligibility question → `check_return_eligibility`, not `issue_refund` |
+| **Right arguments?** | `order_id == "ORD-1042"`, not a different order |
+| **Valid arguments?** | Match the schema; no invented fields |
+| **Right order?** | Eligibility checked *before* any refund |
+| **Used the result correctly?** | The reply matches what the tool returned |
+| **Handled failure?** | Tool error → explains or retries, doesn't invent data |
+
+Tool selection accuracy and argument correctness are standard agent metrics; see [Tool selection and argument correctness](/concepts/metrics-catalog/tool-selection-and-argument-correctness).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of tool calls like outgoing API requests from a service under test. You'd assert the endpoint and payload with a mock server; here you assert the tool name and arguments. Tools themselves are ordinary code, so give them ordinary unit tests too.
+:::
+
+## Security note
+
+Tool calls are where prompt injection becomes dangerous: if a malicious email can make the agent call `issue_refund`, that's a real exploit. Validate arguments in code, enforce permissions in the tool (not in the prompt), and require human approval for risky actions.
+
+## Common mistakes
+
+- **Trusting the model's arguments.** Validate them in the tool: does this order belong to this customer?
+- **Vague tool descriptions.** The description is the model's only guide to when to use a tool; test it like a prompt.
+- **Only testing that a tool was called.** Also check arguments, order, and that nothing extra was called.
+- **Letting the model execute code or SQL directly.** Use narrow tools with validated inputs.
+
+## Related concepts
+
+- [Tool schemas](/concepts/llm-apps-and-agents/tool-schemas)
+- [Tool calls and tool results](/concepts/llm-apps-and-agents/tool-calls-and-tool-results)
+- [Asserting tool calls and arguments](/concepts/testing-llm-and-tool-calls-in-code/asserting-tool-calls-and-arguments)
+- [Excessive agency](/concepts/safety-security-and-red-teaming/excessive-agency)
+
+<Quiz questions={[
+  {
+    q: "Who actually executes the tool?",
+    options: ["The model", "Your application code", "The model provider"],
+    answer: 1,
+    explain: "The model only requests a call; your code runs it.",
+  },
+  {
+    q: "A customer asks about the returns policy and the agent calls get_order. What kind of failure is this?",
+    options: ["An unnecessary tool call", "Correct behaviour", "A schema error"],
+    answer: 0,
+    explain: "Test that tools are not called when they aren't needed.",
+  },
+]} />

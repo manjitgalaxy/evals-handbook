@@ -1,0 +1,11 @@
+{
+  "label": "Testing LLM and tool calls in code",
+  "position": 9,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/testing-llm-and-tool-calls-in-code",
+    "description": "Testing LLM and tool calls in code: lessons in AI, LLM and Agent Testing Concepts."
+  }
+}

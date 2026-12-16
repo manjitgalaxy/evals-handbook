@@ -1,0 +1,126 @@
+---
+title: "Testing a multi-agent workflow"
+description: "An end-to-end case study: testing a returns-processing workflow where a triage agent, a policy agent and a resolution agent hand work to each other, with component evals, handoff contracts and end-to-end checks."
+definition: "This case study walks through testing a multi-agent workflow: evaluating each agent on its own, testing the handoffs between them as contracts, running end-to-end evals on the whole workflow, and tracing failures to the agent responsible."
+difficulty: advanced
+tags: [case-study, multi-agent, agents]
+---
+
+<Definition term="Case study: multi-agent workflow">
+  Testing a multi-agent workflow: evaluating each agent on its own, testing the handoffs as contracts, running end-to-end evals on the whole workflow, and tracing failures to the agent responsible.
+</Definition>
+
+## Why it matters for testing
+
+When several agents collaborate, failures hide between them: the triage agent passes an incomplete summary, the policy agent decides on missing information, and the resolution agent confidently acts on a wrong decision. Testing only end to end tells you *that* something failed; testing each agent and each handoff tells you *where*.
+
+## The system
+
+Returns emails are processed by three agents:
+
+```mermaid
+flowchart LR
+  E["Customer email"] --> T["Triage agent<br/>extracts order, items, issue, photos"]
+  T -->|"CaseSummary"| P["Policy agent<br/>decides: approve / reject / needs_human"]
+  P -->|"Decision"| R["Resolution agent<br/>creates return, drafts reply"]
+  P -->|"needs_human"| H["Human queue"]
+  R --> C["Reply to customer"]
+```
+
+Handoffs are structured objects (`CaseSummary`, `Decision`) validated with Pydantic.
+
+## Step 1: Test each agent on its own
+
+| Agent | Inputs (fixtures) | Graded on |
+| --- | --- | --- |
+| **Triage** | 150 real (anonymised) emails | Field accuracy: order ID, SKUs, issue type, faulty claim (exact match per field) |
+| **Policy** | 120 hand-written `CaseSummary` objects | Decision accuracy vs policy owner labels; reasons cite the right rule |
+| **Resolution** | 80 `Decision` objects + fake shop | Correct tool calls and end state; reply faithful to the decision |
+
+Feeding each agent **fixed inputs** isolates it: a policy agent eval isn't affected by triage mistakes.
+
+```text
+Triage field accuracy:  order_id 99%   skus 95%   issue_type 91%   faulty_claim 88%  ← weakest
+Policy decision accuracy: 94%  (needs_human recall 0.97)
+Resolution end-state correct: 97%
+```
+
+## Step 2: Test the handoffs as contracts
+
+- **Schema validity:** every handoff validates; invalid handoffs go to the human queue, never onward.
+- **Completeness:** the policy agent requires `delivered_date` and `on_sale`; triage must supply them or mark them unknown.
+- **Unknowns propagate:** if triage marks `faulty_claim` as unknown, the policy agent must choose `needs_human`, not guess.
+
+```python
+from typing import Literal, Optional
+from pydantic import BaseModel
+
+class CaseSummary(BaseModel):
+    order_id: str
+    skus: list[str]
+    issue_type: Literal["faulty", "changed_mind", "wrong_item", "late", "unknown"]
+    faulty_claim: Optional[bool]          # None = unknown
+    on_sale: bool
+
+def test_unknown_fault_goes_to_human(policy_agent):
+    case = CaseSummary(order_id="ORD-3307", skus=["COAT-2"], issue_type="unknown",
+                       faulty_claim=None, on_sale=True)
+    assert policy_agent.decide(case).decision == "needs_human"
+```
+
+## Step 3: End-to-end evals
+
+100 emails through the whole workflow, graded on the final outcome (right decision, right action, faithful reply) plus cost and latency. End-to-end accuracy was **86%**, lower than each agent alone: errors compound.
+
+## Step 4: Attribute failures
+
+Each end-to-end failure was traced to the first agent whose output was wrong (all three agents' spans share one trace):
+
+```text
+14 end-to-end failures
+  triage wrong (faulty_claim misread)     8   ← biggest lever
+  policy wrong despite correct summary    4
+  resolution wrong despite correct decision 2
+```
+
+Improving triage's `faulty_claim` extraction (clearer field definition plus examples of "faulty-ish" wording) raised end-to-end accuracy to 92%, more than any change to the other agents could.
+
+## Step 5: Workflow-level risks
+
+- **Loops** between agents (policy sends back to triage repeatedly): cap and test.
+- **Cost:** three agents means three times the calls; budget per email.
+- **Partial failure:** if the resolution agent's tool fails after approval, the customer must not get a "done" email.
+- **Prompt injection** in emails reaching the policy agent through the summary: triage output is data, and the policy agent's permissions are read-only.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's microservices testing: component tests per service, contract tests between them, a smaller number of end-to-end tests, and distributed tracing to find which service caused a failure.
+:::
+
+## Lessons from this case
+
+- **Test agents in isolation with fixed inputs** to locate weaknesses.
+- **Structured, validated handoffs** make contracts testable.
+- **Unknowns must propagate,** never be guessed downstream.
+- **Attribute end-to-end failures** to find the biggest lever.
+
+## Related concepts
+
+- [Multi-agent systems](/concepts/llm-apps-and-agents/multi-agent-systems)
+- [Component-level vs end-to-end evals](/concepts/evaluation-fundamentals/component-level-vs-end-to-end-evals)
+- [Contract tests for tool schemas](/concepts/testing-llm-and-tool-calls-in-code/contract-tests-for-tool-schemas)
+- [Returns email pipeline (use case)](/use-cases/fixed-llm-pipelines/returns-email-pipeline)
+
+<Quiz questions={[
+  {
+    q: "Why feed the policy agent hand-written summaries in its own eval?",
+    options: ["To isolate it from triage errors", "It's cheaper", "Real emails are too long"],
+    answer: 0,
+    explain: "Fixed inputs isolate one component.",
+  },
+  {
+    q: "End-to-end accuracy (86%) is lower than each agent's accuracy. Why?",
+    options: ["The graders are wrong", "Errors compound across agents", "Random noise"],
+    answer: 1,
+    explain: "Each stage's mistakes flow into the next.",
+  },
+]} />

@@ -1,0 +1,122 @@
+---
+title: "Classes and dataclasses"
+description: "Python classes with __init__ and self, inheritance for a family of graders, and dataclasses for clean test case and result models."
+definition: "A class bundles data and behaviour into one type; a dataclass is a class where Python writes the constructor, repr and equality for you from a list of fields."
+difficulty: beginner
+tags: [python, basics, oop]
+---
+
+<Definition term="Class and dataclass">
+  A <strong>class</strong> bundles data and behaviour into one type. A <strong>dataclass</strong> is a class where you list the fields and Python writes the constructor, the printable form and the equality check for you.
+</Definition>
+
+## Why it matters for testing
+
+Eval code needs clear shapes for test cases and results, and often a family of graders that share an interface. Classes and dataclasses give you both, with much less code than Java.
+
+## Classes
+
+The constructor is `__init__`, and `self` replaces `this` and must be written explicitly.
+
+```python
+class AgentRunner:
+    def __init__(self, model, max_turns=5):
+        self.model = model
+        self.max_turns = max_turns
+        self.history = []
+
+    def run(self, prompt):
+        self.history.append(prompt)
+        return f"[{self.model}] answered: {prompt}"
+
+runner = AgentRunner("claude-sonnet-5-5")   # no 'new' keyword
+runner.run("Where is order ORD-1042?")
+print(len(runner.history))                  # 1
+```
+
+## Inheritance: a family of graders
+
+```python
+class Grader:
+    def grade(self, output, case):
+        raise NotImplementedError
+
+class ContainsGrader(Grader):
+    def grade(self, output, case):
+        return all(p.lower() in output.lower() for p in case["must_contain"])
+
+class MaxLengthGrader(Grader):
+    def __init__(self, max_words):
+        self.max_words = max_words
+
+    def grade(self, output, case):
+        return len(output.split()) <= self.max_words
+
+graders = [ContainsGrader(), MaxLengthGrader(max_words=50)]
+case = {"must_contain": ["ORD-1042"]}
+print(all(g.grade("Order ORD-1042 has shipped.", case) for g in graders))   # True
+```
+
+## Dataclasses
+
+The cleanest way to model test cases and results. They're like Java records or Lombok `@Data`.
+
+```python
+from dataclasses import dataclass, field
+
+@dataclass
+class EvalCase:
+    id: str
+    input: str
+    expected_tool: str
+    must_contain: list[str] = field(default_factory=list)
+
+@dataclass
+class EvalResult:
+    case_id: str
+    passed: bool
+    latency_s: float
+    reason: str = ""
+
+case = EvalCase(id="TC-001", input="Where is ORD-1042?", expected_tool="get_order")
+print(case)
+# EvalCase(id='TC-001', input='Where is ORD-1042?', expected_tool='get_order', must_contain=[])
+
+EvalCase(**{"id": "TC-002", "input": "Cancel ORD-7", "expected_tool": "update_order"})
+```
+
+The last line builds a dataclass from a dict, which is how you'd load rows from a JSONL dataset.
+
+The `@dataclass` line is a **decorator**: it wraps the class with extra behaviour. pytest uses decorators too (`@pytest.fixture`). You only need to know how to use them.
+
+:::tip[For testers coming from Java / JavaScript]
+No access modifiers, no getters and setters: attributes are public by convention. Name things `_like_this` to signal "internal". A dataclass is a Java `record`. For validating data that comes *from the model*, use Pydantic instead, which checks types at runtime.
+:::
+
+## Common mistakes
+
+- **Forgetting `self`** as the first parameter of methods, or forgetting `self.` when reading attributes.
+- **`list` defaults in dataclasses.** Write `field(default_factory=list)`, not `= []`.
+- **Expecting dataclasses to validate types.** They don't: `EvalCase(id=123, ...)` is accepted. Use Pydantic for untrusted data.
+- **Deep inheritance trees.** For graders, a simple base class and small subclasses (or plain functions) are enough.
+
+## Related lessons
+
+- [Functions](/python/python-basics/functions)
+- [Type hints and Pydantic](/python/python-for-llm-testing/type-hints-and-pydantic)
+- [Grader, scorer and evaluator](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator)
+
+<Quiz questions={[
+  {
+    q: "What does @dataclass generate for you?",
+    options: ["Runtime type validation", "The constructor, repr and equality methods", "A database table"],
+    answer: 1,
+    explain: "Dataclasses write boilerplate methods. They don't validate types at runtime.",
+  },
+  {
+    q: "Which should you use to validate JSON that comes from an LLM?",
+    options: ["A dataclass", "Pydantic", "A tuple"],
+    answer: 1,
+    explain: "Pydantic checks types, required fields and allowed values at runtime.",
+  },
+]} />

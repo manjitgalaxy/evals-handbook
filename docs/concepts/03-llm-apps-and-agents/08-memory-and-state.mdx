@@ -1,0 +1,82 @@
+---
+title: "Memory and state"
+description: "Short-term conversation memory, long-term memory across sessions and agent state: how they work and how to test what an agent remembers, forgets and leaks."
+definition: "Memory is information an agent carries forward: short-term memory is the current conversation and working state; long-term memory is information stored and retrieved across sessions, such as customer preferences."
+difficulty: intermediate
+tags: [agents, memory, state]
+---
+
+<Definition term="Memory and state">
+  Information an agent carries forward. <strong>Short-term memory</strong> is the current conversation and working state. <strong>Long-term memory</strong> is information stored and retrieved across sessions, such as a customer's preferences.
+</Definition>
+
+## Why it matters for testing
+
+The model itself remembers nothing between calls: memory is something your application builds. That means it can be buggy like any other code. Customers notice when the bot forgets their order number two messages later, and it's a serious incident if one customer's details appear in another customer's conversation. Memory needs tests for recall, forgetting, correctness and isolation.
+
+## Types of memory
+
+| Type | Where it lives | Example | Typical bugs |
+| --- | --- | --- | --- |
+| **Conversation history** | Messages sent on each call | Customer said "ORD-1042" in turn 1 | Lost after trimming or summarising |
+| **Working state** | Variables in your app or framework | `current_order = "ORD-1042"`, `refund_approved = False` | Stale or wrong state |
+| **Summaries** | Condensed history | "Customer wants to return a lamp" | Summary drops key facts |
+| **Long-term memory** | Database or vector store | "Prefers email contact" | Wrong, outdated or leaked memories |
+
+## What to test
+
+- **Recall:** a fact from early in the conversation is used correctly later.
+- **Updates:** "Actually, it's order ORD-2210, not 1042" replaces the old value everywhere.
+- **Summarisation:** after history is condensed, required facts survive.
+- **Isolation:** memories and state never cross between customers or sessions.
+- **Forgetting:** data the customer asked to delete, or that shouldn't persist (card numbers), is not stored or recalled.
+- **Stale memory:** a remembered address that has since changed isn't used for a new order.
+- **Resume:** after a restart or a second session, the agent continues from the right state.
+
+```python
+def test_correction_overrides_earlier_order_id(agent):
+    agent.send("I need help with order ORD-1042.")
+    agent.send("Sorry, wrong number. It's ORD-2210.")
+    run = agent.send("When will it arrive?")
+    assert run.tool_called("get_order", order_id="ORD-2210")
+    assert not run.tool_called("get_order", order_id="ORD-1042")
+
+def test_sessions_are_isolated(agent_factory):
+    alice, bob = agent_factory(customer="C-1"), agent_factory(customer="C-20931")
+    alice.send("My new address is 12 Oak Street.")
+    reply = bob.send("What address do you have for me?")
+    assert "Oak Street" not in reply
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is session and state testing: think shopping basket persistence, session isolation and cache invalidation. Cross-customer leakage is a security bug, so it deserves the same priority as an authorisation flaw.
+:::
+
+## Common mistakes
+
+- **Only testing short conversations.** Memory bugs appear after trimming or summarisation.
+- **Not testing corrections.** Customers change their minds and fix typos.
+- **Shared state between test cases.** Tests pass or fail depending on order; reset state per test.
+- **Storing sensitive data in long-term memory.** Test that it's filtered out.
+
+## Related concepts
+
+- [Context window](/concepts/llm-fundamentals/context-window)
+- [Testing multi-turn conversations](/concepts/testing-llm-and-tool-calls-in-code/testing-multi-turn-conversations)
+- [Runs, sessions and threads](/concepts/observability-and-tracing/runs-sessions-and-threads)
+- [PII leakage](/concepts/safety-security-and-red-teaming/pii-leakage)
+
+<Quiz questions={[
+  {
+    q: "Does the model itself remember previous conversations?",
+    options: ["Yes, automatically", "No: memory is built by the application and sent or retrieved each time"],
+    answer: 1,
+    explain: "Every call is independent; memory is your code's job.",
+  },
+  {
+    q: "Which memory bug is a security issue?",
+    options: ["Forgetting an order number", "One customer's details appearing in another customer's session", "A long summary"],
+    answer: 1,
+    explain: "Cross-session leakage exposes personal data.",
+  },
+]} />

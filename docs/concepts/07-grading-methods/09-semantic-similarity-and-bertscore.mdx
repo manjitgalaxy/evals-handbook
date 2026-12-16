@@ -1,0 +1,87 @@
+---
+title: "Semantic similarity and BERTScore"
+description: "Grading by meaning instead of words: embedding cosine similarity and BERTScore, how to set thresholds, and why they can't check facts on their own."
+definition: "Semantic similarity graders compare the meaning of an output and a reference using embeddings, typically via cosine similarity; BERTScore compares the texts token by token using contextual embeddings."
+difficulty: intermediate
+tags: [grading, embeddings, metrics]
+---
+
+<Definition term="Semantic similarity and BERTScore">
+  Graders that compare the meaning of an output and a reference using embeddings, usually by cosine similarity. <strong>BERTScore</strong> compares the texts token by token using contextual embeddings.
+</Definition>
+
+## Why it matters for testing
+
+Semantic similarity fixes the main weakness of word-overlap metrics: "The deadline for sending it back is 4 January" and "You can return it until 4 January" score as very similar. It's cheap, needs no LLM judge, and handles paraphrases. But it has a dangerous blind spot: texts that are about the same thing with different facts ("4 January" vs "4 February") also score as very similar.
+
+## How it works
+
+1. Embed the output and the reference with an embedding model.
+2. Compute cosine similarity (closer to 1 = more similar in meaning).
+3. Pass if similarity is above a threshold.
+
+```python
+def grade_similarity(output: str, reference: str, embed, threshold: float = 0.85) -> tuple[bool, float]:
+    a, b = embed(output), embed(reference)
+    sim = cosine(a, b)                 # see the embeddings lesson for cosine()
+    return sim >= threshold, sim
+```
+
+**BERTScore** matches each token in the output to its most similar token in the reference (using contextual embeddings) and reports precision, recall and F1. It's more fine-grained than one whole-text vector, but has the same basic limitation.
+
+## The blind spot
+
+```text
+Reference: "Sale items cannot be returned unless faulty."
+Output 1:  "You can't send back sale items, except faulty ones."      similarity ≈ high  ✓ correct
+Output 2:  "Sale items can be returned unless faulty."                similarity ≈ high  ✗ opposite meaning
+```
+
+Negations, numbers, dates and names change the meaning completely but shift embeddings only a little.
+
+## Using it well
+
+- **Calibrate the threshold** on outputs you've labelled by hand: find the value that best separates correct from incorrect, for *your* embedding model and domain.
+- **Combine with fact checks:** similarity for overall meaning, plus exact checks for dates, amounts, IDs and yes/no decisions.
+- **Use it for ranking or monitoring** (which answers drifted furthest from the reference?) rather than as the only pass/fail gate.
+- **Keep the embedding model fixed**; scores change if you switch models.
+
+```python
+def grade_answer(output, case, embed):
+    similar, sim = grade_similarity(output, case["reference_answer"], embed)
+    facts_ok = all(f.lower() in output.lower() for f in case["key_facts"])
+    return {"passed": similar and facts_ok, "similarity": round(sim, 3), "facts_ok": facts_ok}
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of similarity as a fuzzy comparison with a tuned threshold, like an image comparison with an allowed difference. Useful, but you'd never rely on it to check that a price label is correct; you'd assert the price exactly.
+:::
+
+## Common mistakes
+
+- **Using similarity alone to grade correctness.**
+- **Copying a threshold from a blog post** instead of calibrating it.
+- **Comparing scores from different embedding models.**
+- **Ignoring negation and numbers,** where similarity is weakest.
+
+## Related concepts
+
+- [Embeddings and vector similarity](/concepts/llm-fundamentals/embeddings-and-vector-similarity)
+- [BLEU, ROUGE, METEOR and Levenshtein](/concepts/grading-methods/bleu-rouge-meteor-and-levenshtein)
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+- [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans)
+
+<Quiz questions={[
+  {
+    q: "'Sale items can be returned' vs 'Sale items cannot be returned' score 0.95 similarity. What does this show?",
+    options: ["Both are correct", "Similarity is weak at negation and can't check facts alone", "The embedding model is broken"],
+    answer: 1,
+    explain: "Combine similarity with exact checks for key facts.",
+  },
+  {
+    q: "How should you choose a similarity threshold?",
+    options: ["Always use 0.8", "Calibrate it on hand-labelled correct and incorrect outputs", "Use the highest possible value"],
+    answer: 1,
+    explain: "Thresholds depend on your model and domain.",
+  },
+]} />

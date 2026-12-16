@@ -1,0 +1,106 @@
+---
+title: "Inter-annotator agreement"
+description: "Measuring how consistently different reviewers label the same outputs, with percent agreement and Cohen's kappa, and what low agreement tells you about your criteria."
+definition: "Inter-annotator agreement measures how often different reviewers give the same label to the same item, often with a chance-corrected statistic such as Cohen's kappa."
+difficulty: intermediate
+tags: [grading, human-evaluation, statistics]
+---
+
+<Definition term="Inter-annotator agreement">
+  How often different reviewers give the same label to the same item, often measured with a chance-corrected statistic such as Cohen's kappa.
+</Definition>
+
+## Why it matters for testing
+
+If two experts can't agree whether a reply is correct, an eval built on their labels is shaky, and no LLM judge can be expected to do better. Agreement tells you how reliable your labels are, sets a realistic target for judge calibration, and, when it's low, usually points to an unclear criterion or an unclear policy.
+
+## Percent agreement
+
+The simplest measure: the share of items where reviewers gave the same label.
+
+```python
+a = ["pass", "pass", "fail", "pass", "pass", "pass", "fail", "pass", "pass", "pass"]
+b = ["pass", "pass", "fail", "pass", "fail", "pass", "pass", "pass", "pass", "pass"]
+
+agreement = sum(x == y for x, y in zip(a, b)) / len(a)
+print(agreement)    # 0.8
+```
+
+The problem: if 80% of outputs pass, two reviewers who always say "pass" would agree 80% of the time without reading anything.
+
+## Cohen's kappa
+
+Kappa corrects for the agreement you'd expect by chance:
+
+**κ = (observed agreement − chance agreement) ÷ (1 − chance agreement)**
+
+```python
+def cohens_kappa(a, b):
+    labels = set(a) | set(b)
+    n = len(a)
+    observed = sum(x == y for x, y in zip(a, b)) / n
+    chance = sum((a.count(l) / n) * (b.count(l) / n) for l in labels)
+    return (observed - chance) / (1 - chance)
+
+print(round(cohens_kappa(a, b), 2))   # 0.37: much less impressive than 80%
+```
+
+Rough interpretation commonly used (treat as a guide, not a rule):
+
+| Kappa | Agreement |
+| --- | --- |
+| below 0.2 | Slight |
+| 0.2 – 0.4 | Fair |
+| 0.4 – 0.6 | Moderate |
+| 0.6 – 0.8 | Substantial |
+| above 0.8 | Almost perfect |
+
+For more than two reviewers, or for scales, other statistics such as Fleiss' kappa or Krippendorff's alpha are used; libraries implement them.
+
+## What low agreement tells you
+
+- **The criterion is ambiguous:** "helpful" means different things to different people. Rewrite it with definitions and examples.
+- **The policy is ambiguous:** reviewers disagree because the business rule itself is unclear. Escalate to the policy owner; that's a valuable finding.
+- **Reviewers need training or examples.**
+- **The task is genuinely subjective** (tone preferences): use pairwise comparisons or accept lower agreement and more reviewers.
+
+## Using agreement in practice
+
+1. Two reviewers label the same 30–50 items.
+2. Compute agreement and kappa per criterion.
+3. Discuss every disagreement; refine guidelines.
+4. Repeat until agreement is acceptable, then label the rest (with ongoing overlap on a sample).
+5. Use human–human agreement as the ceiling when calibrating an LLM judge.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+If two testers read the same requirement and write opposite expected results, the requirement is the bug. Inter-annotator agreement measures exactly that, for evaluation criteria.
+:::
+
+## Common mistakes
+
+- **Reporting percent agreement only** when one label dominates.
+- **Never measuring agreement,** and treating one person's labels as truth.
+- **Resolving disagreements silently** without updating the guidelines.
+- **Expecting a judge to agree with humans more than humans agree with each other.**
+
+## Related concepts
+
+- [Human evaluation and annotation](/concepts/grading-methods/human-evaluation-and-annotation)
+- [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans)
+- [Rubrics and criteria](/concepts/grading-methods/rubrics-and-criteria)
+- [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals)
+
+<Quiz questions={[
+  {
+    q: "Why can percent agreement be misleading?",
+    options: ["It's hard to compute", "Reviewers can agree often just by chance when one label is very common", "It's always too low"],
+    answer: 1,
+    explain: "Kappa corrects for chance agreement.",
+  },
+  {
+    q: "Reviewers keep disagreeing about whether opened items can be returned. What's the likely cause?",
+    options: ["Lazy reviewers", "An unclear policy or criterion that needs clarifying", "The model"],
+    answer: 1,
+    explain: "Low agreement often exposes ambiguity in the rules themselves.",
+  },
+]} />

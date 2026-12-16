@@ -1,0 +1,93 @@
+---
+title: "Variables, types and strings"
+description: "Python variables, basic types (str, int, float, bool, None) and the string methods you use to check LLM output."
+definition: "Python variables need no type declaration; the value carries its type (str, int, float, bool or None), and strings have built-in methods for cleaning and checking text."
+difficulty: beginner
+tags: [python, basics]
+---
+
+<Definition term="Variables and types">
+  In Python you create a variable by assigning a value, with no type declaration. The value carries its type: <code>str</code>, <code>int</code>, <code>float</code>, <code>bool</code> or <code>None</code>.
+</Definition>
+
+## Why it matters for testing
+
+LLM output arrives as a string, and most cheap eval checks are string operations: trim whitespace, compare case-insensitively, check that an order number is present. Settings such as model name, temperature and token limits are plain variables. Getting comfortable with these basics makes every later lesson easier.
+
+## Variables and basic types
+
+Python is dynamically typed like JavaScript: no type declarations and no semicolons.
+
+```python
+model = "claude-sonnet-5-5"     # str
+max_tokens = 1024               # int
+temperature = 0.0               # float
+is_passed = True                # bool (capital T)
+last_error = None               # like null
+
+print(type(max_tokens))         # <class 'int'>
+```
+
+Names use `snake_case` by convention (`max_tokens`, not `maxTokens`). Constants are written in capitals (`DEFAULT_MODEL = "claude-haiku-5-5"`), although Python doesn't enforce them.
+
+## Useful string methods for checking LLM output
+
+```python
+answer = "  Order ORD-1042 has been SHIPPED.  "
+
+answer.strip()                 # 'Order ORD-1042 has been SHIPPED.'
+answer.lower()                 # lowercase, for case-insensitive checks
+"shipped" in answer.lower()    # True (substring check)
+answer.strip().startswith("Order")   # True
+answer.count("ORD")            # 1
+"a,b,c".split(",")             # ['a', 'b', 'c']
+", ".join(["x", "y"])          # 'x, y'
+answer.replace("SHIPPED", "delivered")
+len(answer)                    # number of characters
+```
+
+Strings are **immutable**: methods return a new string and leave the original unchanged. Write `answer = answer.strip()` if you want to keep the result.
+
+## Converting between types
+
+```python
+int("42")          # 42
+float("0.85")      # 0.85
+str(1532)          # '1532'
+bool("")           # False (empty string)
+round(0.8734, 2)   # 0.87
+```
+
+Converting model output with `int()` or `float()` raises a `ValueError` if the text isn't a number, which is exactly what you want in a test: a clear failure.
+
+:::tip[For testers coming from Java / JavaScript]
+No `String name = ...` or `let name = ...`: just `name = ...`. `True`, `False` and `None` are capitalised. Use `in` for substring checks instead of `.contains()` or `.includes()`.
+:::
+
+## Common mistakes
+
+- **Writing `true` or `null`.** Python only accepts `True`, `False` and `None`.
+- **Forgetting that strings are immutable.** `answer.strip()` on its own line does nothing useful.
+- **Case-sensitive checks on model output.** The model may write "Shipped" or "SHIPPED". Compare with `.lower()` unless case matters.
+- **Comparing numbers as strings.** `"10" > "9"` is `False` because strings compare character by character. Convert first.
+
+## Related lessons
+
+- [f-strings and multi-line prompts](/python/python-basics/f-strings-and-multi-line-prompts)
+- [Truthiness and comparisons](/python/python-basics/truthiness-and-comparisons)
+- [String and regex checks on LLM output](/python/python-for-llm-testing/string-and-regex-checks-on-llm-output)
+
+<Quiz questions={[
+  {
+    q: "What does \"refund\" in reply.lower() check?",
+    options: ["That reply equals refund", "That the word refund appears anywhere in the reply, ignoring case", "That reply is lowercase"],
+    answer: 1,
+    explain: "in checks for a substring; lowercasing the reply first makes the check case-insensitive.",
+  },
+  {
+    q: "After running reply.strip() on its own line, what is in reply?",
+    options: ["The trimmed text", "The original text, unchanged", "None"],
+    answer: 1,
+    explain: "Strings are immutable. strip() returns a new string; assign it back to keep it.",
+  },
+]} />

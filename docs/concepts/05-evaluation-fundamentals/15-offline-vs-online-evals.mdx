@@ -1,0 +1,82 @@
+---
+title: "Offline vs online evals"
+description: "Offline evals run on fixed datasets before release; online evals score real production traffic. What each catches, and how they feed each other."
+definition: "Offline evals run the system on a fixed dataset before release, usually in development or CI; online evals score real production traffic as it happens, usually on a sample and without ground truth."
+difficulty: beginner
+tags: [evals, production]
+---
+
+<Definition term="Offline vs online evals">
+  <strong>Offline evals</strong> run the system on a fixed dataset before release, in development or CI. <strong>Online evals</strong> score real production traffic as it happens, usually on a sample and without known correct answers.
+</Definition>
+
+## Why it matters for testing
+
+Offline evals are your pre-release safety net, but they only contain what you thought to include. Production always brings surprises: new questions after a sale launch, a regional slang term, a broken tool. Online evals catch what offline evals miss, and every production failure you find becomes a new offline case. You need both.
+
+## Side by side
+
+| | Offline | Online |
+| --- | --- | --- |
+| **Data** | Curated dataset | Real traffic (sampled) |
+| **Ground truth** | Usually available | Usually not |
+| **When** | Before release, in CI | Continuously after release |
+| **Graders** | Code checks, judges with references, humans | Reference-free judges, code checks, user signals |
+| **Catches** | Regressions in known scenarios | New scenarios, drift, real-world failure rates |
+| **Cost control** | Fixed dataset size | Sampling rate |
+| **Risk** | Not representative | Problems are found after customers see them |
+
+## The loop between them
+
+```mermaid
+flowchart LR
+  O["Offline evals<br/>(gate the release)"] --> D["Deploy"]
+  D --> N["Online evals + monitoring<br/>(score sampled traffic)"]
+  N --> F["Find failures<br/>(low scores, complaints)"]
+  F --> A["Add to dataset<br/>(after anonymising)"]
+  A --> O
+```
+
+## What online evals usually check
+
+Without ground truth, online evals use checks that don't need an expected answer:
+
+- **Code checks:** valid format, no personal data in replies, tool errors, stop reasons, latency, tokens.
+- **Reference-free judges:** faithfulness to retrieved context or tool results, relevance to the question, policy compliance.
+- **User signals:** thumbs up/down, escalation to a human, repeated questions, abandoned chats.
+- **Business outcomes:** was the return completed? Did the customer contact support again?
+
+Scores are tracked on dashboards with alerts for drops.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Offline evals are your regression suite; online evals are production monitoring plus synthetic checks. The key habit: every production incident becomes a regression test, here a new dataset case.
+:::
+
+## Common mistakes
+
+- **Relying only on offline evals.** Production questions differ from your dataset.
+- **Online evals with no follow-up.** Low scores must lead to investigation and new test cases.
+- **Scoring 100% of traffic with expensive judges.** Sample, and use cheap code checks broadly.
+- **Copying production data into datasets without anonymising it.**
+
+## Related concepts
+
+- [Online evaluation](/concepts/production-monitoring/online-evaluation)
+- [Turning traces into dataset items](/concepts/observability-and-tracing/turning-traces-into-dataset-items)
+- [User feedback signals](/concepts/production-monitoring/user-feedback-signals)
+- [Reference-based vs reference-free judging](/concepts/grading-methods/reference-based-vs-reference-free-judging)
+
+<Quiz questions={[
+  {
+    q: "Why do online evals usually use reference-free graders?",
+    options: ["They're cheaper", "Real traffic has no known correct answer to compare with", "References are banned in production"],
+    answer: 1,
+    explain: "Production inputs are new, so graders must judge without an expected answer.",
+  },
+  {
+    q: "An online eval finds a new failure type. What should happen next?",
+    options: ["Ignore it", "Investigate and add anonymised examples to the offline dataset", "Turn off online evals"],
+    answer: 1,
+    explain: "Online findings feed the offline regression suite.",
+  },
+]} />

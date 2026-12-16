@@ -1,0 +1,80 @@
+---
+title: "Component-level vs end-to-end evals"
+description: "Testing each step of an LLM system on its own versus testing the whole system from user input to final outcome, and how to combine them."
+definition: "A component-level eval tests one step of the system in isolation (a router, a retriever, a single prompt); an end-to-end eval tests the whole system from user input to final output or outcome."
+difficulty: intermediate
+tags: [evals, strategy]
+---
+
+<Definition term="Component-level vs end-to-end evals">
+  A <strong>component-level eval</strong> tests one step in isolation, such as a router, a retriever or a single prompt. An <strong>end-to-end eval</strong> tests the whole system from user input to final output or outcome.
+</Definition>
+
+## Why it matters for testing
+
+End-to-end evals tell you whether the customer gets the right result. Component evals tell you *why* they don't. A support agent built from a router, a retriever, an order agent and a reply step can fail in any of them. Without component evals, every end-to-end failure means a long investigation; without end-to-end evals, every component can pass while the whole still fails.
+
+## Comparison
+
+| | Component-level | End-to-end |
+| --- | --- | --- |
+| **Scope** | One step, with controlled inputs | The full system |
+| **Finds** | Exactly which step is weak | Whether the user outcome is right |
+| **Speed and cost** | Fast and cheap | Slower and more expensive |
+| **Ground truth** | Usually precise (label, chunk ID, tool) | Often an outcome or criteria |
+| **Misses** | Problems in how steps interact | Root causes |
+
+## A support agent, broken into components
+
+```mermaid
+flowchart LR
+  I["Customer message"] --> R["Router<br/>eval: accuracy per intent"]
+  R --> RET["Retriever<br/>eval: recall@5"]
+  R --> AG["Order agent<br/>eval: tool + argument correctness"]
+  RET --> GEN["Reply generation<br/>eval: faithfulness"]
+  AG --> GEN
+  GEN --> O["Final reply<br/>end-to-end eval: correct outcome, tone, safety"]
+```
+
+Each component gets its own dataset with precise expectations; the end-to-end eval checks a smaller set of realistic journeys.
+
+## How to combine them
+
+1. **Start end-to-end** to find which journeys fail.
+2. **Add component evals** for the steps that fail most often.
+3. **When an end-to-end case fails,** use the trace to find the failing component, and add a component case for it.
+4. **Run component evals more often** (every PR), end-to-end evals less often (nightly, before release).
+
+Component inputs can come from traces: record what the retriever received in a real run and replay it in a component test.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Component evals are like API tests for individual services; end-to-end evals are like UI journeys. The same trade-off applies: many fast component tests, a few valuable end-to-end journeys, and traces to connect a failing journey to the failing service.
+:::
+
+## Common mistakes
+
+- **Only end-to-end evals.** Failures are slow to diagnose.
+- **Only component evals.** Steps can each pass while the handoffs between them fail.
+- **Component tests with unrealistic inputs.** Use inputs captured from real runs.
+- **Not recording intermediate outputs** in end-to-end runs, so the failing step can't be identified.
+
+## Related concepts
+
+- [The AI test pyramid](/concepts/start-here/the-ai-test-pyramid)
+- [LLM call, chain, workflow and agent](/concepts/llm-apps-and-agents/llm-call-chain-workflow-and-agent)
+- [Debugging an agent from its trace](/concepts/observability-and-tracing/debugging-an-agent-from-its-trace)
+
+<Quiz questions={[
+  {
+    q: "An end-to-end case fails. What helps you find which step broke?",
+    options: ["Running it again", "The trace plus component evals for each step", "Lowering the threshold"],
+    answer: 1,
+    explain: "Traces show intermediate outputs; component evals confirm the weak step.",
+  },
+  {
+    q: "Which eval checks that the retriever finds the right policy chunk?",
+    options: ["End-to-end", "Component-level"],
+    answer: 1,
+    explain: "Retriever recall is measured on the retriever alone.",
+  },
+]} />

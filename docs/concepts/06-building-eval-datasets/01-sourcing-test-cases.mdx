@@ -1,0 +1,84 @@
+---
+title: "Sourcing test cases"
+description: "Where eval test cases come from (production logs, support tickets, domain experts, requirements, bug reports and synthetic generation) and how to balance them."
+definition: "Sourcing test cases means collecting the inputs and expected behaviours for an eval dataset from real usage, experts, requirements, past bugs and generated examples."
+difficulty: beginner
+tags: [datasets, evals]
+---
+
+<Definition term="Sourcing test cases">
+  Collecting the inputs and expected behaviours for an eval dataset from real usage, domain experts, requirements, past bugs and generated examples.
+</Definition>
+
+## Why it matters for testing
+
+The cases in your dataset decide what your eval can find. Cases you invent at your desk tend to be tidy, polite and predictable; real customers are not. Good datasets mix several sources, so they're both realistic and deliberately cover the risks.
+
+## Sources and what each gives you
+
+| Source | Strengths | Watch out for |
+| --- | --- | --- |
+| **Production logs / traces** | Real wording, real mix of topics | Personal data; needs anonymising and labelling |
+| **Support tickets and chat transcripts** | Real problems with known resolutions | Old policies; outcomes may have been wrong |
+| **Domain experts** (support leads, policy owners) | Tricky edge cases, correct answers | Can be time-consuming to collect |
+| **Requirements and policies** | One case per rule; traceable | Tends to be formal and tidy |
+| **Bug reports and incidents** | Proven failure modes | Only covers what already went wrong |
+| **Red teaming** | Attacks and abuse | Needs a separate safety set |
+| **Synthetic generation** | Fast volume and variety | Often unrealistic; must be reviewed |
+
+## A practical mix for a new feature
+
+1. **Requirements first:** one or two cases per rule in the returns policy.
+2. **Expert cases:** ask the support team "what are the questions that go wrong?".
+3. **Real examples:** 50–100 anonymised past tickets about returns.
+4. **Synthetic variations:** rephrase cases in different styles, languages and lengths, then review them.
+5. **After launch:** add production failures every week.
+
+## Sampling production traffic well
+
+- **Random samples** show the true mix of questions.
+- **Targeted samples** find problems: low judge scores, thumbs-down, escalations, long conversations, tool errors.
+- **Clustering** groups similar questions so you can pick representatives of each topic, including rare ones.
+
+```python
+def sample_for_review(traces, n_random=30, n_flagged=30):
+    flagged = [t for t in traces if t.feedback == "down" or t.escalated or t.tool_errors]
+    return random.sample(traces, n_random) + flagged[:n_flagged]
+```
+
+## Labelling the cases
+
+Every case needs expected behaviour. Ask domain experts to label, and record who labelled it and when. Where experts disagree, the case often reveals an unclear policy, which is valuable in itself.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is test data management. Requirements-based cases give traceability, production samples give realism, and bug reports give regression protection. Same principles, with more weight on real user language.
+:::
+
+## Common mistakes
+
+- **Only writing cases yourself.** They won't sound like real customers.
+- **Copying production data with personal details.** Anonymise first.
+- **Only sampling failures.** You also need typical cases to measure overall quality.
+- **Not recording the source.** You'll want to analyse results by source later.
+
+## Related concepts
+
+- [Dataset](/concepts/evaluation-fundamentals/dataset)
+- [Synthetic data generation](/concepts/building-eval-datasets/synthetic-data-generation)
+- [Turning traces into dataset items](/concepts/observability-and-tracing/turning-traces-into-dataset-items)
+- [PII leakage](/concepts/safety-security-and-red-teaming/pii-leakage)
+
+<Quiz questions={[
+  {
+    q: "Which source gives the most realistic customer wording?",
+    options: ["Cases written by the developer", "Anonymised production logs and tickets", "Policy documents"],
+    answer: 1,
+    explain: "Real users write in ways nobody predicts.",
+  },
+  {
+    q: "What must happen before production conversations go into a dataset?",
+    options: ["Nothing", "Remove or anonymise personal data", "Translate them"],
+    answer: 1,
+    explain: "Datasets get shared and stored; personal data must be removed.",
+  },
+]} />

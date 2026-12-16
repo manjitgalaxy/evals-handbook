@@ -1,0 +1,79 @@
+---
+title: "Model Context Protocol (MCP)"
+description: "What MCP is, how MCP servers expose tools and data to AI applications, and what to test when your agent uses or provides an MCP server."
+definition: "The Model Context Protocol (MCP) is an open standard for connecting AI applications to external tools and data: an MCP server exposes tools, resources and prompts, and an MCP client in the AI application discovers and uses them."
+difficulty: intermediate
+tags: [agents, mcp, tool-calling]
+---
+
+<Definition term="Model Context Protocol (MCP)">
+  An open standard for connecting AI applications to external tools and data. An <strong>MCP server</strong> exposes tools, resources and prompts; an <strong>MCP client</strong> inside the AI application discovers and uses them.
+</Definition>
+
+## Why it matters for testing
+
+Instead of hard-coding every tool into every agent, teams increasingly expose systems through MCP servers: an "orders" server, a "returns policy" server, a "CRM" server. Any MCP-compatible agent can then use them. For testers, that means two jobs: testing MCP servers you build (they're APIs with LLM-facing descriptions), and testing agents that depend on servers you may not control.
+
+## The pieces
+
+```mermaid
+flowchart LR
+  A["AI application<br/>(agent + MCP client)"] <--> S1["MCP server: orders<br/>tools: get_order, cancel_order"]
+  A <--> S2["MCP server: policies<br/>resources: returns-policy.md"]
+```
+
+An MCP server can offer:
+
+- **Tools:** functions the model can call (with names, descriptions and input schemas, just like normal tool definitions).
+- **Resources:** data the application can read, such as documents or records.
+- **Prompts:** reusable prompt templates.
+
+The client lists what the server provides, passes tool definitions to the model, and forwards tool calls to the server.
+
+## Testing an MCP server you build
+
+- **Protocol correctness:** it lists its tools and responds to calls as the spec expects. MCP's inspector tool and SDK test clients help here.
+- **Tool contracts:** schemas are valid, the code accepts what the schema allows, errors are returned clearly.
+- **Descriptions:** an agent using the server picks the right tool for typical requests (run a tool-selection eval).
+- **Authorisation:** a user can only reach their own data, whatever arguments the model sends.
+- **Safety:** destructive tools are clearly marked and protected; results don't include unnecessary sensitive data.
+
+## Testing an agent that uses MCP servers
+
+- **Pin and record server versions:** a server update can change tool names, descriptions or results and break your agent.
+- **Fake servers for tests:** a local fake MCP server with fixed data makes agent tests repeatable.
+- **Untrusted content:** tool descriptions and results from third-party servers can contain prompt injection. Test with a malicious server ("tool poisoning").
+- **Too many tools:** connecting many servers gives the model a long tool list; selection accuracy can drop. Measure it.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+An MCP server is an API with a standard discovery mechanism, so contract tests, auth tests and error tests all apply. The new part is that the tool descriptions are read by a model, so wording changes are behaviour changes for every agent that connects.
+:::
+
+## Common mistakes
+
+- **Trusting third-party MCP servers blindly.** Their descriptions and results are untrusted input.
+- **Not versioning servers.** Agents break when tools change underneath them.
+- **Connecting every available server.** More tools means more wrong choices and more risk.
+- **Skipping auth tests.** The model can send any arguments; the server must enforce access.
+
+## Related concepts
+
+- [Tool calling (function calling)](/concepts/llm-apps-and-agents/tool-calling-function-calling)
+- [Tool schemas](/concepts/llm-apps-and-agents/tool-schemas)
+- [Prompt injection](/concepts/safety-security-and-red-teaming/prompt-injection)
+- [Agent-to-agent (A2A)](/concepts/llm-apps-and-agents/agent-to-agent-a2a)
+
+<Quiz questions={[
+  {
+    q: "What does an MCP server expose?",
+    options: ["Model weights", "Tools, resources and prompts for AI applications", "Only a chat UI"],
+    answer: 1,
+    explain: "MCP standardises how applications discover and use tools and data.",
+  },
+  {
+    q: "Why test agents against a malicious MCP server?",
+    options: ["Tool descriptions and results from servers can contain prompt injection", "MCP is always insecure", "To test latency"],
+    answer: 0,
+    explain: "Third-party server content is untrusted input.",
+  },
+]} />

@@ -1,0 +1,83 @@
+---
+title: "Setup: Python, venv and pip"
+description: "Install Python, create a virtual environment per project, install packages with pip and save exact versions in requirements.txt."
+definition: "A virtual environment is a project-local folder of installed packages, like node_modules, so each project's dependencies stay separate."
+difficulty: beginner
+tags: [python, setup]
+---
+
+<Definition term="Virtual environment (venv)">
+  A project-local folder of installed packages, like <code>node_modules</code>, so each project's dependencies stay separate from every other project's.
+</Definition>
+
+## Why it matters for testing
+
+Eval suites depend on specific versions of the LLM SDK, pytest, Pydantic and eval frameworks. If two projects share one global Python, upgrading a package for one can silently break the other, and "works on my machine" becomes "fails in CI". A virtual environment plus a pinned `requirements.txt` makes your test runs reproducible.
+
+## Install Python
+
+Install **Python 3.12 or newer** from [python.org](https://www.python.org/downloads/). On Windows, tick **"Add python.exe to PATH"** in the installer. Check it worked:
+
+```bash
+python --version      # Python 3.12.x or newer
+```
+
+## Create and use a virtual environment
+
+```bash
+# Create a virtual environment in a folder called .venv
+python -m venv .venv
+
+# Activate it
+source .venv/bin/activate        # Mac / Linux
+.venv\Scripts\activate           # Windows
+
+# Install packages (like npm install)
+pip install pytest anthropic pydantic requests
+
+# Save exact versions (like package-lock.json)
+pip freeze > requirements.txt
+
+# Recreate the environment elsewhere, for example in CI
+pip install -r requirements.txt
+```
+
+When the environment is active, your terminal prompt shows `(.venv)`. Run `deactivate` to leave it.
+
+Add `.venv/` to `.gitignore`: you commit `requirements.txt`, never the environment itself.
+
+:::tip[For testers coming from Java / JavaScript]
+`pip` is npm or Maven. `requirements.txt` plays the role of `package.json` plus the lock file. The virtual environment is the `node_modules` folder, except you activate it in each new terminal.
+:::
+
+## Editor setup
+
+Use **VS Code** with the **Python** extension (from Microsoft). Open the project folder and select the `.venv` interpreter when asked. VS Code then picks up your packages for autocomplete, and its Testing sidebar can discover and run pytest tests.
+
+## Common mistakes
+
+- **Installing into the global Python.** Forgetting to activate the environment means `pip install` goes to the wrong place. Check for `(.venv)` in your prompt.
+- **Committing `.venv`.** It is large and machine-specific. Commit `requirements.txt` instead.
+- **Using `python` vs `python3` inconsistently.** On Mac and Linux, `python3` may be the right command outside a venv. Inside an active venv, `python` always points to the right one.
+- **Forgetting to update `requirements.txt`.** CI installs from it, so a package you installed locally but didn't freeze will be missing there.
+
+## Related lessons
+
+- [The Python REPL](/python/getting-started/the-python-repl)
+- [Modules, imports and project structure](/python/working-with-data/modules-imports-and-project-structure)
+- [Environment variables and secrets](/python/working-with-data/environment-variables-and-secrets)
+
+<Quiz questions={[
+  {
+    q: "What should you commit to Git so others can recreate your environment?",
+    options: [".venv folder", "requirements.txt", "Your global site-packages"],
+    answer: 1,
+    explain: "requirements.txt lists the exact package versions; anyone can run pip install -r requirements.txt.",
+  },
+  {
+    q: "How can you tell a virtual environment is active?",
+    options: ["The prompt shows (.venv)", "Python runs faster", "pip stops working"],
+    answer: 0,
+    explain: "Activating a venv adds its name to your shell prompt.",
+  },
+]} />

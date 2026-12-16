@@ -1,0 +1,85 @@
+---
+title: "Experiment"
+description: "How to run an eval experiment that compares two versions of a system fairly: one change at a time, the same dataset, recorded configuration and case-by-case comparison."
+definition: "An experiment is an eval run (or set of runs) designed to compare variants of a system, such as two prompts or two models, on the same dataset, so you can see which is better and what changed."
+difficulty: intermediate
+tags: [evals, experiments]
+---
+
+<Definition term="Experiment">
+  An eval run, or set of runs, designed to compare variants of a system (such as two prompts or two models) on the same dataset, so you can see which is better and what changed.
+</Definition>
+
+## Why it matters for testing
+
+Almost every change to an LLM system is a bet: "this prompt will reduce hallucinations", "this model will be cheaper with no loss in quality". An experiment turns the bet into evidence. Done well, it shows not only which variant scores higher but *which cases* got better or worse, and at what cost.
+
+## Running a fair experiment
+
+1. **State the hypothesis:** "Adding the sale-items rule to the prompt fixes sale-return answers without hurting others."
+2. **Change one thing.** If you change the prompt *and* the model, you won't know which caused the result.
+3. **Same dataset version, same graders, same settings.**
+4. **Enough trials** to see past normal variation.
+5. **Record the configuration** of each variant.
+6. **Compare case by case**, not just averages.
+7. **Check side effects:** cost, latency, output length, refusal rate.
+
+## Reading the results
+
+```text
+Experiment: prompt v14 (baseline) vs v15 (adds sale-items rule)
+Dataset: orders_golden v1.2 (120 cases × 3 trials)
+
+                       v14      v15
+Pass rate              88.3%    91.7%
+Sale-returns slice     55%      95%      ← intended improvement
+Delivery slice         97%      93%      ← unexpected drop
+Avg output tokens      84       97
+p95 latency            3.1 s    3.3 s
+
+Newly failing cases: del-007, del-019, del-022 (now mention returns policy unprompted)
+```
+
+The headline number improved, but the case-level view shows a side effect worth fixing before shipping.
+
+## Is the difference real?
+
+With small datasets, a few points of difference can be noise. Quick checks:
+
+- Does the improvement hold across repeated runs?
+- Is it concentrated in the slice you targeted (a good sign)?
+- For a more formal answer, use paired statistics on the same cases (see [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals)).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's an A/B comparison of two builds against the same regression suite. Just as you'd look at which tests flipped from green to red rather than only the total, look at which cases flipped in each direction.
+:::
+
+## Common mistakes
+
+- **Changing several things at once.**
+- **Comparing runs on different dataset versions.**
+- **Looking only at the overall score.** Check slices and flipped cases.
+- **Declaring victory on a 1–2 point gain from one small run.** Repeat it.
+- **Ignoring cost and latency changes.**
+
+## Related concepts
+
+- [Comparing experiments](/concepts/process-and-llmops/comparing-experiments)
+- [A/B testing prompts and models](/concepts/production-monitoring/a-b-testing-prompts-and-models)
+- [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals)
+- [pandas for eval results (Python)](/python/python-for-llm-testing/pandas-for-eval-results)
+
+<Quiz questions={[
+  {
+    q: "Why change only one thing per experiment?",
+    options: ["It's faster", "So you know which change caused the difference", "Tools require it"],
+    answer: 1,
+    explain: "Multiple changes make the cause impossible to identify.",
+  },
+  {
+    q: "The new prompt raises the overall pass rate but three delivery cases newly fail. What now?",
+    options: ["Ship it", "Investigate and fix the side effect before shipping", "Ignore the delivery slice"],
+    answer: 1,
+    explain: "Case-level regressions matter even when the total improves.",
+  },
+]} />

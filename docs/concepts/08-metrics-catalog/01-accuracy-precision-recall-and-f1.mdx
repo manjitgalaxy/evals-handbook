@@ -1,0 +1,88 @@
+---
+title: "Accuracy, precision, recall and F1"
+description: "The classic classification metrics explained with a support-ticket example: what each one measures, how to compute them, and which to prioritise for different risks."
+definition: "Accuracy is the share of all predictions that are correct; precision is the share of predicted positives that are truly positive; recall is the share of real positives that were found; F1 is the harmonic mean of precision and recall."
+difficulty: beginner
+tags: [metrics, classification]
+---
+
+<Definition term="Accuracy, precision, recall and F1">
+  <strong>Accuracy</strong>: share of all predictions that are correct. <strong>Precision</strong>: share of predicted positives that really are positive. <strong>Recall</strong>: share of real positives that were found. <strong>F1</strong>: the harmonic mean of precision and recall.
+</Definition>
+
+## Why it matters for testing
+
+Classification is everywhere in LLM systems: ticket routing, "is this message urgent?", "does this reply contain personal data?", and LLM judges themselves (pass/fail). Accuracy alone can be very misleading when one class is rare. Precision and recall tell you *which kind* of mistake the system makes, which is what the business actually cares about.
+
+## The confusion matrix
+
+Example: an LLM flags **urgent** tickets (legal threats, safety issues). Out of 1,000 tickets, 50 are really urgent.
+
+| | Predicted urgent | Predicted not urgent |
+| --- | --- | --- |
+| **Really urgent (50)** | 40 true positives (TP) | 10 false negatives (FN) |
+| **Not urgent (950)** | 30 false positives (FP) | 920 true negatives (TN) |
+
+```python
+tp, fn, fp, tn = 40, 10, 30, 920
+
+accuracy  = (tp + tn) / (tp + tn + fp + fn)          # 0.96
+precision = tp / (tp + fp)                           # 0.571: 43% of urgent flags are false alarms
+recall    = tp / (tp + fn)                           # 0.80: 1 in 5 urgent tickets missed
+f1        = 2 * precision * recall / (precision + recall)   # 0.667
+
+print(f"accuracy {accuracy:.2f} precision {precision:.2f} recall {recall:.2f} f1 {f1:.2f}")
+```
+
+96% accuracy sounds great, but 10 urgent tickets (legal threats!) went unnoticed. A system that labels *everything* "not urgent" would score 95% accuracy and catch nothing.
+
+## Which one matters?
+
+| Situation | Prioritise | Why |
+| --- | --- | --- |
+| Detecting urgent or safety tickets | Recall | Missing one is costly; false alarms are cheap |
+| PII leak detector in evals | Recall | You want to catch every leak |
+| Auto-closing tickets as "resolved" | Precision | Wrongly closing a real problem is costly |
+| Fraud flags that block customers | Precision | False positives harm innocent customers |
+| Balanced routing between queues | F1 or per-class accuracy | Both errors matter similarly |
+
+## Multi-class problems
+
+For routers with several categories, compute precision and recall **per class**, then average:
+
+- **Macro average:** average of per-class scores; every class counts equally (good for spotting weak rare classes).
+- **Weighted / micro average:** reflects how common each class is.
+
+Libraries like scikit-learn's `classification_report` produce all of these from two label lists.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+False negatives are escaped defects; false positives are false alarms. You already know these trade-offs from test automation: a flaky suite has low precision, a weak suite has low recall. Report both, never just "accuracy".
+:::
+
+## Common mistakes
+
+- **Reporting accuracy on imbalanced data.**
+- **Not deciding which error is worse** before choosing a threshold or prompt.
+- **Averaging across classes** and hiding a failing rare class.
+- **Mixing up precision and recall** in reports; always say what the positive class is.
+
+## Related concepts
+
+- [Routers and classifiers](/concepts/llm-apps-and-agents/routers-and-classifiers)
+- [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans)
+- [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals)
+
+<Quiz questions={[
+  {
+    q: "A model labels every ticket 'not urgent'. Only 5% are urgent. What's its accuracy?",
+    options: ["5%", "95%", "0%"],
+    answer: 1,
+    explain: "High accuracy, zero recall: why accuracy alone misleads.",
+  },
+  {
+    q: "Which metric matters most for a detector of legal threats?",
+    options: ["Precision", "Recall", "Accuracy"],
+    answer: 1,
+    explain: "Missing a real threat is far worse than an extra review.",
+  },
+]} />

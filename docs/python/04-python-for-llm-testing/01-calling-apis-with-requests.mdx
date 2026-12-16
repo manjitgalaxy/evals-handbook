@@ -1,0 +1,110 @@
+---
+title: "Calling APIs with requests"
+description: "Call your own services from Python tests with the requests library: GET and POST, headers, timeouts, status checks and JSON responses."
+definition: "requests is Python's simple HTTP client, used in AI tests to call your own services, such as the order API an agent's tools depend on."
+difficulty: beginner
+tags: [python, apis, http]
+---
+
+<Definition term="requests">
+  Python's simple HTTP client, like axios or Rest Assured. In AI testing you use it to call your own services, such as the order API that an agent's tools depend on.
+</Definition>
+
+## Why it matters for testing
+
+Agents and pipelines call real services through their tools. To test them well you also need to call those services directly: to set up test data, to check that the agent's action really happened ("is the order now cancelled?"), and to test the tool endpoints on their own.
+
+## GET a resource
+
+```python
+import requests
+
+token = "test-token"   # in real tests, read it from an environment variable
+
+resp = requests.get(
+    "https://api.example-shop.test/orders/ORD-1042",
+    headers={"Authorization": f"Bearer {token}"},
+    timeout=10,
+)
+resp.raise_for_status()          # raises an HTTPError on 4xx / 5xx
+order = resp.json()              # response body -> dict
+assert order["status"] == "shipped"
+```
+
+## POST JSON
+
+```python
+resp = requests.post(
+    "https://api.example-shop.test/orders/ORD-1042/cancel",
+    json={"reason": "customer_request"},       # serialises to JSON and sets the header
+    headers={"Authorization": f"Bearer {token}"},
+    timeout=10,
+)
+assert resp.status_code == 200
+```
+
+## Useful response fields
+
+```python
+resp.status_code        # 200
+resp.headers["Content-Type"]
+resp.elapsed.total_seconds()   # how long the request took
+resp.text               # raw body as a string
+```
+
+## Sessions for repeated calls
+
+A `Session` reuses the connection and default headers, which makes a test suite faster:
+
+```python
+session = requests.Session()
+session.headers.update({"Authorization": f"Bearer {token}"})
+
+orders = session.get("https://api.example-shop.test/orders", timeout=10).json()
+```
+
+## Verifying an agent's action
+
+A common pattern: let the agent act, then check the backend state directly instead of trusting the agent's reply.
+
+```python
+def order_status(order_id: str) -> str:
+    resp = session.get(f"https://api.example-shop.test/orders/{order_id}", timeout=10)
+    resp.raise_for_status()
+    return resp.json()["status"]
+
+# run_agent("Please cancel order ORD-1042")
+# assert order_status("ORD-1042") == "cancelled"
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+If you know Rest Assured or Postman, this will feel familiar: `requests.get(...)` then assert on `status_code` and `json()`. There is no fluent `given().when().then()`; plain asserts do the job.
+:::
+
+## Common mistakes
+
+- **No `timeout`.** Without it a hung server can block your test run forever. Always pass `timeout=`.
+- **Forgetting `raise_for_status()`.** A 500 error with an HTML body then fails later with a confusing JSON error.
+- **Trusting the agent's reply.** "Your order is cancelled" doesn't prove it. Check the backend.
+- **Testing against production.** Use a test environment and test accounts, never real customer data.
+
+## Related lessons
+
+- [The Anthropic SDK](/python/python-for-llm-testing/the-anthropic-sdk)
+- [Dicts](/python/python-basics/dicts)
+- [Stubbing and faking tools](/concepts/testing-llm-and-tool-calls-in-code/stubbing-and-faking-tools)
+
+<Quiz questions={[
+  {
+    q: "Why should every requests call in a test have a timeout?",
+    options: ["It makes the server faster", "Without one, a hung server can block the test run indefinitely", "It is required by HTTP"],
+    answer: 1,
+    explain: "requests waits forever by default.",
+  },
+  {
+    q: "An agent says \"Your order is cancelled\". What is the strongest check?",
+    options: ["Assert the reply contains \"cancelled\"", "Call the order API and assert the status is cancelled", "Ask the agent again"],
+    answer: 1,
+    explain: "Verify the real side effect in the backend, not just the text.",
+  },
+]} />

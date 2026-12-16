@@ -1,0 +1,93 @@
+---
+title: "Tokens, cost and rate limits"
+description: "How LLM usage is priced and limited, how to estimate the cost of a feature and of your eval runs, and how to test rate-limit handling."
+definition: "LLM APIs charge per input and output token and limit how many requests and tokens you can use per minute; cost and rate limits are properties of your feature that need testing like any other."
+difficulty: beginner
+tags: [llm, cost, limits]
+---
+
+<Definition term="Cost and rate limits">
+  LLM APIs charge per input and output token, and limit how many requests and tokens you can use per minute. Both are properties of your feature that need testing like any other.
+</Definition>
+
+## Why it matters for testing
+
+A prompt change that adds a long example to every request can double your monthly bill without anyone noticing. An agent that loops can burn through hundreds of calls. And when traffic spikes, rate limits turn into errors for customers. Testers catch these problems by measuring tokens per task and testing how the system behaves at its limits. Your **eval runs** cost money too, so you need to budget them.
+
+## How cost is calculated
+
+```text
+cost per call = input_tokens × input_price + output_tokens × output_price
+```
+
+Prices are quoted per million tokens and differ by model; output tokens usually cost several times more than input tokens. Smaller models are much cheaper. Check your provider's current price list rather than relying on remembered numbers.
+
+```python
+def call_cost(usage, input_price_per_m: float, output_price_per_m: float) -> float:
+    return (usage.input_tokens * input_price_per_m
+            + usage.output_tokens * output_price_per_m) / 1_000_000
+```
+
+For an agent, add up every call in the run. Cost **per task** (per resolved customer question) is the number the business cares about.
+
+## What drives cost up
+
+- Long system prompts and tool definitions, sent on every call.
+- Conversation history growing every turn.
+- Big tool results and retrieved documents.
+- Verbose outputs.
+- Extra agent steps, retries and loops.
+- LLM-as-a-judge graders in evals (each case costs another call).
+
+## Rate limits
+
+Providers limit requests per minute and tokens per minute (sometimes per day), per API key or organisation. When you exceed them you get rate-limit errors (HTTP 429).
+
+What to test:
+
+- Retries with exponential backoff, so short bursts recover.
+- What the customer sees when limits are hit for longer: a clear message, not a crash.
+- Eval runs: a concurrency limit, so your nightly eval doesn't starve production traffic sharing the same key.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat tokens per task like response size and cost like a performance budget. Add a test that fails when average tokens per task grows by more than, say, 20% compared with the last release.
+:::
+
+## Example: a cost regression check
+
+```python
+def test_tokens_per_task_within_budget(eval_results, baseline):
+    avg_tokens = sum(r["input_tokens"] + r["output_tokens"] for r in eval_results) / len(eval_results)
+    assert avg_tokens <= baseline["avg_tokens"] * 1.2, (
+        f"Tokens per task rose to {avg_tokens:.0f} (baseline {baseline['avg_tokens']})"
+    )
+```
+
+## Common mistakes
+
+- **Not tracking tokens in evals.** You find out about cost regressions from the invoice.
+- **Using the same API key for evals and production.** A big eval run can rate-limit real customers.
+- **Retrying without backoff.** It makes rate limiting worse.
+- **Using the biggest model for everything,** including graders and simple classification, when a smaller one passes the evals.
+
+## Related concepts
+
+- [Tokens and tokenization](/concepts/llm-fundamentals/tokens-and-tokenization)
+- [Prompt caching](/concepts/llm-fundamentals/prompt-caching)
+- [Retries and backoff](/concepts/testing-llm-and-tool-calls-in-code/retries-and-backoff)
+- [Cost and latency budgets](/concepts/production-monitoring/cost-and-latency-budgets)
+
+<Quiz questions={[
+  {
+    q: "Which number matters most to the business for an agent?",
+    options: ["Cost per single LLM call", "Cost per completed task", "Price per million input tokens"],
+    answer: 1,
+    explain: "An agent makes many calls per task; the full task cost is what you pay per customer question.",
+  },
+  {
+    q: "What HTTP status usually signals a rate limit?",
+    options: ["404", "429", "500"],
+    answer: 1,
+    explain: "429 Too Many Requests; retry with backoff.",
+  },
+]} />

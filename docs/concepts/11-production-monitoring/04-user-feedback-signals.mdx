@@ -1,0 +1,87 @@
+---
+title: "User feedback signals"
+description: "Explicit and implicit signals from users (ratings, comments, escalations, rephrasing, abandonment, repeat contacts): what each means, how to measure it, and its biases."
+definition: "User feedback signals are indications of user satisfaction or failure taken from user behaviour, either explicit (ratings and comments) or implicit (escalating to a human, rephrasing, abandoning the chat, contacting support again)."
+difficulty: beginner
+tags: [production, feedback, monitoring]
+---
+
+<Definition term="User feedback signals">
+  Indications of user satisfaction or failure taken from user behaviour: <strong>explicit</strong> (ratings and comments) or <strong>implicit</strong> (asking for a human, rephrasing, abandoning the chat, contacting support again).
+</Definition>
+
+## Why it matters for testing
+
+Users are the final judges. Their behaviour reveals failures that no grader was written for, and the cases they flag are high-value test material. But every signal is noisy and biased. Knowing what each one really measures stops you from over-reacting to a thumbs-down spike, or under-reacting to silent abandonment.
+
+## Signals and what they mean
+
+| Signal | Possible meaning | Caveats |
+| --- | --- | --- |
+| **Thumbs down / low rating** | Unhelpful or wrong answer | Few users rate; some dislike the policy, not the bot |
+| **Free-text comment** | Specific problem description | Rare, but very informative |
+| **"Talk to a human"** | Bot couldn't help, or user prefers humans | Some users always ask immediately |
+| **Rephrasing the same question** | Previous answer missed the point | Could be clarification, not failure |
+| **Abandoned conversation** | Gave up, or got what they needed | Ambiguous without context |
+| **Repeat contact within 48 h** | Problem not really solved | Strong signal of false resolution |
+| **Copy / click on suggested link** | Answer was useful | Product-specific |
+| **Complaint or refund after a chat** | Real harm | Delayed, needs data joins |
+
+## Combining signals
+
+No single signal is reliable. A composite view works better:
+
+```python
+def conversation_health(c: dict) -> str:
+    bad = sum([c["thumbs_down"], c["asked_for_human"], c["rephrased_twice"], c["repeat_contact_48h"]])
+    if bad >= 2:
+        return "likely_failure"
+    if bad == 1:
+        return "review"
+    return "likely_ok"
+
+print(conversation_health({"thumbs_down": True, "asked_for_human": False,
+                           "rephrased_twice": True, "repeat_contact_48h": False}))   # likely_failure
+```
+
+Validate any composite against human review before trusting it, as you would a judge.
+
+## Using signals well
+
+- **Rates per 1,000 conversations,** by feature, language and version.
+- **Read the comments every week.**
+- **Route flagged conversations to review queues** and convert confirmed failures into eval cases.
+- **Look for silent failures:** many problems show up as repeat contacts, not thumbs down.
+- **Watch for positive feedback on wrong answers:** a customer happy to hear "yes, you'll get a full refund" for a final-sale item.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are like product analytics and support tickets for a web app: valuable evidence of real-world defects, but they need triage and reproduction before they become confirmed bugs and regression tests.
+:::
+
+## Common mistakes
+
+- **Treating thumbs-down rate as the quality metric.**
+- **Ignoring implicit signals,** which are far more plentiful.
+- **Not linking signals to traces.**
+- **Reacting to small numbers** without minimum volumes.
+
+## Related concepts
+
+- [Feedback and annotations on traces](/concepts/observability-and-tracing/feedback-and-annotations-on-traces)
+- [Monitoring dashboards and alerts](/concepts/production-monitoring/monitoring-dashboards-and-alerts)
+- [Turning traces into dataset items](/concepts/observability-and-tracing/turning-traces-into-dataset-items)
+
+<Quiz questions={[
+  {
+    q: "Which signal best reveals that a 'resolved' conversation didn't really solve the problem?",
+    options: ["A thumbs up", "The customer contacting support again within 48 hours", "Short conversation length"],
+    answer: 1,
+    explain: "Repeat contact signals false resolution.",
+  },
+  {
+    q: "A customer gives a thumbs up to a wrong promise of a refund. What does this show?",
+    options: ["The answer was right", "Positive feedback can hide wrong answers, so it needs review too", "Feedback is useless"],
+    answer: 1,
+    explain: "Customers like good news even when it's wrong.",
+  },
+]} />

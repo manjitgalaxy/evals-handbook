@@ -1,0 +1,104 @@
+---
+title: "Errors, exceptions and retries"
+description: "Handle failing LLM calls and invalid JSON with try / except / else / finally, raise clear custom errors, and retry rate-limited calls with exponential backoff."
+definition: "An exception is Python's way of signalling an error; try / except catches it, raise throws one, and a retry loop with backoff re-runs calls that fail for temporary reasons."
+difficulty: beginner
+tags: [python, errors, reliability]
+---
+
+<Definition term="Exception">
+  Python's way of signalling an error. <code>try</code> / <code>except</code> catches it, <code>raise</code> throws one, and a retry loop with backoff re-runs calls that fail for temporary reasons.
+</Definition>
+
+## Why it matters for testing
+
+LLM calls fail often: rate limits, timeouts, overloaded servers, and output that isn't valid JSON. An eval run over 500 cases must survive these without crashing, and it must tell real failures (the model did the wrong thing) apart from infrastructure noise (the API was busy).
+
+## try / except / else / finally
+
+```python
+import json
+
+raw = '{"status": "shipped", "eta": '   # truncated model output
+
+try:
+    data = json.loads(raw)
+except json.JSONDecodeError as e:
+    print(f"Model returned invalid JSON: {e}")
+    data = None
+else:
+    print("Parsed OK")        # runs only if no exception
+finally:
+    print("Done")             # always runs
+```
+
+Catch the **specific** exception you expect (`json.JSONDecodeError`, `KeyError`, `TimeoutError`), not everything.
+
+## Raising your own errors
+
+Custom exception classes give clear failure reasons in test reports:
+
+```python
+class ToolNotCalledError(Exception):
+    pass
+
+tools_used = ["notify_customer"]
+if "get_order" not in tools_used:
+    raise ToolNotCalledError("Agent never looked up the order")
+```
+
+## Retry with exponential backoff
+
+Use it when an API returns a rate-limit or timeout error. Wait a little longer after each failure:
+
+```python
+import time
+import anthropic
+
+def call_with_retry(fn, retries=3):
+    for attempt in range(1, retries + 1):
+        try:
+            return fn()
+        except (anthropic.RateLimitError, anthropic.APITimeoutError):
+            if attempt == retries:
+                raise                      # re-throw after the last attempt
+            wait = 2 ** attempt            # 2s, 4s, 8s
+            print(f"Attempt {attempt} failed, retrying in {wait}s")
+            time.sleep(wait)
+
+# result = call_with_retry(lambda: client.messages.create(...))
+```
+
+In real projects, the `tenacity` library does this with a decorator, and the Anthropic SDK already retries some errors itself (configurable with `max_retries`). Still, write the loop once yourself so you understand what's happening.
+
+:::tip[For testers coming from Java / JavaScript]
+`try / except` is `try / catch`. `raise` is `throw`. The `else` block (runs only when nothing failed) has no direct Java equivalent. Python has no checked exceptions, so nothing forces you to handle errors: be deliberate.
+:::
+
+## Common mistakes
+
+- **Bare `except:` or `except Exception: pass`.** It hides real bugs, the opposite of what a tester wants. Catch specific errors and log them.
+- **Retrying everything.** Retry temporary errors (rate limits, timeouts, overloaded). Don't retry a bad request or invalid API key: it will never succeed.
+- **Counting infrastructure errors as model failures.** Record them separately, so a flaky API doesn't look like a quality regression.
+- **Retrying actions with side effects.** Retrying a "send email" or "issue refund" step can do it twice. Make those steps idempotent first.
+
+## Related lessons
+
+- [Retries and backoff](/concepts/testing-llm-and-tool-calls-in-code/retries-and-backoff)
+- [Files: pathlib, JSON, JSONL and CSV](/python/working-with-data/files-pathlib-json-jsonl-and-csv)
+- [The Anthropic SDK](/python/python-for-llm-testing/the-anthropic-sdk)
+
+<Quiz questions={[
+  {
+    q: "When does the else block of a try statement run?",
+    options: ["Always", "Only when no exception was raised", "Only when an exception was raised"],
+    answer: 1,
+    explain: "else runs after try succeeds; finally runs in every case.",
+  },
+  {
+    q: "Which error is worth retrying with backoff?",
+    options: ["Invalid API key", "Rate limit exceeded", "Malformed request body"],
+    answer: 1,
+    explain: "Rate limits are temporary; the other two will fail every time.",
+  },
+]} />

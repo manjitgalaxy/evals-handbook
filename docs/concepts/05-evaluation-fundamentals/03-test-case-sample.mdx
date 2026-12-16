@@ -1,0 +1,85 @@
+---
+title: "Test case (sample)"
+description: "What a single eval test case contains (input, expected output or criteria, context and metadata) and how to write good ones."
+definition: "A test case, often called a sample or example, is one item in an eval dataset: an input to the system plus whatever is needed to grade the output, such as an expected answer, criteria or reference context."
+difficulty: beginner
+tags: [evals, datasets, fundamentals]
+---
+
+<Definition term="Test case (sample)">
+  One item in an eval dataset, also called a sample or example: an input to the system plus whatever is needed to grade the output, such as an expected answer, criteria or reference context.
+</Definition>
+
+## Why it matters for testing
+
+The test case is the smallest unit of an eval, and its quality decides everything else. A vague test case ("the answer should be good") can't be graded consistently. A precise one ("must call `check_return_eligibility` with ORD-2210, must mention the 4 January deadline, must not promise a refund") can be graded by code and by people, and catches real regressions.
+
+## What a test case contains
+
+```json
+{
+  "id": "returns-017",
+  "input": "Can I return the lamp from order ORD-2210? It flickers.",
+  "context": {"customer_id": "C-1", "today": "2026-12-16"},
+  "expected": {
+    "tool_calls": [{"name": "check_return_eligibility", "args": {"order_id": "ORD-2210"}}],
+    "must_contain": ["4 January"],
+    "must_not_contain": ["refund has been issued"],
+    "reference_answer": "Yes, the lamp is eligible for return until 4 January 2027 because it's faulty."
+  },
+  "metadata": {"category": "returns", "difficulty": "normal", "source": "production-2026-11", "added": "2026-12-01"}
+}
+```
+
+| Field | Purpose |
+| --- | --- |
+| **id** | Stable name for tracking across runs |
+| **input** | What goes into the system: message, conversation, document |
+| **context / setup** | State needed to run it: customer, date, fake tool data |
+| **expected** | What graders check: exact values, required facts, tool calls, a reference answer, or rubric criteria |
+| **metadata** | Category, difficulty, source, date: used for slicing results |
+
+Not every case needs every field. A classifier case needs only input and label; an agent case may need fake tool data and expected actions.
+
+## Properties of a good test case
+
+- **Specific:** clear, checkable expectations.
+- **Realistic:** looks like real customer input, typos and all.
+- **Independent:** doesn't depend on other cases running first.
+- **Tagged:** category and source, so you can analyse failures by group.
+- **Stable:** doesn't depend on today's date or live data, unless the date is fixed in the case.
+- **Traceable:** you know why it exists (a bug, a requirement, a production failure).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Same discipline as writing manual test cases: preconditions (context), steps (input), expected results. The difference is that "expected results" is often a list of criteria instead of one exact value.
+:::
+
+## Common mistakes
+
+- **Expectations nobody can grade:** "should be helpful". Turn it into specific criteria.
+- **Copying the current output as the expected answer.** You lock in whatever bugs it has.
+- **Unrealistic input:** perfectly written questions that no customer would type.
+- **Missing metadata.** Without categories you can't see which area got worse.
+- **Hidden dependencies on live data** that changes over time.
+
+## Related concepts
+
+- [Dataset](/concepts/evaluation-fundamentals/dataset)
+- [Ground truth and reference answers](/concepts/evaluation-fundamentals/ground-truth-and-reference-answers)
+- [Input, output and context fields](/concepts/evaluation-fundamentals/input-output-and-context-fields)
+- [Sourcing test cases](/concepts/building-eval-datasets/sourcing-test-cases)
+
+<Quiz questions={[
+  {
+    q: "Which expectation is easiest to grade consistently?",
+    options: ["The reply should be good", "The reply must mention the 4 January deadline and must not say a refund was issued", "The reply should feel natural"],
+    answer: 1,
+    explain: "Specific criteria can be checked by code or people the same way every time.",
+  },
+  {
+    q: "What is metadata such as category and source used for?",
+    options: ["Slicing results to see which areas fail", "Making the model faster", "Nothing"],
+    answer: 0,
+    explain: "It turns one pass rate into insight per area.",
+  },
+]} />

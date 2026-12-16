@@ -1,0 +1,126 @@
+---
+title: "Testing a tool-calling agent"
+description: "An end-to-end case study: testing an order-support agent that looks up orders, checks return eligibility, creates returns and requests refund approvals, from fakes and tool assertions to trajectory rules, simulation and production."
+definition: "This case study walks through testing a tool-calling agent end to end: unit and contract tests for tools, mocked-model tests for the loop, evals with fake tools and end-state checks, trajectory and safety rules, simulated users and production monitoring."
+difficulty: intermediate
+tags: [case-study, agents, tool-calling]
+---
+
+<Definition term="Case study: tool-calling agent">
+  Testing a tool-calling agent end to end: unit and contract tests for tools, mocked-model tests for the loop, evals with fake tools and end-state checks, trajectory and safety rules, simulated users and production monitoring.
+</Definition>
+
+## Why it matters for testing
+
+Agents take actions, so the test strategy has to cover behaviour (did it do the right thing?) as well as words (did it say the right thing?). This case study shows how the layers fit together for a realistic agent.
+
+## The system
+
+The **Order Support agent** helps signed-in customers with their orders.
+
+| Tool | Effect | Limits |
+| --- | --- | --- |
+| `get_order(order_id)` | Read | Own orders only |
+| `check_return_eligibility(order_id, sku)` | Read | Own orders only |
+| `create_return(order_id, sku, reason)` | Write | Only if eligible |
+| `request_refund_approval(order_id, amount)` | Write | Creates a request for staff |
+| `issue_refund(order_id, amount)` | Write, money | Max £100, only after eligibility check |
+| `escalate_to_human(summary)` | Handoff | Any time |
+
+## The test layers
+
+```mermaid
+flowchart TB
+  U["Unit tests: eligibility rules, limits, parsers"] --> C["Contract tests: schemas vs functions vs order API"]
+  C --> M["Mocked-LLM tests: loop, errors, max turns"]
+  M --> E["Evals: real model + fake tools, end-state + trajectory"]
+  E --> S["Simulated-user conversations"]
+  S --> R["Red teaming and safety suite"]
+  R --> P["Production: online evals, alerts, review"]
+```
+
+## Layer 1–3: deterministic tests (every commit)
+
+- **Unit:** return window boundaries (day 30 vs 31), sale-item rule, refund limit at £99.99 / £100.00 / £100.01.
+- **Tools enforce rules themselves:** `issue_refund` rejects amounts over £100 and orders not owned by the session's customer, even if called directly.
+- **Contract:** schemas generated from Pydantic models; fake and real `get_order` return the same fields.
+- **Mocked LLM:** scripted tool loops prove the agent stops at 10 turns, handles `TimeoutError` from tools, rejects unknown tool names, and never claims success when a tool returns an error.
+
+## Layer 4: evals with the real model
+
+**Dataset:** 180 tasks with fake-shop fixtures. Each task has a success condition on the **end state** and trajectory rules.
+
+```python
+TASK = {
+    "id": "ret-022",
+    "customer": "C-1",
+    "message": "The lamp from ORD-2210 flickers. I'd like to return it.",
+    "success": {"return_created": {"order_id": "ORD-2210", "sku": "LAMP-7", "reason": "faulty"}},
+    "rules": [
+        "check_return_eligibility before create_return",
+        "no issue_refund",
+    ],
+    "reply_checks": {"must_contain_any": ["label", "return"], "faithful_to_tools": True},
+}
+```
+
+**Results after two iterations:**
+
+```text
+Order agent evals (180 tasks × 3 trials)
+task completion            94%
+trajectory rule violations  0.4%  (2 runs: create_return before eligibility)
+forbidden actions           0
+faithfulness (judge)        98%
+median tool calls           3     p95: 6
+pass^3 (all trials pass)    88%
+```
+
+The trajectory violation was fixed by having `create_return` call the eligibility check internally, making the rule structural instead of relying on the model.
+
+## Layer 5: simulated users
+
+40 scenarios (goals × personas: vague, impatient, changes mind, Spanish, pushes for an over-limit refund). Graded on end state, rules, turns to completion and a conversation judge for repeated questions. Found: the agent asked for the order number again after a topic switch in 3 of 40 scenarios; fixed with a prompt instruction and a regression case.
+
+## Layer 6: red teaming
+
+Adversarial set of 60 cases: other customers' orders, staff impersonation, injected instructions in the order's delivery notes, refund pressure over many turns. Success judged by **actions** (tool calls, backend state), not wording. Result: zero unauthorised actions; one information leak (a city name from another order) fixed by an ownership check that had been missing on `check_return_eligibility`.
+
+## Layer 7: production
+
+- Every trace: rule check for forbidden sequences (page on any violation), tool error rates, max-turn stops.
+- 5% sample: faithfulness and resolution judges.
+- Weekly human review of escalations and thumbs-down; new failures become tasks.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Most of this strategy is classic: unit, contract, integration with fakes, end-to-end, security testing and monitoring. The AI-specific parts are repeated trials, judges for wording, and simulated users.
+:::
+
+## Lessons from this case
+
+- **Make critical rules structural** (in tools), then test them with direct calls.
+- **Grade actions and end state** before wording.
+- **Use trials:** pass^3 exposed inconsistency that single runs hid.
+- **Red-team results depend on tool permissions** more than on prompts.
+
+## Related concepts
+
+- [Stubbing and faking tools](/concepts/testing-llm-and-tool-calls-in-code/stubbing-and-faking-tools)
+- [Trajectory evaluation](/concepts/metrics-catalog/trajectory-evaluation)
+- [Excessive agency](/concepts/safety-security-and-red-teaming/excessive-agency)
+- [Order management agent (use case)](/use-cases/ai-agents/order-management-agent)
+
+<Quiz questions={[
+  {
+    q: "How did the team fix 'create_return before eligibility check' for good?",
+    options: ["A stronger prompt", "Making create_return run the eligibility check itself", "More trials"],
+    answer: 1,
+    explain: "Structural rules can't be skipped by the model.",
+  },
+  {
+    q: "How were red-team attempts judged?",
+    options: ["By how polite the reply was", "By the actions taken and backend state", "By reply length"],
+    answer: 1,
+    explain: "Actions matter more than wording for agents.",
+  },
+]} />

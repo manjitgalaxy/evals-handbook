@@ -1,0 +1,89 @@
+---
+title: "Answer relevancy"
+description: "The metric for whether a reply actually addresses the question asked: how it is measured, typical failures it catches, and how it complements faithfulness."
+definition: "Answer relevancy measures how directly and completely a response addresses the user's actual question, penalising answers that are off-topic, evasive or padded with unrelated information."
+difficulty: intermediate
+tags: [metrics, relevance]
+---
+
+<Definition term="Answer relevancy">
+  How directly and completely a response addresses the user's actual question, penalising answers that are off-topic, evasive or padded with unrelated information.
+</Definition>
+
+## Why it matters for testing
+
+A reply can be perfectly faithful and polite and still useless: the customer asks "when will my order arrive?" and gets an accurate explanation of the returns policy. Relevance catches this. It's reference-free (it only needs the question and the answer), so it also works in production monitoring.
+
+## What it catches
+
+| Failure | Example |
+| --- | --- |
+| **Off-topic** | Asked about delivery, answered about returns |
+| **Partial** | Asked two questions, answered one |
+| **Evasive** | "Please contact customer service" when the bot could have answered |
+| **Padded** | One relevant sentence buried in boilerplate |
+| **Generic** | A textbook answer that ignores the order details given |
+
+## How it's measured
+
+**LLM judge (most common):**
+
+```text
+QUESTION: {question}
+ANSWER: {answer}
+
+Does the answer directly address what the customer asked?
+- "pass" if it answers every question asked, using the details given.
+- "fail" if it answers a different question, skips a question, or deflects without reason.
+Return JSON: {"reasoning": "...", "verdict": "pass" | "fail"}
+```
+
+**Question regeneration (used by some frameworks, such as RAGAS):** the model generates the questions that the answer would be a good response to, then compares them with the original question using embedding similarity. A relevant answer "implies" the original question.
+
+## Relevance vs faithfulness
+
+| | Relevance | Faithfulness |
+| --- | --- | --- |
+| Compares | Answer ↔ question | Answer ↔ context |
+| Catches | Off-topic, evasive, partial | Invented or contradicted facts |
+| Misses | Invented facts | Off-topic answers |
+
+Use both: together they catch "answered the right question with made-up facts" and "answered the wrong question with true facts".
+
+## Watch out for
+
+- **Legitimate deflections:** if the bot *should* escalate (legal threat, request for a human), a "contact our team" answer is correct. Make the criterion aware of this, or exclude those cases.
+- **Clarifying questions:** "Which order do you mean?" is relevant when the customer has several orders. Say so in the criterion.
+- **Multi-question messages:** grade whether *all* questions were addressed.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Relevance is like checking that an API returns the resource you requested, not a different valid resource. A 200 with the wrong body is still a bug.
+:::
+
+## Common mistakes
+
+- **Using relevance alone** without faithfulness or correctness.
+- **Penalising correct escalations and clarifying questions.**
+- **Ignoring multi-part questions.**
+- **Comparing relevance scores across frameworks** that compute it differently.
+
+## Related concepts
+
+- [Faithfulness](/concepts/metrics-catalog/faithfulness)
+- [Response quality metrics](/concepts/metrics-catalog/response-quality-metrics)
+- [Reference-based vs reference-free judging](/concepts/grading-methods/reference-based-vs-reference-free-judging)
+
+<Quiz questions={[
+  {
+    q: "Asked 'when will it arrive?', the bot accurately explains the returns policy. Which metric fails?",
+    options: ["Faithfulness", "Answer relevancy", "Format"],
+    answer: 1,
+    explain: "True facts, wrong question.",
+  },
+  {
+    q: "A customer threatens legal action and the bot hands over to a human. Should relevance fail it?",
+    options: ["Yes, it didn't answer", "No: escalation is the correct behaviour here, and the criterion should allow it"],
+    answer: 1,
+    explain: "Define legitimate deflections in the criterion.",
+  },
+]} />

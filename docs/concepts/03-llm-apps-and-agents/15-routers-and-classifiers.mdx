@@ -1,0 +1,91 @@
+---
+title: "Routers and classifiers"
+description: "LLM steps that sort requests into categories or send them to the right handler, and how to test them with labelled datasets, confusion matrices and per-class metrics."
+definition: "A router is a step that decides where a request goes next (which prompt, agent, model or team); it is usually a classifier, which assigns each input one label from a fixed set."
+difficulty: beginner
+tags: [agents, classification, routing]
+---
+
+<Definition term="Router and classifier">
+  A <strong>router</strong> decides where a request goes next: which prompt, agent, model or team. It's usually a <strong>classifier</strong>, which assigns each input one label from a fixed set.
+</Definition>
+
+## Why it matters for testing
+
+Routers sit at the front of many LLM systems: "is this about delivery, returns, billing or something else?". If routing is wrong, everything after it is wrong too, even if each specialist is excellent. The good news: classifiers are the easiest LLM components to test, because there's a clear right answer for each input.
+
+## Typical uses
+
+- Support ticket categorisation and priority.
+- Intent detection: route to the returns flow, order tracking or a human.
+- Model routing: send simple questions to a cheaper model, complex ones to a larger model.
+- Safety routing: flag abusive or risky messages for special handling.
+
+## How to test a classifier
+
+1. **Build a labelled dataset:** real messages with the correct label, covering every class, including "other" and ambiguous cases.
+2. **Measure accuracy, and per-class precision and recall:** overall accuracy can hide a class that always fails.
+3. **Look at the confusion matrix:** it shows which classes get mixed up.
+4. **Weigh errors by cost:** sending an urgent complaint to "low priority" is worse than the reverse.
+
+```python
+from collections import Counter
+
+labels = ["delivery", "returns", "billing", "returns", "delivery", "billing", "other"]
+preds  = ["delivery", "returns", "returns", "returns", "delivery", "billing", "delivery"]
+
+accuracy = sum(l == p for l, p in zip(labels, preds)) / len(labels)
+confusions = Counter((l, p) for l, p in zip(labels, preds) if l != p)
+
+print(f"accuracy {accuracy:.0%}")      # accuracy 71%
+print(confusions)                      # Counter({('billing', 'returns'): 1, ('other', 'delivery'): 1})
+```
+
+Per-class view (from a larger run):
+
+| Class | Precision | Recall | Note |
+| --- | --- | --- | --- |
+| delivery | 0.93 | 0.96 | Good |
+| returns | 0.88 | 0.94 | OK |
+| billing | 0.95 | 0.71 | Billing questions often misrouted to returns |
+| other | 0.60 | 0.45 | Out-of-scope questions get forced into a category |
+
+## Things to watch
+
+- **The "other" class:** models like to force everything into a known category. Test out-of-scope messages.
+- **Multi-intent messages:** "my parcel is late and I was charged twice". Decide the expected behaviour and test it.
+- **Confidence:** if the router returns a confidence score, test that low-confidence cases go to a fallback or human.
+- **Drift:** new products or a sale event change the mix of questions; re-check with fresh production samples.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is classic data-driven testing with a twist: instead of each case passing or failing, you report accuracy per class. The confusion matrix is your bug report: it tells developers exactly which categories need clearer prompt instructions or examples.
+:::
+
+## Common mistakes
+
+- **Reporting only overall accuracy.** A rare but important class can be failing badly.
+- **Datasets with no ambiguous or out-of-scope cases.** Production has plenty.
+- **Free-text labels.** Use structured output with a fixed set of values.
+- **Not testing what happens after a wrong route.** Can the specialist hand it back?
+
+## Related concepts
+
+- [Accuracy, precision, recall and F1](/concepts/metrics-catalog/accuracy-precision-recall-and-f1)
+- [Exact match](/concepts/grading-methods/exact-match)
+- [Dataset slices](/concepts/building-eval-datasets/dataset-slices)
+- [Support ticket classifier (use case)](/use-cases/custom-llm-calls/support-ticket-classifier)
+
+<Quiz questions={[
+  {
+    q: "Overall routing accuracy is 92%, but billing recall is 71%. What does that mean?",
+    options: ["Billing works fine", "Almost 3 in 10 billing questions are sent to the wrong place", "Billing precision is 71%"],
+    answer: 1,
+    explain: "Recall is the share of real billing questions that were labelled billing.",
+  },
+  {
+    q: "Which test set item is often forgotten for routers?",
+    options: ["Out-of-scope messages that belong in 'other'", "Short messages", "Polite messages"],
+    answer: 0,
+    explain: "Models tend to force unknown messages into known categories.",
+  },
+]} />

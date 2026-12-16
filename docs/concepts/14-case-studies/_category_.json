@@ -1,0 +1,11 @@
+{
+  "label": "Case studies",
+  "position": 14,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/case-studies",
+    "description": "Case studies: lessons in AI, LLM and Agent Testing Concepts."
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "label": "LLM fundamentals",
+  "position": 2,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/llm-fundamentals",
+    "description": "LLM fundamentals: lessons in AI, LLM and Agent Testing Concepts."
+  }
+}

@@ -1,0 +1,89 @@
+---
+title: "Span attributes and metadata"
+description: "The key-value data attached to traces and spans (model, prompt version, tokens, user and session IDs, environment, tags) and how good metadata makes traces searchable and comparable."
+definition: "Span attributes and trace metadata are key-value pairs attached to spans and traces, such as model name, prompt version, token counts, session ID, environment or tags, used to filter, group and compare traces."
+difficulty: intermediate
+tags: [observability, tracing, metadata]
+---
+
+<Definition term="Span attributes and metadata">
+  Key-value pairs attached to spans and traces (model name, prompt version, token counts, session ID, environment, tags) used to filter, group and compare traces.
+</Definition>
+
+## Why it matters for testing
+
+Without good metadata, a trace store is a pile of conversations. With it, you can ask useful questions: "show me thumbs-down traces from prompt v15 in production", "compare tokens per request between model A and B", "find all conversations where `issue_refund` was called for orders over £100". Metadata is what turns traces into a testing and monitoring tool.
+
+## Attributes worth recording
+
+| Attribute | Example | Lets you |
+| --- | --- | --- |
+| **Model and parameters** | `claude-sonnet-5-5`, temperature 0.2 | Compare models, catch unintended changes |
+| **Prompt version** | `support-system@v15` | Compare prompt versions in production |
+| **App version / commit** | `1.8.0`, `a1b2c3d` | Link behaviour to releases |
+| **Environment** | `prod`, `staging`, `eval` | Keep eval traffic separate |
+| **Session / thread ID** | `sess_93f…` | Group turns into conversations |
+| **Pseudonymous user ID** | hashed customer ID | Investigate one customer's issue, count affected users |
+| **Tokens and cost** | 2,140 in / 310 out, $0.008 | Cost analysis |
+| **Feature / route** | `returns`, `delivery` | Slice quality by feature |
+| **Experiment / variant** | `ab_test=prompt_v15` | A/B analysis |
+| **Tags** | `escalated`, `guardrail_hit` | Quick filtering |
+
+## Adding metadata in code
+
+Most tracing SDKs let you attach attributes when a span starts or at any time during it. With OpenTelemetry, for example:
+
+```python
+from opentelemetry import trace
+
+tracer = trace.get_tracer("shop-support")
+
+with tracer.start_as_current_span("support_chat") as span:
+    span.set_attribute("app.prompt_version", "support-system@v15")
+    span.set_attribute("app.feature", "returns")
+    span.set_attribute("session.id", "sess_93f2")
+    span.set_attribute("deployment.environment", "prod")
+```
+
+LLM tracing platforms have their own helpers (decorators, context managers or metadata arguments) that do the same thing.
+
+## Conventions matter
+
+Agree on attribute names across the team and use standard conventions where they exist (see [GenAI semantic conventions and OpenInference](/concepts/observability-and-tracing/genai-semantic-conventions-and-openinference)). `prompt_version`, `promptVersion` and `prompt.ver` in different services make filtering impossible.
+
+## Privacy
+
+Metadata gets indexed and searched, so keep it free of direct personal data: hashed or internal IDs instead of emails and names, and no payment details ever. Prompt and completion payloads need redaction rules of their own.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's like tagging test runs with build number, browser and environment so you can slice results. The same discipline makes production traces comparable across releases.
+:::
+
+## Common mistakes
+
+- **No prompt or app version,** so you can't tell which release a trace came from.
+- **Eval and production traces untagged** and mixed together.
+- **Inconsistent attribute names.**
+- **Personal data in searchable metadata.**
+
+## Related concepts
+
+- [Span](/concepts/observability-and-tracing/span)
+- [Runs, sessions and threads](/concepts/observability-and-tracing/runs-sessions-and-threads)
+- [Prompt management and versioning](/concepts/process-and-llmops/prompt-management-and-versioning)
+- [PII leakage](/concepts/safety-security-and-red-teaming/pii-leakage)
+
+<Quiz questions={[
+  {
+    q: "Which attribute lets you compare behaviour between two prompt versions in production?",
+    options: ["Latency", "Prompt version", "Span ID"],
+    answer: 1,
+    explain: "Tag every trace with the prompt version.",
+  },
+  {
+    q: "What should identify a customer in searchable trace metadata?",
+    options: ["Their email address", "A pseudonymous or hashed ID", "Their card number"],
+    answer: 1,
+    explain: "Keep direct personal data out of metadata.",
+  },
+]} />

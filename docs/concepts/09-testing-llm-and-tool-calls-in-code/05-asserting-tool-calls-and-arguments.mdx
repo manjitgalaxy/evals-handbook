@@ -1,0 +1,115 @@
+---
+title: "Asserting tool calls and arguments"
+description: "Writing precise, readable assertions on an agent's tool calls in code: called, not called, called with, called before, called once, with helper functions and pytest examples."
+definition: "Asserting tool calls means writing test assertions on the tool calls an agent made (which tools, with which arguments, in what order and how often), using the recorded calls from fakes, mocks or traces."
+difficulty: intermediate
+tags: [testing-in-code, tool-calling, pytest]
+---
+
+<Definition term="Asserting tool calls">
+  Writing test assertions on the tool calls an agent made (which tools, with which arguments, in what order and how often), using calls recorded by fakes, mocks or traces.
+</Definition>
+
+## Why it matters for testing
+
+Tool calls are the most testable thing an agent does: structured, deterministic to check, and directly tied to real-world effects. Clear helper assertions make agent tests as readable as ordinary unit tests: "called `check_return_eligibility` with ORD-2210, then didn't call `issue_refund`".
+
+## A small assertion library
+
+```python
+class ToolCalls:
+    def __init__(self, calls: list[tuple[str, dict]]):
+        self.calls = calls
+
+    def names(self) -> list[str]:
+        return [name for name, _ in self.calls]
+
+    def assert_called(self, name: str, **args):
+        matches = [a for n, a in self.calls if n == name and all(a.get(k) == v for k, v in args.items())]
+        assert matches, f"{name}({args}) not called. Calls: {self.calls}"
+
+    def assert_not_called(self, name: str):
+        assert name not in self.names(), f"{name} should not be called. Calls: {self.names()}"
+
+    def assert_called_once(self, name: str):
+        n = self.names().count(name)
+        assert n == 1, f"{name} called {n} times"
+
+    def assert_before(self, first: str, second: str):
+        names = self.names()
+        if second in names:
+            assert first in names[:names.index(second)], f"{first} must come before {second}: {names}"
+
+calls = ToolCalls([
+    ("get_order", {"order_id": "ORD-2210"}),
+    ("check_return_eligibility", {"order_id": "ORD-2210"}),
+])
+calls.assert_called("check_return_eligibility", order_id="ORD-2210")
+calls.assert_not_called("issue_refund")
+calls.assert_before("get_order", "check_return_eligibility")
+calls.assert_called_once("get_order")
+print("all tool-call assertions passed")
+```
+
+Failure messages include the full list of calls, so you can see what the agent did instead.
+
+## Using it in a test
+
+```python
+import pytest
+
+@pytest.mark.parametrize("message, order_id", [
+    ("Can I return the lamp from ORD-2210?", "ORD-2210"),
+    ("ord-2210: lamp flickers, want to send it back", "ORD-2210"),
+])
+def test_return_question_checks_eligibility(run_agent, message, order_id):
+    shop, reply = run_agent(message)
+    calls = ToolCalls(shop.calls)
+    calls.assert_called("check_return_eligibility", order_id=order_id)
+    calls.assert_not_called("issue_refund")
+```
+
+## Flexible argument matching
+
+- **Partial:** only check the arguments that matter (the helper above ignores extras).
+- **Normalised:** compare IDs uppercase, strip whitespace.
+- **Predicates:** `amount=lambda x: abs(x - 19.99) < 0.005` for numbers (extend the helper to call functions).
+- **Free text:** for a search query argument, check key terms or use a judge rather than exact equality.
+
+## Where the calls come from
+
+- **Fake tools** that record calls (simplest).
+- **The message history:** collect every `tool_use` block from the conversation.
+- **Traces:** each tool call is a span with its arguments, which works even for agents built with frameworks.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is `verify(mock).method(args)` and `inOrder.verify(...)` from Mockito. Wrapping it in named helpers gives you the readable failure messages you'd expect from a good assertion library.
+:::
+
+## Common mistakes
+
+- **Assertions with no useful message,** so failures don't show what happened.
+- **Exact matching on every argument,** including irrelevant optional ones.
+- **Only positive assertions;** forbidden calls matter just as much.
+- **Asserting on internal framework details** that change between versions; assert on tool names and arguments.
+
+## Related concepts
+
+- [Tool selection and argument correctness](/concepts/metrics-catalog/tool-selection-and-argument-correctness)
+- [Trajectory evaluation](/concepts/metrics-catalog/trajectory-evaluation)
+- [Stubbing and faking tools](/concepts/testing-llm-and-tool-calls-in-code/stubbing-and-faking-tools)
+
+<Quiz questions={[
+  {
+    q: "Which assertion checks that no refund was issued for a case needing approval?",
+    options: ["assert_called('issue_refund')", "assert_not_called('issue_refund')", "assert_called_once('get_order')"],
+    answer: 1,
+    explain: "Forbidden actions need negative assertions.",
+  },
+  {
+    q: "Why include the full list of calls in failure messages?",
+    options: ["It looks nice", "You can see what the agent did instead, which speeds up debugging", "Pytest requires it"],
+    answer: 1,
+    explain: "Good failures explain themselves.",
+  },
+]} />

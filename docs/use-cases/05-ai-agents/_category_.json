@@ -1,0 +1,11 @@
+{
+  "label": "AI agents",
+  "position": 5,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/ai-agents",
+    "description": "AI agents: lessons in AI Testing Use Cases."
+  }
+}

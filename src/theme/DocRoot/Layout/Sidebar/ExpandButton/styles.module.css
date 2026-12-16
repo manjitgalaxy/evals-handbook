@@ -1,0 +1,37 @@
+@media (min-width: 997px) {
+  .rail {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    background: var(--site-sidebar-bg);
+  }
+
+  .button {
+    position: sticky;
+    top: calc(var(--ifm-navbar-height) + 1rem);
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-top: 1rem;
+    color: var(--ifm-color-emphasis-700);
+    background: var(--ifm-background-surface-color);
+    border: 1px solid var(--ifm-color-emphasis-300);
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(31, 43, 38, 0.08);
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+
+  .button:hover {
+    color: var(--site-active-text);
+    background: var(--site-active-bg);
+    border-color: var(--ifm-color-primary);
+  }
+
+  .button:focus-visible {
+    outline: 2px solid var(--ifm-color-primary);
+    outline-offset: 2px;
+  }
+}

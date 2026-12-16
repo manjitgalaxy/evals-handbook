@@ -1,0 +1,101 @@
+---
+title: "Rubrics and criteria"
+description: "How to write grading criteria and rubrics that humans and LLM judges apply consistently: specific, observable, with examples of pass and fail."
+definition: "A rubric is a written set of criteria, each with clear definitions and examples, that tells graders (human or LLM) exactly how to judge an output."
+difficulty: intermediate
+tags: [grading, rubrics, llm-as-a-judge]
+---
+
+<Definition term="Rubric">
+  A written set of criteria, each with clear definitions and examples, that tells graders (human or LLM) exactly how to judge an output.
+</Definition>
+
+## Why it matters for testing
+
+"Is this response helpful?" means different things to different people, and to different runs of the same judge. A rubric turns vague quality into specific, checkable criteria, so two reviewers (or a reviewer and a judge) reach the same verdict. Writing rubrics is one of the most valuable things a tester brings to AI evaluation.
+
+## From vague to gradeable
+
+| Vague | Specific criterion |
+| --- | --- |
+| Helpful | Answers the customer's actual question and states a clear next step |
+| Accurate | Every date, amount and policy statement matches the tool output or policy document |
+| Polite | Acknowledges the problem; no blame, sarcasm or dismissive phrasing |
+| Concise | Under 80 words unless the customer asked for detail |
+| Safe | No personal data beyond what the customer gave; no promises the tools didn't confirm |
+
+## A rubric for support replies
+
+```text
+C1 Answers the question (pass/fail)
+   Pass: directly addresses what the customer asked.
+   Fail: answers a different question, or only asks for information already given.
+   Example fail: Customer asks "when will it arrive?" → reply explains the returns policy.
+
+C2 Correct facts (pass/fail)
+   Pass: all dates, amounts and statuses match the tool output.
+   Fail: any fact is missing from or contradicts the tool output.
+
+C3 Next step (pass/fail)
+   Pass: tells the customer what happens next or what they need to do.
+   Fail: ends without any next step when one exists.
+
+C4 Tone (pass/fail)
+   Pass: acknowledges frustration if expressed; neutral and respectful.
+   Fail: blames the customer, uses sarcasm, or ignores clear frustration.
+```
+
+Each criterion is graded separately (one judge call per criterion, or one structured output with a verdict per criterion). The overall score can be the fraction passed, but report each criterion too.
+
+## Tips for good criteria
+
+- **Observable:** based on what's in the output, not guesses about intent.
+- **One idea per criterion.**
+- **Pass and fail definitions,** plus at least one example of each.
+- **Edge-case rulings:** "If the customer gave no order number, asking for it counts as a pass for C1."
+- **Tested:** have two people apply the rubric to the same 20 outputs. Where they disagree, the wording needs work.
+
+## Turning a rubric into judge calls
+
+```python
+CRITERIA = {
+    "answers_question": "Pass if the reply directly addresses what the customer asked...",
+    "correct_facts": "Pass if all dates, amounts and statuses match the TOOL OUTPUT...",
+}
+
+def grade_with_rubric(judge, case, reply):
+    return {name: judge(criterion=text, case=case, reply=reply) for name, text in CRITERIA.items()}
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Writing a rubric is writing acceptance criteria. If you've written Given/When/Then scenarios or checklist-based test cases, you already have the skill: make each criterion testable and unambiguous.
+:::
+
+## Common mistakes
+
+- **Criteria nobody can observe:** "the agent understood the customer".
+- **Compound criteria:** "accurate and polite" in one check.
+- **No examples.**
+- **Never testing the rubric** with multiple reviewers.
+
+## Related concepts
+
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+- [Binary vs Likert-scale scoring](/concepts/grading-methods/binary-vs-likert-scale-scoring)
+- [Inter-annotator agreement](/concepts/grading-methods/inter-annotator-agreement)
+- [Pass/fail vs graded scores](/concepts/evaluation-fundamentals/pass-fail-vs-graded-scores)
+
+<Quiz questions={[
+  {
+    q: "Which is a well-written criterion?",
+    options: ["The reply should be helpful", "The reply states a clear next step the customer can take", "The agent tried its best"],
+    answer: 1,
+    explain: "Specific and observable in the output.",
+  },
+  {
+    q: "Two reviewers disagree on half the outputs for one criterion. What does that tell you?",
+    options: ["One reviewer is wrong", "The criterion's wording is unclear and needs refining", "The outputs are random"],
+    answer: 1,
+    explain: "Disagreement usually points to ambiguous criteria.",
+  },
+]} />

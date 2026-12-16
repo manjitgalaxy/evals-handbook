@@ -1,0 +1,105 @@
+---
+title: "Dicts"
+description: "Python dictionaries for test cases, JSON and API responses: reading keys safely with get(), updating, looping and dict comprehensions."
+definition: "A dict is a collection of key-value pairs, like a JavaScript object or a Java HashMap; JSON and LLM API responses become dicts in Python."
+difficulty: beginner
+tags: [python, basics, collections]
+---
+
+<Definition term="Dict (dictionary)">
+  A collection of key-value pairs, like a JavaScript object or a Java <code>HashMap</code>. JSON and LLM API responses become dicts in Python.
+</Definition>
+
+## Why it matters for testing
+
+A test case is a dict. Parsed JSON from the model is a dict. A tool call's arguments are a dict. Reading fields safely from these, especially when the model may leave a field out, is a daily task in AI testing.
+
+## Creating and reading dicts
+
+```python
+test_case = {
+    "id": "TC-001",
+    "input": "Where is my order ORD-1042?",
+    "expected_tool": "get_order",
+    "must_contain": ["ORD-1042", "shipped"],
+}
+
+test_case["input"]                 # 'Where is my order ORD-1042?'
+test_case.get("timeout", 30)       # safe read with a default: 30
+"expected_tool" in test_case       # True (checks keys)
+```
+
+`test_case["timeout"]` would raise a `KeyError` because the key doesn't exist. **Use `.get()` when reading fields from model output**: the model may leave a field out, and `["key"]` would crash your test with an unhelpful error.
+
+## Changing dicts
+
+```python
+test_case["priority"] = "high"     # add or update a key
+del test_case["priority"]          # remove a key
+test_case.update({"tags": ["orders"], "timeout": 10})   # merge several keys
+merged = {**test_case, "id": "TC-002"}                  # copy with changes
+```
+
+## Looping
+
+```python
+for key, value in test_case.items():
+    print(key, "->", value)
+
+list(test_case.keys())      # ['id', 'input', ...]
+list(test_case.values())
+```
+
+## Nested data
+
+API responses are often dicts inside lists inside dicts:
+
+```python
+response = {
+    "order": {"id": "ORD-1042", "items": [{"sku": "MUG-1", "qty": 2}]},
+    "status": "shipped",
+}
+
+response["order"]["items"][0]["qty"]                    # 2
+response.get("order", {}).get("tracking", "missing")    # 'missing'
+```
+
+## Dict comprehensions
+
+```python
+results = [{"id": "TC-001", "latency": 1.2}, {"id": "TC-002", "latency": 3.8}]
+latency_by_id = {r["id"]: r["latency"] for r in results}
+# {'TC-001': 1.2, 'TC-002': 3.8}
+```
+
+:::tip[For testers coming from Java / JavaScript]
+A dict is `Map<String, Object>` or a JS object, but you always use `d["key"]`, never `d.key`. `.get("key", default)` is like `map.getOrDefault()` or JavaScript's `obj.key ?? default`.
+:::
+
+## Common mistakes
+
+- **`KeyError` on model output.** Use `.get()` and then assert on the value, so the failure message explains what was missing.
+- **Using `d.key` syntax.** That is an `AttributeError` in Python. Use `d["key"]`.
+- **Assuming key order means anything for equality.** Two dicts with the same keys and values are equal regardless of order, which is usually what you want in tests.
+- **Mutating a shared dict.** Copy test data (`dict(case)` or `{**case}`) before changing it inside a test.
+
+## Related lessons
+
+- [Lists](/python/python-basics/lists)
+- [Files: pathlib, JSON, JSONL and CSV](/python/working-with-data/files-pathlib-json-jsonl-and-csv)
+- [Type hints and Pydantic](/python/python-for-llm-testing/type-hints-and-pydantic)
+
+<Quiz questions={[
+  {
+    q: "The model's JSON sometimes has no \"reason\" field. Which read won't crash?",
+    options: ["data[\"reason\"]", "data.get(\"reason\")", "data.reason"],
+    answer: 1,
+    explain: ".get() returns None (or your default) when the key is missing.",
+  },
+  {
+    q: "What does \"id\" in test_case check?",
+    options: ["Whether any value equals \"id\"", "Whether the key \"id\" exists", "Whether test_case is a string"],
+    answer: 1,
+    explain: "in on a dict checks its keys.",
+  },
+]} />

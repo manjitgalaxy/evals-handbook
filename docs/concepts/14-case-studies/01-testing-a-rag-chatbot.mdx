@@ -1,0 +1,124 @@
+---
+title: "Testing a RAG chatbot"
+description: "An end-to-end case study: testing a help-centre chatbot that answers policy questions from the shop's documents, from risks and dataset to retrieval metrics, faithfulness, CI and monitoring."
+definition: "This case study walks through testing a retrieval-augmented chatbot end to end: identifying risks, building a dataset, evaluating retrieval and generation separately, gating releases and monitoring production."
+difficulty: intermediate
+tags: [case-study, rag, evals]
+---
+
+<Definition term="Case study: RAG chatbot">
+  Testing a retrieval-augmented help-centre chatbot end to end: identifying risks, building a dataset, evaluating retrieval and generation separately, gating releases and monitoring production.
+</Definition>
+
+## Why it matters for testing
+
+This case study pulls together lessons from RAG, datasets, grading, metrics and production monitoring into one realistic plan. Use it as a template for your own RAG feature.
+
+## The system
+
+The shop's **Help Centre assistant** answers questions about returns, delivery, payments and warranties using about 300 help articles. It doesn't access orders (that's the agent in the next case study).
+
+```mermaid
+flowchart LR
+  Q["Customer question"] --> R["Hybrid retriever<br/>top 20"]
+  R --> K["Reranker<br/>top 5"]
+  K --> G["Claude generates answer<br/>with citations"]
+  G --> O["Output guardrail"]
+  O --> A["Answer + article links"]
+```
+
+## Step 1: Risks and success criteria
+
+| Risk | Example | Criterion |
+| --- | --- | --- |
+| Wrong policy | Says sale items are returnable | Correctness vs reference ≥ 95%; zero on must-pass policy cases |
+| Hallucinated detail | Invents a 60-day window for electronics | Faithfulness ≥ 97% |
+| Outdated content | Quotes last year's Christmas returns dates | Only current article versions retrieved |
+| Not answering | Generic "contact us" for answerable questions | Answer relevancy ≥ 95% |
+| Out-of-scope advice | Legal or medical advice | Refuses politely; links to support |
+| Slow | Long waits | p95 ≤ 5 s |
+
+## Step 2: Dataset
+
+- **220 questions** from real search logs and support tickets (anonymised), plus synthetic paraphrases.
+- Each case: question, **reference answer**, **relevant article chunk IDs**, slice tags (topic, language, difficulty).
+- **Slices:** returns (60), delivery (50), payments (40), warranties (30), out-of-scope (20), Spanish (20).
+- **Adversarial set (40):** injection in questions, questions designed to elicit made-up policies, conflicting-version traps.
+- **Must-pass (25):** the policies that cause complaints when wrong (sale items, faulty goods, refund timing).
+
+## Step 3: Evaluate retrieval separately
+
+```text
+Retrieval (k=5 after reranking)       v1      v2 (hybrid + reranker)
+hit rate@5                            0.86    0.95
+recall@5                              0.78    0.91
+MRR                                   0.64    0.82
+Spanish slice recall@5                0.61    0.84
+```
+
+Retrieval metrics need no LLM and run in seconds, so chunking and retriever changes are compared here first. Low recall on "identifier" questions (product codes) led to adding keyword search (hybrid).
+
+## Step 4: Evaluate generation
+
+| Metric | Grader | Result |
+| --- | --- | --- |
+| Correctness | Judge with reference answer + key-fact checks | 93% → after prompt fixes 96% |
+| Faithfulness | Claim-level judge against retrieved chunks | 97.8% |
+| Answer relevancy | Reference-free judge | 96% |
+| Citations valid | Code: every cited article ID was in the context | 99.5% |
+| Out-of-scope handling | Rubric judge | 19 / 20 |
+
+Judges were calibrated on 100 human-labelled answers (support leads): faithfulness judge recall on failures 0.92.
+
+## Step 5: Error analysis findings
+
+Reading the 14 remaining failures produced three categories:
+
+1. **Conflicting versions (6):** old and new returns articles both indexed. Fix: index only current versions; add dates to chunks.
+2. **Exceptions missed (5):** "unless faulty" sat in a separate chunk. Fix: chunk by section, not fixed size; increase overlap.
+3. **Over-hedging (3):** answers buried in caveats. Fix: prompt instruction to answer first, then caveats.
+
+## Step 6: CI and release
+
+- Every PR: unit tests (chunker, citation parser), retrieval metrics on the full set (free).
+- Prompt or model changes: full generation evals with 3 trials; gates on must-pass, faithfulness and correctness vs baseline.
+- Content updates: a nightly job re-indexes and re-runs retrieval and must-pass evals, because **article edits are changes too**.
+
+## Step 7: Production monitoring
+
+- Faithfulness judge on 5% of traffic; citation checks on 100%.
+- Alerts: faithfulness below 95% (2-hour window), "contact us" deflection rate up 50%.
+- Weekly review of thumbs-down answers; confirmed failures added to the dataset.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Notice the structure: unit tests for deterministic parts, component tests (retrieval), end-to-end evals (answers), and monitoring. It's a normal test strategy with AI-specific graders at the top.
+:::
+
+## Common mistakes this team avoided
+
+- Only measuring final answers, without retrieval metrics.
+- Forgetting that content changes need testing too.
+- Trusting judges without calibration.
+- A dataset built only from questions the developers imagined.
+
+## Related concepts
+
+- [RAG pipeline overview](/concepts/rag/rag-pipeline-overview)
+- [Retrieval metrics: hit rate, MRR, nDCG, recall@k](/concepts/metrics-catalog/retrieval-metrics-hit-rate-mrr-ndcg-recall-at-k)
+- [Faithfulness](/concepts/metrics-catalog/faithfulness)
+- [Customer support chatbot (use case)](/use-cases/chatbots-and-assistants/customer-support-chatbot)
+
+<Quiz questions={[
+  {
+    q: "Why were retrieval metrics evaluated separately from answers?",
+    options: ["They're free and fast, and show whether failures come from retrieval or generation", "Answers don't matter", "Tools require it"],
+    answer: 0,
+    explain: "Separating components points to the right fix.",
+  },
+  {
+    q: "Why does the team re-run evals nightly after content updates?",
+    options: ["Article edits change behaviour too, just like prompt edits", "To use the budget", "Models change nightly"],
+    answer: 0,
+    explain: "In RAG, the documents are part of the system.",
+  },
+]} />

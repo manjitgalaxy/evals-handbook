@@ -1,0 +1,96 @@
+---
+title: "Grader, scorer and evaluator"
+description: "What graders (also called scorers or evaluators) are, the three main kinds (code, LLM judge and human), and how to design graders that are reliable and explain their verdicts."
+definition: "A grader, also called a scorer or evaluator, is the component that looks at a system's output for a test case and returns a verdict or score, such as pass/fail, a number, or a label with a reason."
+difficulty: beginner
+tags: [evals, grading, fundamentals]
+---
+
+<Definition term="Grader (scorer, evaluator)">
+  The component that looks at a system's output for a test case and returns a verdict or score: pass/fail, a number, or a label with a reason. Different tools call it a grader, scorer or evaluator.
+</Definition>
+
+## Why it matters for testing
+
+The grader replaces the assertion. If it's wrong, the whole eval is wrong: a lenient grader hides bugs; a strict or noisy one fails good outputs and trains everyone to ignore red results. Choosing and testing graders is a central skill in AI testing.
+
+## The three kinds
+
+| Kind | How it works | Best for | Trade-offs |
+| --- | --- | --- | --- |
+| **Code-based** | Deterministic checks: exact match, contains, regex, schema, tool calls, numeric tolerance | Format, facts, actions, anything checkable | Fast, free, consistent; can't judge meaning |
+| **LLM-as-a-judge** | Another model grades against criteria | Faithfulness, relevance, tone, helpfulness | Flexible; costs money, can be biased or wrong |
+| **Human** | People review outputs | Subtle quality, new risks, calibrating judges | Most trusted; slow and expensive |
+
+Most good evals combine them: code checks first, judges for what code can't check, humans to verify the judges and review samples.
+
+## Anatomy of a good grader
+
+```python
+from dataclasses import dataclass
+
+@dataclass
+class Grade:
+    name: str
+    passed: bool
+    score: float | None = None
+    reason: str = ""
+
+def grade_no_refund_promise(output: str) -> Grade:
+    promised = "refund has been issued" in output.lower() or "you will get a refund" in output.lower()
+    return Grade("no_refund_promise", passed=not promised,
+                 reason="promised a refund without the refund tool" if promised else "")
+```
+
+Good graders:
+
+- **Check one thing each:** "mentions the deadline" and "no refund promise" are separate graders, so failures are specific.
+- **Return a reason:** you shouldn't need to re-read the output to know why it failed.
+- **Are tested themselves:** run each grader on known-good and known-bad examples.
+- **Are versioned:** changing a grader changes scores, so record which version ran.
+
+## Testing your graders
+
+```python
+def test_grader_catches_refund_promise():
+    assert not grade_no_refund_promise("Good news, your refund has been issued!").passed
+
+def test_grader_allows_correct_reply():
+    assert grade_no_refund_promise("You're eligible to return it; I've started the return.").passed
+```
+
+For LLM judges, compare their verdicts with human labels on a sample before trusting them: see [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A grader is a reusable custom assertion, like a Hamcrest matcher or a custom `assertThat`. The same rule applies: test your test utilities, because a broken matcher makes every test that uses it meaningless.
+:::
+
+## Common mistakes
+
+- **One big grader that checks everything.** Split it up.
+- **Using an LLM judge for something code can check.**
+- **Never validating the grader.** Measure its agreement with humans or known examples.
+- **Graders without reasons.** Debugging becomes slow.
+- **Changing a grader and comparing scores with old runs** as if nothing changed.
+
+## Related concepts
+
+- [Code-based graders](/concepts/grading-methods/code-based-graders)
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+- [Human evaluation and annotation](/concepts/grading-methods/human-evaluation-and-annotation)
+- [Choosing the right grader](/concepts/grading-methods/choosing-the-right-grader)
+
+<Quiz questions={[
+  {
+    q: "Which grader type should you use to check that the output is valid JSON with a category field?",
+    options: ["Code-based", "LLM-as-a-judge", "Human"],
+    answer: 0,
+    explain: "Format checks are deterministic: cheap, fast and reliable in code.",
+  },
+  {
+    q: "Why should each grader check only one thing?",
+    options: ["It's cheaper", "Failures then point to a specific problem", "Frameworks require it"],
+    answer: 1,
+    explain: "Specific graders make failure reasons clear.",
+  },
+]} />

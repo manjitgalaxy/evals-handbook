@@ -1,0 +1,101 @@
+---
+title: "BLEU, ROUGE, METEOR and Levenshtein"
+description: "Classic text-overlap metrics: what BLEU, ROUGE, METEOR and edit distance measure, where they're still useful, and why they're weak graders for LLM answers."
+definition: "BLEU, ROUGE and METEOR score how much an output's words and phrases overlap with a reference text; Levenshtein (edit) distance counts the character edits needed to turn one string into another."
+difficulty: intermediate
+tags: [grading, metrics, nlp]
+---
+
+<Definition term="Overlap metrics and edit distance">
+  <strong>BLEU</strong>, <strong>ROUGE</strong> and <strong>METEOR</strong> score how much an output's words and phrases overlap with a reference text. <strong>Levenshtein</strong> (edit) distance counts the character edits needed to turn one string into another.
+</Definition>
+
+## Why it matters for testing
+
+You'll see these metrics in older papers, translation and summarisation work, and some eval frameworks. They're cheap and deterministic, which is attractive. But they measure *word overlap*, not meaning or correctness, so they can score a wrong answer higher than a correct one that uses different words. Know what they measure before relying on them.
+
+## What each measures
+
+| Metric | Measures | Originally for |
+| --- | --- | --- |
+| **BLEU** | Precision of word n-grams in the output that also appear in the reference | Machine translation |
+| **ROUGE** (ROUGE-1, -2, -L) | Recall of reference n-grams (or longest common subsequence) found in the output | Summarisation |
+| **METEOR** | Word matches including stems and synonyms, with an order penalty | Translation |
+| **Levenshtein distance** | Minimum insertions, deletions and substitutions between two strings | Spelling, fuzzy matching |
+
+## The core problem
+
+```text
+Reference:  "You can return the lamp until 4 January."
+Output A:   "You can return the lamp until 4 February."   ← wrong date
+Output B:   "The deadline for sending the lamp back is 4 January."  ← correct
+
+Word overlap: A scores much higher than B.
+```
+
+Overlap metrics reward copying the reference's wording. A one-word factual error barely changes the score; a correct paraphrase is penalised.
+
+## Levenshtein in practice
+
+Edit distance is useful for **short strings** where small typos should be tolerated:
+
+```python
+def levenshtein(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+print(levenshtein("Sam Patel", "Sam Patell"))   # 1  (typo-tolerant name match)
+print(levenshtein("ORD-1042", "ORD-1024"))      # 2  (but a different order!)
+```
+
+The second line shows the danger: a small distance can still mean a completely different ID. Never use fuzzy matching for identifiers, amounts or dates.
+
+## Where they're still useful
+
+- **Tracking drift** in highly templated outputs (does today's generated email still look like the approved template?).
+- **Fuzzy matching of names or short extracted fields** where typos are acceptable.
+- **Translation or summarisation research** where comparisons with published numbers are needed.
+- **A cheap first filter** before more expensive graders, with care.
+
+## Better options for LLM answers
+
+- Key-fact contains checks for required information.
+- Semantic similarity for meaning (with caution).
+- LLM-as-a-judge with a reference answer for correctness and completeness.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Overlap metrics are like visual-diff tools that compare pixels: good at spotting that something changed, poor at telling whether the change matters. A one-character change can be critical; a full rewording can be harmless.
+:::
+
+## Common mistakes
+
+- **Using BLEU or ROUGE as the main quality metric for chatbot answers.**
+- **Fuzzy matching identifiers or amounts.**
+- **Comparing scores across different references or tokenisation settings.**
+- **Treating a higher ROUGE score as "more correct".**
+
+## Related concepts
+
+- [Semantic similarity and BERTScore](/concepts/grading-methods/semantic-similarity-and-bertscore)
+- [Exact match](/concepts/grading-methods/exact-match)
+- [Reference-based vs reference-free judging](/concepts/grading-methods/reference-based-vs-reference-free-judging)
+
+<Quiz questions={[
+  {
+    q: "Why can BLEU score a wrong answer higher than a correct one?",
+    options: ["It measures word overlap, not meaning or correctness", "It's random", "It only works in French"],
+    answer: 0,
+    explain: "Copying the reference's words is rewarded even when a key fact is wrong.",
+  },
+  {
+    q: "ORD-1042 and ORD-1024 have an edit distance of 2. Should a fuzzy match accept them as the same?",
+    options: ["Yes, they're close", "No: identifiers must match exactly"],
+    answer: 1,
+    explain: "Small edit distances can still mean different orders.",
+  },
+]} />

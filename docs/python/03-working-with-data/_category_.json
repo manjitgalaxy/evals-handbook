@@ -1,0 +1,11 @@
+{
+  "label": "Working with data",
+  "position": 3,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/working-with-data",
+    "description": "Working with data: lessons in Python for AI Testing."
+  }
+}

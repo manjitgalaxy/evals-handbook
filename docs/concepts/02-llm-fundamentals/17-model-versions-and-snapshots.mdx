@@ -1,0 +1,82 @@
+---
+title: "Model versions and snapshots"
+description: "Model names, pinned snapshots and moving aliases, why model upgrades cause regressions, and how to test a model change safely."
+definition: "A model snapshot is a fixed, versioned release of a model whose behaviour doesn't change; an alias is a name that can be moved to a newer snapshot over time."
+difficulty: beginner
+tags: [llm, versions, regression]
+---
+
+<Definition term="Model snapshot">
+  A fixed, versioned release of a model whose behaviour doesn't change. An <strong>alias</strong> is a name that can point to a newer snapshot over time.
+</Definition>
+
+## Why it matters for testing
+
+Changing the model is like swapping a core library for a new major version: some things get better, some break, and you won't know which until you test. Model upgrades are one of the most common causes of regressions in LLM products. Moving aliases can even change behaviour with no deploy at all. Knowing exactly which model ran is also essential for reproducing bugs.
+
+## Names you'll see
+
+- **Model families and sizes:** larger models are usually more capable but slower and more expensive; smaller ones (for example `claude-haiku-5-5` compared with `claude-sonnet-5-5`) are faster and cheaper.
+- **Snapshots:** an exact, fixed version identifier.
+- **Aliases:** a convenient name that may be updated to point at a newer snapshot.
+- **Deprecation:** old snapshots are eventually retired, so upgrades can't be postponed forever.
+
+## Safe practice
+
+1. **Pin the model** in production config and in tests.
+2. **Log the model ID** with every request and every eval run.
+3. **Treat a model change as a release:** run the full eval suite on the old and new model, compare case by case.
+4. **Look beyond the pass rate:** latency, cost, output length, tool-calling style and refusal rate all change between models.
+5. **Re-tune prompts if needed:** prompts that were tuned for one model may need adjusting for another.
+
+```python
+results_old = run_evals(model="claude-sonnet-5-5")
+results_new = run_evals(model="claude-sonnet-next")    # candidate model
+
+compare(results_old, results_new)
+# pass rate 91% -> 93%, but 6 cases newly failing (all refund edge cases),
+# avg output tokens +35%, p95 latency -0.8 s
+```
+
+## What typically changes between models
+
+| Area | Example |
+| --- | --- |
+| Wording and length | Replies get longer or more formal |
+| Instruction following | A rule that was obeyed is now ignored, or the reverse |
+| Tool use | Calls tools more eagerly, or in a different order |
+| Format | Slightly different JSON or markdown habits |
+| Refusals | More or less cautious on borderline requests |
+| Cost and speed | Different prices, latency and token usage |
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's like upgrading a browser version in your Selenium grid, or a major dependency: you run the full regression suite and compare. The model ID belongs in your test report header, just like the build number.
+:::
+
+## Common mistakes
+
+- **Using a moving alias in production or evals.** Behaviour changes silently.
+- **Comparing only overall pass rates.** Look at which cases changed.
+- **Not logging the model ID.** You can't reproduce an old bug if you don't know what ran.
+- **Forgetting graders.** If your LLM judge's model changes, your scores can shift even when the product didn't change.
+
+## Related concepts
+
+- [Regression testing prompt and model changes](/concepts/process-and-llmops/regression-testing-prompt-and-model-changes)
+- [Comparing experiments](/concepts/process-and-llmops/comparing-experiments)
+- [Determinism and non-determinism](/concepts/llm-fundamentals/determinism-and-non-determinism)
+
+<Quiz questions={[
+  {
+    q: "Why pin a model snapshot in production?",
+    options: ["It's cheaper", "So behaviour doesn't change without a deliberate, tested upgrade", "Aliases are slower"],
+    answer: 1,
+    explain: "Pinned snapshots make behaviour stable and reproducible.",
+  },
+  {
+    q: "A new model raises the pass rate from 91% to 93%. Is it safe to switch?",
+    options: ["Yes, it's better", "Check which cases newly fail, plus cost, latency and output changes first"],
+    answer: 1,
+    explain: "Aggregate improvements can hide new failures in important cases.",
+  },
+]} />

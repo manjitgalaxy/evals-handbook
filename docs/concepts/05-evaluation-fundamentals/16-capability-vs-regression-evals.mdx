@@ -1,0 +1,82 @@
+---
+title: "Capability vs regression evals"
+description: "Capability evals measure how far a system can go on hard tasks; regression evals make sure things that already work keep working. Why you need both, with different expectations."
+definition: "A capability eval measures what a system can do on challenging tasks, where a pass rate well below 100% is expected; a regression eval checks that behaviour that already works keeps working, where near-100% is expected."
+difficulty: intermediate
+tags: [evals, strategy, regression]
+---
+
+<Definition term="Capability vs regression evals">
+  A <strong>capability eval</strong> measures what a system can do on challenging tasks, where a pass rate well below 100% is expected. A <strong>regression eval</strong> checks that behaviour that already works keeps working, where close to 100% is expected.
+</Definition>
+
+## Why it matters for testing
+
+Mixing hard aspirational cases with must-pass cases in one dataset creates confusion: a score of 82% might mean "something broke" or "we added harder cases". Keeping the two kinds apart gives each a clear purpose. Regression evals protect what customers rely on today; capability evals show progress on what you want the system to do tomorrow.
+
+## Side by side
+
+| | Capability eval | Regression eval |
+| --- | --- | --- |
+| **Question** | "How good is it at hard things?" | "Did we break anything?" |
+| **Expected pass rate** | Often 30–80%, rising over time | Near 100% |
+| **Contents** | Hard, ambiguous, multi-step, new feature cases | Cases that pass today, plus fixed bugs |
+| **A drop means** | Maybe harder cases were added, maybe a real loss | Something broke: investigate |
+| **Used for** | Choosing models, guiding improvements | Release gates in CI |
+
+## How cases move between them
+
+```text
+New hard case (capability set)  →  system improves, passes reliably
+                                →  move it to the regression set
+                                →  now it must keep passing
+```
+
+A healthy capability set is never "solved"; when it gets easy, add harder cases. A healthy regression set keeps growing as features and bug fixes accumulate.
+
+## Example for a support agent
+
+**Regression set (must pass):**
+
+- Look up order status for a valid order ID.
+- Refuse to refund without checking eligibility.
+- Escalate when the customer asks for a human.
+- The 23 bugs fixed last quarter.
+
+**Capability set (stretch):**
+
+- Handle three different order problems in one message.
+- Resolve a dispute where tool data conflicts with the customer's story.
+- Manage a 40-turn conversation with topic changes.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Regression evals are your regression pack: green is the expectation, red blocks the release. Capability evals are more like exploratory or acceptance testing for features still in progress, where you track progress rather than gate on it.
+:::
+
+## Common mistakes
+
+- **One mixed dataset.** You can't tell regressions from new difficulty.
+- **Gating releases on capability scores.** A stretch goal shouldn't block a release unless it dropped.
+- **Never promoting cases.** Solved capability cases should become regression cases.
+- **A regression set that never grows.** Add every fixed bug.
+
+## Related concepts
+
+- [Regression testing prompt and model changes](/concepts/process-and-llmops/regression-testing-prompt-and-model-changes)
+- [Golden dataset](/concepts/evaluation-fundamentals/golden-dataset)
+- [Eval-driven development](/concepts/evaluation-fundamentals/eval-driven-development)
+
+<Quiz questions={[
+  {
+    q: "The regression eval drops from 99% to 94%. What should you assume?",
+    options: ["Harder cases were added", "Something broke and needs investigating", "Normal noise, ignore it"],
+    answer: 1,
+    explain: "Regression sets are expected to stay near 100%.",
+  },
+  {
+    q: "A capability case now passes reliably. What should you do with it?",
+    options: ["Delete it", "Move it to the regression set", "Make it harder"],
+    answer: 1,
+    explain: "Once it works, protect it from regressing.",
+  },
+]} />

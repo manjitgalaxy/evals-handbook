@@ -1,0 +1,94 @@
+---
+title: "Parallel tool calls and tool choice"
+description: "When models call several tools in one turn, how tool_choice forces or forbids tool use, and what to test for each."
+definition: "Parallel tool calls are several tool calls returned in one model turn; tool choice is the setting that lets you let the model decide, force it to use any tool, force a specific tool, or forbid tools."
+difficulty: intermediate
+tags: [agents, tool-calling]
+---
+
+<Definition term="Parallel tool calls and tool choice">
+  <strong>Parallel tool calls</strong> are several tool calls returned in one model turn. <strong>Tool choice</strong> is the setting that lets the model decide, forces it to use a tool (any, or a specific one), or forbids tools.
+</Definition>
+
+## Why it matters for testing
+
+Parallel calls make agents faster ("check both orders at once") but add ordering and pairing bugs. Tool choice settings change behaviour completely: forcing a tool is a common way to get structured output, while letting the model decide means you must test when it *doesn't* call a tool. Both are configuration that your tests must match.
+
+## Parallel tool calls
+
+"Where are my orders ORD-1042 and ORD-2210?" can produce two calls in one turn:
+
+```json
+[
+  {"type": "tool_use", "id": "toolu_A", "name": "get_order", "input": {"order_id": "ORD-1042"}},
+  {"type": "tool_use", "id": "toolu_B", "name": "get_order", "input": {"order_id": "ORD-2210"}}
+]
+```
+
+Your code runs both (possibly at the same time) and returns two results, each with the matching `tool_use_id`.
+
+What to test:
+
+- Each result is paired with the right call ID (swap bugs put ORD-2210's status under ORD-1042).
+- Both orders appear correctly in the final answer.
+- Independent calls are made in parallel when that's expected (fewer turns, lower latency).
+- **Dependent** calls are *not* parallel: you can't issue a refund in the same turn as checking eligibility, because the refund depends on the result.
+- One call failing doesn't break the other.
+
+## Tool choice settings
+
+| Setting (Anthropic API) | Behaviour | Typical use |
+| --- | --- | --- |
+| `{"type": "auto"}` (default) | Model decides whether to call tools | Normal agents |
+| `{"type": "any"}` | Must call some tool | When a tool call is always required |
+| `{"type": "tool", "name": "classify_ticket"}` | Must call this tool | Structured output via a tool |
+| `{"type": "none"}` | No tools | Final answer turns, plain replies |
+
+Other providers have similar options with different names.
+
+```python
+response = client.messages.create(
+    model="claude-sonnet-5-5", max_tokens=300,
+    tools=[classify_ticket_tool],
+    tool_choice={"type": "tool", "name": "classify_ticket"},   # always returns structured data
+    messages=[{"role": "user", "content": ticket_text}],
+)
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Parallel calls are like concurrent requests from a client: test pairing, partial failure and ordering assumptions. Tool choice is a feature flag on the request; make sure your evals use the same value as production.
+:::
+
+## What to test for tool choice
+
+- With `auto`: questions that need no tool ("what are your opening hours?" if the answer is in the prompt) produce no tool call, and questions that need one do.
+- With a forced tool: the arguments are still correct; forcing guarantees a call, not good content.
+- That production and eval configs use the same setting.
+
+## Common mistakes
+
+- **Assuming one tool call per turn.** Code that reads only the first `tool_use` block silently drops the others.
+- **Mismatched result IDs** in parallel calls.
+- **Parallelising dependent steps.** Some actions must wait for earlier results.
+- **Testing with a forced tool when production uses auto.** You'll never see "didn't call a tool" failures.
+
+## Related concepts
+
+- [Tool calls and tool results](/concepts/llm-apps-and-agents/tool-calls-and-tool-results)
+- [Structured output and JSON mode](/concepts/llm-fundamentals/structured-output-and-json-mode)
+- [Asserting tool calls and arguments](/concepts/testing-llm-and-tool-calls-in-code/asserting-tool-calls-and-arguments)
+
+<Quiz questions={[
+  {
+    q: "Your code only processes response.content's first tool_use block. What bug can this cause?",
+    options: ["Parallel tool calls after the first are silently ignored", "Slower responses", "None"],
+    answer: 0,
+    explain: "Loop over all tool_use blocks.",
+  },
+  {
+    q: "Which tool choice guarantees the model calls classify_ticket?",
+    options: ["auto", "A specific tool choice naming classify_ticket", "none"],
+    answer: 1,
+    explain: "Forcing a named tool guarantees the call, though not correct arguments.",
+  },
+]} />

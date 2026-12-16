@@ -1,0 +1,104 @@
+---
+title: "Context precision and context recall"
+description: "Two RAG retrieval metrics: how much of the retrieved context is relevant (precision) and how much of the needed information was retrieved (recall), with examples and how to compute them."
+definition: "Context precision measures how much of the retrieved context is actually relevant to the question (and whether relevant chunks are ranked first); context recall measures how much of the information needed for the correct answer was retrieved."
+difficulty: intermediate
+tags: [metrics, rag, retrieval]
+---
+
+<Definition term="Context precision and context recall">
+  <strong>Context precision</strong>: how much of the retrieved context is relevant to the question, and whether relevant chunks come first. <strong>Context recall</strong>: how much of the information needed for the correct answer was retrieved.
+</Definition>
+
+## Why it matters for testing
+
+These metrics evaluate the retrieval half of RAG on its own. If context recall is low, the model never had the facts it needed, so no prompt change will help. If context precision is low, the model has to dig the right facts out of noise, which raises cost and the risk of confusion. Measuring both tells you whether to work on retrieval or on generation.
+
+## Context recall
+
+"Did we retrieve everything needed?" Usually computed by splitting the **reference answer** into facts and checking whether each is supported by the retrieved context.
+
+```text
+Question:   Can I return sale shoes I wore once?
+Reference:  Sale items can't be returned unless faulty. Worn items can't be returned.
+
+Facts needed                            In retrieved context?
+Sale items not returnable unless faulty   yes (chunk returns#5)
+Worn items not returnable                 no  (chunk returns#7 not retrieved)
+
+Context recall = 1 / 2 = 0.5
+```
+
+With labelled relevant chunk IDs, you can also compute recall directly: relevant chunks retrieved ÷ all relevant chunks.
+
+## Context precision
+
+"Is what we retrieved relevant, and is the relevant part at the top?" With 5 retrieved chunks, of which 2 are relevant:
+
+```python
+def precision_at_k(relevance: list[bool], k: int) -> float:
+    return sum(relevance[:k]) / k
+
+def average_precision(relevance: list[bool]) -> float:
+    """Rewards relevant chunks ranked early (as in RAGAS-style context precision)."""
+    hits, total = 0, 0.0
+    for i, rel in enumerate(relevance, start=1):
+        if rel:
+            hits += 1
+            total += hits / i
+    return total / hits if hits else 0.0
+
+ranked = [True, False, True, False, False]     # relevance of retrieved chunks, in rank order
+print(precision_at_k(ranked, 5))               # 0.4
+print(round(average_precision(ranked), 3))     # 0.833
+print(round(average_precision([False, False, True, False, True]), 3))   # 0.367: same chunks, ranked lower
+```
+
+## Reading them together
+
+| Precision | Recall | Meaning | Action |
+| --- | --- | --- | --- |
+| High | High | Retrieval works | Focus on generation |
+| High | Low | Little noise, but facts missing | Increase k, improve chunking, hybrid search |
+| Low | High | Facts present but buried | Reranker, smaller k, better filters |
+| Low | Low | Retrieval is failing | Revisit embeddings, chunking, query handling |
+
+## What you need to compute them
+
+- **Context recall:** a reference answer (or labelled relevant chunks) per question.
+- **Context precision:** relevance judgements per retrieved chunk, from labels or an LLM judge.
+
+Frameworks such as RAGAS and DeepEval compute both with an LLM judge, from your question, retrieved contexts and reference answer.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are search relevance metrics, the same ideas as testing a product search page: did the right items come back (recall), and is the first page full of relevant results (precision)?
+:::
+
+## Common mistakes
+
+- **Only measuring final answers.**
+- **Context precision without ranking:** order matters, because the model pays most attention to the top and bottom.
+- **Using a reference answer that includes facts not in any document,** which lowers recall unfairly.
+- **Comparing numbers across frameworks** with different definitions.
+
+## Related concepts
+
+- [Retrievers and top-k](/concepts/rag/retrievers-and-top-k)
+- [Retrieval metrics: hit rate, MRR, nDCG, recall@k](/concepts/metrics-catalog/retrieval-metrics-hit-rate-mrr-ndcg-recall-at-k)
+- [Faithfulness](/concepts/metrics-catalog/faithfulness)
+- [Where RAG fails](/concepts/rag/where-rag-fails)
+
+<Quiz questions={[
+  {
+    q: "Context recall is low. What will prompt changes achieve?",
+    options: ["They'll fix it", "Little: the model doesn't have the needed facts; fix retrieval", "They'll raise precision"],
+    answer: 1,
+    explain: "Missing context can't be fixed by generation.",
+  },
+  {
+    q: "High recall, low precision. What's a good next step?",
+    options: ["Add a reranker or reduce k", "Increase k", "Change the model"],
+    answer: 0,
+    explain: "The facts are there but buried in noise.",
+  },
+]} />

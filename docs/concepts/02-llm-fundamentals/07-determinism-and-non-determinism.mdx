@@ -1,0 +1,83 @@
+---
+title: "Determinism and non-determinism"
+description: "Why the same prompt can give different answers, where the variation comes from, and how to design tests that stay reliable anyway."
+definition: "A system is deterministic if the same input always gives the same output; LLM applications are non-deterministic, because sampling, model updates and the environment make output vary between runs."
+difficulty: beginner
+tags: [llm, determinism, flakiness]
+---
+
+<Definition term="Non-determinism">
+  A system is deterministic if the same input always gives the same output. LLM applications are non-deterministic: sampling, model updates and the environment make output vary between runs.
+</Definition>
+
+## Why it matters for testing
+
+Non-determinism is the single biggest change for testers coming to AI. A test that passed this morning can fail this afternoon with no change anywhere. If you don't design for it, your suite becomes flaky, people start re-running until green, and real regressions slip through.
+
+## Where variation comes from
+
+| Source | Example |
+| --- | --- |
+| **Sampling** (temperature above 0) | Different wording or a different choice each run |
+| **Infrastructure** | Even at temperature 0, batching and hardware can change results slightly |
+| **Model updates** | An alias like "latest" points to a new version |
+| **Upstream data** | Search results, tool responses or retrieved documents change |
+| **Time** | "Today", "this week", prices and stock levels |
+| **Conversation path** | An early small difference changes all later turns in an agent run |
+
+Agents amplify variation: one different tool choice in step 2 sends the whole run down a different path.
+
+## Designing tests that stay reliable
+
+1. **Make the deterministic parts deterministic.** Mock the LLM in unit tests; fix the clock; fake tools with fixed data.
+2. **Assert on what must be true, not on exact wording.** IDs, tool calls, structure, key facts.
+3. **Run important cases several times** and use a pass-rate threshold ("at least 9 of 10").
+4. **Pin model versions** (snapshots) in tests and production, and upgrade deliberately.
+5. **Separate infrastructure errors from quality failures,** so a timeout doesn't look like a wrong answer.
+6. **Track scores over time.** One noisy run matters less than a downward trend.
+
+```python
+def pass_rate(case, runs=5):
+    return sum(grade(agent.run(case["input"]), case) for _ in range(runs)) / runs
+
+def test_return_policy_answer_is_reliable():
+    rate = pass_rate({"input": "How long do I have to return an item?", "must_contain": ["30 days"]})
+    assert rate >= 0.8, f"pass rate {rate:.0%}"
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+In UI automation, flakiness is a bug in the test or the environment, and you work to remove it. In AI testing, some variation is part of the product. The goal changes from "zero flakiness" to "measured, bounded variation": how often does it go wrong, and is that acceptable for this feature?
+:::
+
+## When variation is a product bug
+
+Variation itself isn't always fine. If the same refund question gets "approved" on one run and "rejected" on the next, customers get inconsistent treatment. For decisions like these, measure consistency directly and treat high variation as a defect, often fixed by moving the decision into code or a tool.
+
+## Common mistakes
+
+- **Re-running failed tests until they pass.** You're hiding a real failure rate.
+- **Using exact snapshots of free text.** They break constantly.
+- **Testing once and trusting the result.** One pass isn't evidence of reliability.
+- **Using a moving model alias in tests.** Results change without any code change.
+
+## Related concepts
+
+- [Temperature, top-p and top-k](/concepts/llm-fundamentals/temperature-top-p-and-top-k)
+- [Why temperature 0 is not determinism](/concepts/testing-llm-and-tool-calls-in-code/why-temperature-0-is-not-determinism)
+- [Running N trials and handling flakiness](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness)
+- [pass@k and pass^k](/concepts/evaluation-fundamentals/pass-at-k-and-pass-hat-k)
+
+<Quiz questions={[
+  {
+    q: "A test fails once in ten runs. What's the best response?",
+    options: ["Add an automatic retry until it passes", "Measure the pass rate across runs and decide whether it meets the threshold", "Delete the test"],
+    answer: 1,
+    explain: "Treat it as a measured failure rate, not as noise to hide.",
+  },
+  {
+    q: "Which practice removes one source of variation completely?",
+    options: ["Pinning the model version", "Raising temperature", "Using longer prompts"],
+    answer: 0,
+    explain: "A pinned snapshot stops model updates from changing behaviour silently.",
+  },
+]} />

@@ -1,0 +1,30 @@
+.definition {
+  margin: 0 0 var(--ifm-spacing-vertical);
+  padding: 1rem 1.25rem;
+  border-left: 6px solid var(--ifm-color-primary);
+  border-radius: 0 var(--ifm-global-radius) var(--ifm-global-radius) 0;
+  background: var(--site-definition-bg);
+}
+
+.label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ifm-color-primary-darker);
+  margin-bottom: 0.25rem;
+}
+
+[data-theme='dark'] .label {
+  color: var(--ifm-color-primary-lighter);
+}
+
+.body {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.55;
+}
+
+.body > p {
+  margin: 0;
+}

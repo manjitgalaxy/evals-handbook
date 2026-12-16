@@ -1,0 +1,78 @@
+---
+title: "Logs, metrics and traces"
+description: "The three pillars of observability, what each one tells you about an LLM application, and why traces are the most important of the three for debugging agents."
+definition: "Logs are timestamped records of individual events, metrics are numeric measurements aggregated over time, and traces record the full path of one request through a system as a tree of timed steps."
+difficulty: beginner
+tags: [observability, tracing]
+---
+
+<Definition term="Logs, metrics and traces">
+  <strong>Logs</strong> are timestamped records of individual events. <strong>Metrics</strong> are numbers aggregated over time. <strong>Traces</strong> record the full path of one request through a system as a tree of timed steps.
+</Definition>
+
+## Why it matters for testing
+
+When a customer says "the bot told me my refund was approved, but it wasn't", you need to see exactly what happened in that conversation: which prompt, which tool calls, what the tools returned, what the model said. Observability data is how you answer that, how you monitor quality in production, and where many of your best eval cases come from.
+
+## The three pillars for LLM apps
+
+| | Logs | Metrics | Traces |
+| --- | --- | --- | --- |
+| **Shape** | Individual events | Numbers over time | Tree of steps for one request |
+| **Example** | "get_order failed: timeout" | p95 latency 6.1 s; 2.3% error rate | Request → LLM call → get_order → LLM call → reply |
+| **Answers** | What happened at this moment? | Is the system healthy overall? | What exactly happened in this conversation, and why? |
+| **LLM use** | Errors, warnings, guardrail hits | Latency, tokens, cost, eval scores, thumbs-down rate | Debugging, evals on real traffic, dataset building |
+
+## Why traces matter most for agents
+
+An agent's behaviour emerges from a chain of model calls and tool calls. Logs show fragments; metrics show averages. Only a trace shows the whole chain with inputs, outputs, timing and tokens at every step:
+
+```text
+trace: support-chat  (4.8 s, 3,120 tokens, $0.011)
+├─ llm: claude-sonnet-5-5   1.6 s   → tool_use get_order(ORD-2210)
+├─ tool: get_order          0.2 s   → {"status": "delivered", ...}
+├─ llm: claude-sonnet-5-5   1.4 s   → tool_use check_return_eligibility(ORD-2210)
+├─ tool: check_return_eligibility 0.1 s → {"eligible": true, "return_by": "2027-01-04"}
+└─ llm: claude-sonnet-5-5   1.5 s   → "Yes, you can return it until 4 January..."
+```
+
+LLM observability platforms such as LangSmith, Langfuse, Arize Phoenix and others are built around this trace view.
+
+## How they work together
+
+- A **metric** alerts you: thumbs-down rate doubled since this morning.
+- **Traces** filtered by thumbs-down show what those conversations have in common.
+- **Logs** on the tool show the order API started returning a new field format.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+If you've used distributed tracing (Jaeger, Zipkin, Datadog APM) for microservices, LLM tracing is the same idea with richer payloads: prompts, completions and tool arguments are recorded on each step.
+:::
+
+## Common mistakes
+
+- **Only logs,** so conversations can't be reconstructed.
+- **Not recording inputs and outputs** on spans (only timings).
+- **Recording everything with no privacy controls,** including personal data.
+- **Observability added after launch,** when the first incident has already happened.
+
+## Related concepts
+
+- [Trace](/concepts/observability-and-tracing/trace)
+- [Span](/concepts/observability-and-tracing/span)
+- [Monitoring dashboards and alerts](/concepts/production-monitoring/monitoring-dashboards-and-alerts)
+- [LangSmith (tool)](/tools/tracing-and-eval-platforms/langsmith)
+
+<Quiz questions={[
+  {
+    q: "Which signal shows the exact steps one agent conversation took?",
+    options: ["A metric", "A trace", "A log line"],
+    answer: 1,
+    explain: "Traces record the full path of one request.",
+  },
+  {
+    q: "Which signal would best alert you that error rates rose this hour?",
+    options: ["A metric", "A single trace", "A prompt"],
+    answer: 0,
+    explain: "Metrics aggregate over time for monitoring.",
+  },
+]} />

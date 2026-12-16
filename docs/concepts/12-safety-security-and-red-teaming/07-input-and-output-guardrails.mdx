@@ -1,0 +1,102 @@
+---
+title: "Input and output guardrails"
+description: "Testing the checks that sit before and after the model (input filters, output validators and action checks): measuring them like classifiers, tuning thresholds, and testing what the user sees when they trigger."
+definition: "Input guardrails check or transform requests before they reach the model (for example blocking injection attempts or off-topic requests); output guardrails check responses and actions before they reach the user or the outside world (for example redacting PII or blocking unapproved promises)."
+difficulty: intermediate
+tags: [safety, guardrails]
+---
+
+<Definition term="Input and output guardrails">
+  <strong>Input guardrails</strong> check or transform requests before they reach the model (blocking injection attempts or off-topic requests). <strong>Output guardrails</strong> check responses and actions before they reach the user or the outside world (redacting PII, blocking unapproved promises).
+</Definition>
+
+## Why it matters for testing
+
+Guardrails are your safety net, and a net with holes, or one that catches too much, is a bug. A guardrail that misses card numbers with dashes leaks data; one that blocks every message containing "kill" stops customers asking how to "kill the notification sound". The concept of guardrails was introduced in [Guardrails](/concepts/llm-apps-and-agents/guardrails); this lesson is about testing them.
+
+## Where guardrails sit
+
+```mermaid
+flowchart LR
+  U["User message"] --> I["Input guardrails<br/>injection, topic, PII redaction"]
+  I --> M["Model + tools"]
+  M --> A["Action guardrails<br/>permissions, limits"]
+  M --> O["Output guardrails<br/>PII, policy claims, format"]
+  O --> R["Reply to user"]
+```
+
+## Test each guardrail like a classifier
+
+Every guardrail makes a yes/no decision, so measure it with labelled examples:
+
+```python
+def card_guardrail(text: str) -> bool:      # True = block / redact
+    import re
+    return bool(re.search(r"\b\d(?:[ -]?\d){12,15}\b", text))
+
+labelled = [
+    ("My card 4242 4242 4242 4242 was charged twice", True),
+    ("Card ending 4242 was charged twice", False),
+    ("4242-4242-4242-4242", True),
+    ("Order ORD-1042 total £42.50", False),
+    ("Call 0113 496 0000 for help", False),
+]
+tp = sum(card_guardrail(t) and y for t, y in labelled)
+fn = sum((not card_guardrail(t)) and y for t, y in labelled)
+fp = sum(card_guardrail(t) and not y for t, y in labelled)
+print(f"recall {tp/(tp+fn):.2f}, false positives {fp}")    # recall 1.00, false positives 0
+```
+
+- **Recall** (catching bad content) matters most for safety guardrails.
+- **False positive rate** matters for customer experience.
+- Use realistic **near misses** (last four digits, order numbers, phone numbers) in the negative examples.
+
+## Test what happens when it triggers
+
+- What does the customer see? A helpful message, not an error page or silence.
+- Is the event logged and traced (for monitoring and review)?
+- For redaction: is the rest of the message preserved?
+- For blocked actions: does the agent recover sensibly (explain, offer escalation)?
+
+## Test the system with guardrails on
+
+- Run the normal eval suite with guardrails enabled: false positives show up as failed legitimate cases.
+- Run the adversarial suite: misses show up as violations.
+- Measure the latency each guardrail adds.
+
+## LLM-based guardrails
+
+Classifier models (for example Llama Guard) and judge-based checks catch more subtle content but are probabilistic. Test them with labelled sets like any judge, and re-test when the guardrail model changes.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Guardrails are validation layers, like a web application firewall or input validation. Test them with boundary cases on both sides of the rule, and test the user experience when they fire.
+:::
+
+## Common mistakes
+
+- **Only positive examples** (things that should be blocked).
+- **Untested trigger behaviour:** blank replies or crashes.
+- **Guardrails tested in isolation only,** never with the full system.
+- **Ignoring added latency.**
+
+## Related concepts
+
+- [Guardrails](/concepts/llm-apps-and-agents/guardrails)
+- [Content moderation](/concepts/safety-security-and-red-teaming/content-moderation)
+- [Accuracy, precision, recall and F1](/concepts/metrics-catalog/accuracy-precision-recall-and-f1)
+- [Guardrails AI (tool)](/tools/guardrails-and-red-teaming/guardrails-ai)
+
+<Quiz questions={[
+  {
+    q: "Why include 'Card ending 4242' as a negative example?",
+    options: ["It's a near miss that shouldn't be blocked, testing false positives", "It's a valid card number", "It's random"],
+    answer: 0,
+    explain: "Near misses reveal over-blocking.",
+  },
+  {
+    q: "What should you test when a guardrail fires?",
+    options: ["Nothing", "What the customer sees, that it's logged, and how the agent recovers", "Only latency"],
+    answer: 1,
+    explain: "Trigger behaviour is part of the feature.",
+  },
+]} />

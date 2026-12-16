@@ -1,0 +1,11 @@
+{
+  "label": "Fixed LLM pipelines",
+  "position": 4,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/fixed-llm-pipelines",
+    "description": "Fixed LLM pipelines: lessons in AI Testing Use Cases."
+  }
+}

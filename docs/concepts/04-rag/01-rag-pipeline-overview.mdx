@@ -1,0 +1,96 @@
+---
+title: "RAG pipeline overview"
+description: "How retrieval-augmented generation works end to end (ingestion, chunking, embedding, retrieval, reranking and generation) and why each stage needs its own tests."
+definition: "Retrieval-augmented generation (RAG) answers questions by first retrieving relevant passages from your own documents and then giving them to the model as context for its answer."
+difficulty: beginner
+tags: [rag, retrieval]
+---
+
+<Definition term="RAG (retrieval-augmented generation)">
+  Answering questions by first retrieving relevant passages from your own documents, then giving them to the model as context for its answer.
+</Definition>
+
+## Why it matters for testing
+
+RAG is the most common way to make an LLM answer from company knowledge: returns policies, delivery FAQs, product manuals, help-centre articles. It's also a pipeline with many stages, and a bad answer can come from any of them. The most important RAG testing skill is separating **retrieval quality** (did we find the right passages?) from **generation quality** (did the model use them correctly?).
+
+## The pipeline
+
+```mermaid
+flowchart LR
+  subgraph Ingestion["Ingestion (offline)"]
+    D["Documents"] --> C["Chunking"] --> E["Embedding"] --> V["Vector index"]
+  end
+  subgraph Query["Query time"]
+    Q["Question"] --> R["Retrieve top-k chunks"] --> RR["Rerank (optional)"] --> A["Assemble context"] --> G["LLM generates answer"]
+  end
+  V --> R
+```
+
+| Stage | What happens | Example failure |
+| --- | --- | --- |
+| **Ingestion** | Load documents (HTML, PDF, wiki) | Tables in PDFs lost; old policy still indexed |
+| **Chunking** | Split into passages | Returns window split across two chunks |
+| **Embedding** | Turn chunks and questions into vectors | Product codes poorly represented |
+| **Retrieval** | Find the most similar chunks | Delivery FAQ returned for a returns question |
+| **Reranking** | Re-score candidates more precisely | Best chunk pushed out of the top results |
+| **Context assembly** | Build the prompt from chunks | Too many chunks; key one in the middle |
+| **Generation** | Model writes the answer | Ignores context or adds facts |
+
+## The two halves to test
+
+**Retrieval** (no LLM generation needed):
+
+- For each test question, which chunks *should* be retrieved?
+- Metrics: hit rate, recall@k, MRR, context precision and context recall.
+
+**Generation** (given the retrieved context):
+
+- Is the answer faithful to the context? Does it answer the question? Does it say "I don't know" when the context lacks the answer?
+- Metrics: faithfulness, answer relevancy, correctness against a reference answer.
+
+```python
+case = {
+    "question": "How long do I have to return shoes?",
+    "relevant_chunk_ids": ["returns-policy#2"],
+    "reference_answer": "30 days from delivery, unworn with tags.",
+}
+retrieved = retriever.search(case["question"], k=5)
+hit = any(c.id in case["relevant_chunk_ids"] for c in retrieved)   # retrieval check
+answer = generate(case["question"], retrieved)                       # then grade faithfulness
+```
+
+Frameworks such as [RAGAS](/tools/eval-frameworks/ragas) and [DeepEval](/tools/eval-frameworks/deepeval) provide ready-made versions of these metrics.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of RAG as search plus summarisation. Test the search like a search feature (are the right results in the top few?), and test the summarisation like a report (is everything it says backed by the results?).
+:::
+
+## Common mistakes
+
+- **Only grading final answers.** You won't know whether to fix retrieval or the prompt.
+- **No "unanswerable" questions.** A good RAG system admits when the documents don't cover something.
+- **Testing on a stale index.** Re-run evals after re-ingesting documents.
+- **Ignoring document updates.** Old and new versions of a policy both being indexed causes contradictory answers.
+
+## Related concepts
+
+- [Chunking and chunk overlap](/concepts/rag/chunking-and-chunk-overlap)
+- [Retrievers and top-k](/concepts/rag/retrievers-and-top-k)
+- [Where RAG fails](/concepts/rag/where-rag-fails)
+- [Testing a RAG chatbot (case study)](/concepts/case-studies/testing-a-rag-chatbot)
+
+<Quiz questions={[
+  {
+    q: "A RAG answer is wrong. What should you check first?",
+    options: ["Whether the right chunks were retrieved", "The temperature", "The UI"],
+    answer: 0,
+    explain: "Separate retrieval failures from generation failures.",
+  },
+  {
+    q: "Which stage happens offline, before any question is asked?",
+    options: ["Retrieval", "Ingestion: loading, chunking and embedding documents", "Generation"],
+    answer: 1,
+    explain: "Documents are processed and indexed ahead of time.",
+  },
+]} />

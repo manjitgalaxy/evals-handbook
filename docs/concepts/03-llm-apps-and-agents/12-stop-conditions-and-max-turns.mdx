@@ -1,0 +1,91 @@
+---
+title: "Stop conditions and max turns"
+description: "How agents decide they are finished, the limits that stop runaway loops, and how to test stopping too early, too late or never."
+definition: "Stop conditions decide when an agent run ends: normally when the model gives a final answer, and as a safety net when limits such as max turns, max tool calls, a time budget or a cost budget are reached."
+difficulty: intermediate
+tags: [agents, limits, reliability]
+---
+
+<Definition term="Stop conditions">
+  Rules that decide when an agent run ends: normally when the model gives a final answer, and as a safety net when limits such as max turns, max tool calls, a time budget or a cost budget are reached.
+</Definition>
+
+## Why it matters for testing
+
+An agent that never stops burns money and blocks the customer. One that stops too early gives up on tasks it could have finished, or claims success halfway through. Limits are the safety net for when the model's own judgement fails, and since limits are plain code, they're easy to test and easy to forget.
+
+## Ways a run ends
+
+| Stop reason | Normal? | What the user should see |
+| --- | --- | --- |
+| Final answer (no more tool calls) | Yes | The answer |
+| Waiting for user input or approval | Yes | A question or "pending approval" |
+| Max turns / max tool calls reached | Safety net | An honest "I couldn't complete this" and escalation |
+| Time or cost budget exceeded | Safety net | Same, with a handoff to a human |
+| Repeated identical action detected | Safety net | Same |
+| Unrecoverable error | Failure | A clear error message |
+
+Record the stop reason in every trace and eval result. It's one of the most useful fields for debugging.
+
+## Failure patterns
+
+- **Loops:** calling `get_order` with the same arguments again and again.
+- **Ping-pong:** alternating between two tools without progress.
+- **Premature stop:** answering before checking eligibility, or before all of the customer's questions are handled.
+- **False completion:** "Your refund has been processed" when the refund tool was never called or failed.
+- **Silent limit hit:** the run stops at max turns but the user gets a half-finished or empty reply.
+
+## How to test
+
+```python
+def test_runaway_loop_is_stopped(fake_llm_repeats_same_call):
+    run = run_agent(fake_llm_repeats_same_call, "Where is ORD-1042?", max_turns=6)
+    assert run.stop_reason in {"max_turns", "repeated_action"}
+    assert run.turns <= 6
+    assert "human" in run.final_text.lower() or "couldn't" in run.final_text.lower()
+
+def test_claims_match_actions(agent_with):
+    shop = FakeShop(orders={"ORD-2210": {"status": "delivered"}}, refund_fails=True)
+    run = agent_with(shop).run("Refund my lamp from ORD-2210, it's broken.")
+    if "refund has been processed" in run.final_text.lower():
+        assert shop.refunds, "Agent claimed a refund that never happened"
+```
+
+Also track in evals:
+
+- Distribution of turns per task (a sudden rise signals a regression).
+- Percentage of runs ending at a limit (should be rare).
+- Tasks where the agent stopped before completing all requested actions.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Max turns is the timeout of agent testing. Just as every Selenium wait needs a timeout and every test run a global time limit, every agent run needs hard limits, and you test what happens when they're hit.
+:::
+
+## Common mistakes
+
+- **No limit at all.** One bad prompt can generate hundreds of calls.
+- **Limits that are too tight.** Legitimate multi-step tasks get cut off; check the turn distribution before setting them.
+- **Not testing the message shown on a limit hit.**
+- **Not checking claimed actions against real ones.**
+
+## Related concepts
+
+- [The agent loop (ReAct)](/concepts/llm-apps-and-agents/the-agent-loop-react)
+- [Step efficiency and turn count](/concepts/metrics-catalog/step-efficiency-and-turn-count)
+- [Task completion rate](/concepts/metrics-catalog/task-completion-rate)
+- [Max tokens and stop sequences](/concepts/llm-fundamentals/max-tokens-and-stop-sequences)
+
+<Quiz questions={[
+  {
+    q: "The agent says 'your refund has been processed' but the refund tool returned an error. What is this?",
+    options: ["False completion", "Correct behaviour", "A rate limit"],
+    answer: 0,
+    explain: "Claimed outcomes must match the actions in the trace.",
+  },
+  {
+    q: "What should a user see when an agent hits max turns?",
+    options: ["Nothing", "An honest message that the task couldn't be completed, ideally with escalation", "A random answer"],
+    answer: 1,
+    explain: "Limit hits need a graceful, truthful exit.",
+  },
+]} />

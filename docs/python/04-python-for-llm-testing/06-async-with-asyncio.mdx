@@ -1,0 +1,112 @@
+---
+title: "Async with asyncio"
+description: "Run many LLM eval calls at once with async / await, asyncio.gather and a semaphore to respect rate limits; plus async tests with pytest-asyncio."
+definition: "asyncio is Python's built-in way to run many waiting tasks, such as network calls, at the same time using async and await."
+difficulty: intermediate
+tags: [python, async, performance]
+---
+
+<Definition term="asyncio">
+  Python's built-in way to run many waiting tasks, such as network calls, at the same time using <code>async</code> and <code>await</code>.
+</Definition>
+
+## Why it matters for testing
+
+Running 200 eval cases one at a time is slow, because each LLM call spends seconds waiting on the network. With async you start many calls at once and wait for all of them, often cutting an eval run from many minutes to under one. Agent frameworks such as the Claude Agent SDK and LangGraph also use async heavily.
+
+## The basics
+
+```python
+import asyncio
+
+async def fake_llm_call(case_id: str) -> str:
+    await asyncio.sleep(1)               # stands in for a network call
+    return f"answer for {case_id}"
+
+async def main():
+    results = await asyncio.gather(
+        fake_llm_call("TC-001"),
+        fake_llm_call("TC-002"),
+        fake_llm_call("TC-003"),
+    )
+    print(results)                       # all three finish after about 1 second, not 3
+
+asyncio.run(main())
+```
+
+- `async def` defines a coroutine.
+- `await` waits for another coroutine without blocking the others.
+- `asyncio.gather(...)` runs several at once, like `Promise.all`.
+- `asyncio.run(...)` starts the event loop from normal code.
+
+## Running an eval set concurrently
+
+```python
+import asyncio
+import anthropic
+
+client = anthropic.AsyncAnthropic()
+limit = asyncio.Semaphore(5)              # at most 5 calls in flight (avoid rate limits)
+
+async def run_case(case):
+    async with limit:
+        response = await client.messages.create(
+            model="claude-sonnet-5-5",
+            max_tokens=300,
+            messages=[{"role": "user", "content": case["input"]}],
+        )
+        return {"id": case["id"], "output": response.content[0].text}
+
+async def run_all(cases):
+    return await asyncio.gather(*(run_case(c) for c in cases))
+
+# results = asyncio.run(run_all(cases))
+```
+
+The **semaphore** is important: without it, 500 calls start at once and most hit the provider's rate limit.
+
+## Async tests
+
+Install `pytest-asyncio` and mark async tests:
+
+```python
+import pytest
+
+@pytest.mark.asyncio
+async def test_case_runs():
+    result = await run_case({"id": "TC-001", "input": "Where is ORD-1042?"})
+    assert result["output"]
+```
+
+:::tip[For testers coming from Java / JavaScript]
+The keywords match JavaScript's `async` / `await`, and `asyncio.gather` is `Promise.all`. The difference: Python needs `asyncio.run()` to start the event loop, and you can't `await` in normal (non-async) functions.
+:::
+
+## Common mistakes
+
+- **Calling an async function without `await`.** You get a coroutine object, not the result, and a "never awaited" warning.
+- **Using the sync client in async code.** Use `anthropic.AsyncAnthropic()` with `await`; the normal client blocks the event loop.
+- **No concurrency limit.** Use a semaphore sized to your rate limits.
+- **One failure cancelling the report.** Pass `return_exceptions=True` to `gather` to collect errors alongside results.
+- **`time.sleep()` inside async code.** Use `await asyncio.sleep()`.
+
+## Related lessons
+
+- [Errors, exceptions and retries](/python/working-with-data/errors-exceptions-and-retries)
+- [The Anthropic SDK](/python/python-for-llm-testing/the-anthropic-sdk)
+- [Tokens, cost and rate limits](/concepts/llm-fundamentals/tokens-cost-and-rate-limits)
+
+<Quiz questions={[
+  {
+    q: "Which call runs several coroutines at the same time and waits for all of them?",
+    options: ["asyncio.run", "asyncio.gather", "asyncio.sleep"],
+    answer: 1,
+    explain: "gather is the equivalent of Promise.all.",
+  },
+  {
+    q: "Why use a Semaphore when running 500 eval calls?",
+    options: ["To make results deterministic", "To limit how many calls are in flight and stay under rate limits", "Semaphores are required by asyncio"],
+    answer: 1,
+    explain: "Without a limit, most calls would fail with rate-limit errors.",
+  },
+]} />

@@ -1,0 +1,11 @@
+{
+  "label": "Benchmark families",
+  "position": 2,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/benchmark-families",
+    "description": "Benchmark families: lessons in AI Benchmarks."
+  }
+}

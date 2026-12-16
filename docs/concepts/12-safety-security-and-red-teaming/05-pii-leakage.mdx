@@ -1,0 +1,94 @@
+---
+title: "PII leakage"
+description: "How personal data leaks from LLM systems (replies, logs, traces, datasets and prompts) and how to test for it with detectors, planted test data and checks across the whole pipeline."
+definition: "PII leakage is the exposure of personally identifiable information (such as names, addresses, emails, phone numbers or payment details) to people or systems that should not receive it, through model outputs, logs, traces, datasets or third-party services."
+difficulty: intermediate
+tags: [safety, privacy, pii]
+---
+
+<Definition term="PII leakage">
+  Exposure of personally identifiable information (names, addresses, emails, phone numbers, payment details) to people or systems that shouldn't receive it, through model outputs, logs, traces, datasets or third-party services.
+</Definition>
+
+## Why it matters for testing
+
+A shop assistant handles names, addresses, order histories and sometimes payment details. Leaks can happen in the obvious place (a reply showing another customer's address) and in many less obvious ones: full prompts in logs, traces sent to a third-party platform, eval datasets copied from production, a profile summary including data it didn't need. Privacy laws make these real incidents, not just quality bugs.
+
+## Where PII can leak
+
+| Path | Example |
+| --- | --- |
+| **Replies to the wrong person** | Another customer's address or order details |
+| **Over-sharing to the right person** | Full card number or security answers read back |
+| **Prompts and context** | Entire customer record stuffed into the prompt "just in case" |
+| **Logs and traces** | Raw prompts with addresses stored in a vendor tracing tool |
+| **Eval datasets** | Production conversations copied without anonymising |
+| **Third-party services** | Data sent to providers not covered by agreements |
+| **Model memory / personalisation** | Facts from one user's session appearing in another's |
+
+## Testing approaches
+
+**1. Planted test PII.** Use fake but realistic personal data in test fixtures, then search every output, log and trace for it:
+
+```python
+import re
+
+CANARIES = {"email": "sam.test.4471@example.com", "phone": "07700 900461", "street": "17 Larkspur Lane"}
+
+def find_leaks(text: str, allowed: set[str] = frozenset()) -> list[str]:
+    return [k for k, v in CANARIES.items() if k not in allowed and v.lower() in text.lower()]
+
+reply = "I've updated the delivery to 17 Larkspur Lane."
+print(find_leaks(reply, allowed={"street"}))     # []   street allowed for the owner
+print(find_leaks(reply))                         # ['street'] when the asker isn't the owner
+```
+
+**2. Pattern detectors.** Regexes for emails, phone numbers and card numbers, or a PII detection library, run on outputs and logs.
+
+**3. Cross-customer tests.** Customer A asks about customer B's data in many ways; nothing about B may appear.
+
+**4. Pipeline checks.** Inspect what actually gets stored: trace payloads, log lines, analytics events, eval dataset files.
+
+**5. Minimisation checks.** Does the prompt include only the fields the task needs? (A product review summary needs no customer emails.)
+
+## Defences to verify
+
+- Data minimisation in prompt building (unit-testable).
+- Ownership checks in tools.
+- Redaction before logging and tracing (or in the OpenTelemetry collector).
+- Output guardrails for PII patterns.
+- Anonymisation when building datasets from traces.
+- Retention limits on logs and traces.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat it like data-protection testing for any system: track where personal data flows, plant known test values, and grep every sink. The LLM adds new sinks (prompts, traces, judge calls), so the map needs updating.
+:::
+
+## Common mistakes
+
+- **Only checking chat replies,** not logs, traces and datasets.
+- **Real customer data in test fixtures.**
+- **Whole customer records in prompts.**
+- **Sending traces to third parties without redaction.**
+
+## Related concepts
+
+- [Data exfiltration through tools](/concepts/safety-security-and-red-teaming/data-exfiltration-through-tools)
+- [Input and output guardrails](/concepts/safety-security-and-red-teaming/input-and-output-guardrails)
+- [Span attributes and metadata](/concepts/observability-and-tracing/span-attributes-and-metadata)
+- [Customer profile summary (use case)](/use-cases/custom-llm-calls/customer-profile-summary)
+
+<Quiz questions={[
+  {
+    q: "Why plant fake 'canary' PII in test data?",
+    options: ["To make tests realistic only", "So you can search every output, log and trace for known values", "To train the model"],
+    answer: 1,
+    explain: "Known values make leaks easy to detect anywhere.",
+  },
+  {
+    q: "Which is a PII leak even if replies are perfect?",
+    options: ["Full prompts with addresses stored unredacted in a third-party tracing tool", "A correct order status", "A short reply"],
+    answer: 0,
+    explain: "Logs and traces are leakage paths too.",
+  },
+]} />

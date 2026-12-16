@@ -1,0 +1,11 @@
+{
+  "label": "Safety, security and red teaming",
+  "position": 12,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/safety-security-and-red-teaming",
+    "description": "Safety, security and red teaming: lessons in AI, LLM and Agent Testing Concepts."
+  }
+}

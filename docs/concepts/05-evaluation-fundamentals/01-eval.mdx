@@ -1,0 +1,123 @@
+---
+title: "Eval"
+description: "What an eval is in AI testing, how it differs from a unit test, and what every eval is made of: dataset, task, grader and metric."
+definition: "A repeatable test that runs an AI system on a set of inputs and scores its outputs, so you can measure quality and catch regressions."
+difficulty: beginner
+tags: [evals, fundamentals]
+---
+
+<Definition term="Eval">
+  A repeatable test that runs an AI system on a set of inputs and scores its outputs, so you can measure quality and catch regressions.
+</Definition>
+
+## Why it matters for testing
+
+A traditional test checks one input against one exact expected output, and it either passes or fails. LLM output doesn't work that way: the same prompt can produce different wording each time, and many different answers can all be correct. You can't write `assertEquals(expected, actual)` for "summarise this support ticket".
+
+An **eval** solves this by running the system on many inputs and *scoring* each output, often with more than one method. Instead of "the test passed", you get results like "92% of answers were faithful to the source, the right tool was called in 47 of 50 cases, and median latency was 1.8 s". You can then compare those numbers between prompt versions, models or releases.
+
+Every eval has the same four parts:
+
+| Part | What it is | Example |
+| --- | --- | --- |
+| **Dataset** | The inputs, often with expected outputs | 50 customer questions with the correct answer for each |
+| **Task** | The thing being tested, run on each input | Your agent, a single prompt, or one RAG step |
+| **Grader** | Code, an LLM or a human that scores each output | "Does the answer mention the order number?" |
+| **Metric** | The scores combined into a number you track | Pass rate, average faithfulness, cost per task |
+
+```mermaid
+flowchart TD
+  D["Dataset: inputs + expected outputs"] --> T["Task: run the agent or prompt on each input"]
+  T --> G["Graders: code checks, LLM judge, human"]
+  G --> M["Metrics: pass rate, average scores"]
+  M --> R{"Better or worse than the last run?"}
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+An eval is like a **data-driven test suite** (a TestNG `@DataProvider` or a parametrized pytest) where the assertion is replaced by a **scorer** that can return partial credit. The big difference: you judge an eval by its *overall score and trend*, not by every single case being green. A 95% pass rate might be excellent for an open-ended chatbot and unacceptable for a payment flow.
+:::
+
+## Example
+
+A tiny eval in plain Python: three test cases, one task, two graders and a metric.
+
+```python
+dataset = [
+    {"input": "Where is order 1042?", "must_contain": ["1042"]},
+    {"input": "Cancel order 2210", "must_contain": ["2210", "cancel"]},
+    {"input": "What's your refund policy?", "must_contain": ["30 days"]},
+]
+
+def task(question: str) -> str:
+    # In a real eval this calls your agent or LLM.
+    return fake_agent(question)
+
+def grade_contains(output: str, phrases: list[str]) -> bool:
+    return all(p.lower() in output.lower() for p in phrases)
+
+def grade_length(output: str) -> bool:
+    return len(output.split()) <= 80          # answers should be short
+
+results = []
+for case in dataset:
+    output = task(case["input"])
+    results.append({
+        "input": case["input"],
+        "contains": grade_contains(output, case["must_contain"]),
+        "concise": grade_length(output),
+    })
+
+pass_rate = sum(r["contains"] and r["concise"] for r in results) / len(results)
+print(f"Pass rate: {pass_rate:.0%}")
+```
+
+Eval frameworks such as DeepEval, RAGAS, promptfoo and LangSmith package this same loop with ready-made graders, dashboards and history.
+
+## Common mistakes
+
+- **Testing by eye ("vibe checks") instead of an eval.** Trying five prompts in a playground tells you very little and can't be repeated. Turn those five prompts into dataset rows on day one.
+- **Too few cases.** With 10 cases, one flaky answer moves the score by 10 points. Start small, but grow the dataset from real failures and production traffic.
+- **One grader for everything.** Use cheap code checks (format, required fields, tool called) first, and save LLM-as-a-judge for qualities that code can't check, like tone or faithfulness.
+- **Running it once.** LLM output varies between runs. Run important cases several times and look at the spread, not just one result.
+- **Not tracking results over time.** An eval is most useful as a regression check: store each run's scores so you can see when a prompt or model change made things worse.
+
+## Related concepts
+
+- [Benchmark vs eval](/concepts/evaluation-fundamentals/benchmark-vs-eval)
+- [Golden dataset](/concepts/evaluation-fundamentals/golden-dataset)
+- [Grader, scorer and evaluator](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator)
+- [Metric, score and threshold](/concepts/evaluation-fundamentals/metric-score-and-threshold)
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+
+<Quiz questions={[
+  {
+    q: 'Which four parts does every eval have?',
+    options: [
+      'Prompt, model, temperature, output',
+      'Dataset, task, grader, metric',
+      'Trace, span, run, session',
+    ],
+    answer: 1,
+    explain: 'Inputs (dataset) go through the system under test (task), each output is scored (grader), and the scores are combined (metric).',
+  },
+  {
+    q: 'Why can\'t you test most LLM features with a single exact-match assertion?',
+    options: [
+      'LLMs are too slow for assertions',
+      'Python has no assertEquals',
+      'Output wording varies between runs and many different answers can be correct',
+    ],
+    answer: 2,
+    explain: 'LLM output is non-deterministic and open-ended, so evals score outputs on criteria instead of comparing them to one exact string.',
+  },
+  {
+    q: 'Your eval passes 46 of 50 cases. What is the most useful next step?',
+    options: [
+      'Read the 4 failures, find the pattern, and add similar cases to the dataset',
+      'Delete the 4 failing cases so the suite is green',
+      'Ship it: 92% is always good enough',
+    ],
+    answer: 0,
+    explain: 'Error analysis on failures is where evals pay off. Whether 92% is good enough depends on the feature and the risk.',
+  },
+]} />

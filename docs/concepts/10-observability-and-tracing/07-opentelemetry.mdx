@@ -1,0 +1,91 @@
+---
+title: "OpenTelemetry"
+description: "The open standard for traces, metrics and logs: its core pieces (API, SDK, exporters, collector, OTLP), why LLM observability tools build on it, and how it avoids vendor lock-in."
+definition: "OpenTelemetry (OTel) is an open-source, vendor-neutral standard and set of libraries for producing and exporting traces, metrics and logs, so applications can be instrumented once and send data to any compatible backend."
+difficulty: intermediate
+tags: [observability, opentelemetry, standards]
+---
+
+<Definition term="OpenTelemetry">
+  An open-source, vendor-neutral standard and set of libraries for producing and exporting traces, metrics and logs, so an application can be instrumented once and send data to any compatible backend.
+</Definition>
+
+## Why it matters for testing
+
+Many LLM observability tools (Langfuse, Arize Phoenix, Datadog, Honeycomb, Grafana and others) accept OpenTelemetry data, and instrumentation libraries such as OpenLLMetry and OpenInference emit it. Knowing OTel means you can instrument once, switch or combine backends, and correlate LLM spans with the rest of your system: the order API, the database, the payment service, all in one trace.
+
+## Core pieces
+
+| Piece | Role |
+| --- | --- |
+| **API** | What your code calls: create spans, set attributes, record metrics |
+| **SDK** | The implementation: sampling, batching, processing |
+| **Exporters** | Send data somewhere (OTLP, console, in-memory for tests) |
+| **OTLP** | The standard wire protocol for telemetry data |
+| **Collector** | Optional service that receives, filters, redacts and forwards telemetry |
+| **Instrumentation libraries** | Auto-instrument popular libraries (HTTP clients, web frameworks, LLM SDKs) |
+| **Semantic conventions** | Standard attribute names, including for generative AI |
+
+## Minimal setup
+
+```python
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter
+
+provider = TracerProvider()
+provider.add_span_processor(BatchSpanProcessor(ConsoleSpanExporter()))   # swap for an OTLP exporter
+trace.set_tracer_provider(provider)
+
+tracer = trace.get_tracer("shop-support")
+with tracer.start_as_current_span("support_turn") as span:
+    span.set_attribute("app.feature", "returns")
+    with tracer.start_as_current_span("tool.get_order"):
+        pass                                     # nested span becomes a child automatically
+```
+
+Switching backend usually means changing the exporter endpoint (and credentials), not the instrumentation.
+
+## End-to-end traces across services
+
+Because OTel propagates trace context across HTTP calls, the trace of an agent conversation can include the spans from the order service it called. When `get_order` is slow, you can see whether the time went in the network, the order service or its database.
+
+## The collector as a control point
+
+A collector between your app and the backend can:
+
+- **Redact** personal data from prompts before it leaves your network.
+- **Sample** (keep all error traces, 10% of normal ones).
+- **Fan out** to several backends (an LLM platform and your general APM tool).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+If your company already uses OTel for microservices, LLM tracing can plug into the same pipeline. Ask your platform team; you may get end-to-end traces from UI click to model call almost for free.
+:::
+
+## Common mistakes
+
+- **Vendor-specific instrumentation everywhere,** making a later switch costly.
+- **Not propagating context,** so LLM and backend spans end up in separate traces.
+- **Sending raw prompts with personal data** straight to a third-party backend.
+- **Forgetting to flush** spans at the end of short scripts and eval runs, losing the last spans.
+
+## Related concepts
+
+- [Instrumentation](/concepts/observability-and-tracing/instrumentation)
+- [GenAI semantic conventions and OpenInference](/concepts/observability-and-tracing/genai-semantic-conventions-and-openinference)
+- [OpenTelemetry and OpenLLMetry (tool)](/tools/supporting-libraries/opentelemetry-and-openllmetry)
+
+<Quiz questions={[
+  {
+    q: "What's the main benefit of instrumenting with OpenTelemetry?",
+    options: ["It's the only option", "Instrument once and send data to any compatible backend", "It grades outputs"],
+    answer: 1,
+    explain: "Vendor-neutral instrumentation avoids lock-in.",
+  },
+  {
+    q: "Where can personal data be redacted before telemetry leaves your network?",
+    options: ["In the OpenTelemetry Collector", "In the model", "In the dashboard"],
+    answer: 0,
+    explain: "The collector can filter and redact.",
+  },
+]} />

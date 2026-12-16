@@ -1,0 +1,88 @@
+---
+title: "Max tokens and stop sequences"
+description: "How max_tokens and stop sequences end generation, how to detect truncated output with the stop reason, and the bugs truncation causes."
+definition: "max_tokens caps how many tokens the model may generate in one reply; a stop sequence is text that ends generation as soon as the model produces it. The stop reason tells you which one ended the reply."
+difficulty: beginner
+tags: [llm, limits]
+---
+
+<Definition term="Max tokens and stop sequences">
+  <code>max_tokens</code> caps how many tokens the model may generate in one reply. A <strong>stop sequence</strong> is text that ends generation as soon as the model produces it. The <strong>stop reason</strong> tells you what ended the reply.
+</Definition>
+
+## Why it matters for testing
+
+When a reply hits `max_tokens`, it's simply cut off, often mid-sentence or in the middle of a JSON object. The API call still succeeds, so nothing crashes; you just get broken output. A test that checks the stop reason catches this class of bug immediately.
+
+## Stop reasons
+
+The Anthropic API reports why generation ended in `stop_reason`:
+
+| `stop_reason` | Meaning | Usually |
+| --- | --- | --- |
+| `end_turn` | The model finished naturally | Fine |
+| `max_tokens` | Hit the output limit | A bug: output is truncated |
+| `stop_sequence` | Produced one of your stop sequences | Expected, if you set them |
+| `tool_use` | The model wants to call a tool | Expected in agents |
+
+Other providers have equivalents (for example `finish_reason: "length"`).
+
+```python
+response = client.messages.create(
+    model="claude-sonnet-5-5",
+    max_tokens=200,
+    messages=[{"role": "user", "content": "Summarise this customer's last 50 orders as JSON."}],
+)
+
+assert response.stop_reason != "max_tokens", "Reply was cut off; raise max_tokens or shorten output"
+```
+
+## Choosing max_tokens
+
+- Large enough for the longest legitimate output, with some margin.
+- Small enough to cap cost and stop runaway replies.
+- For JSON output, remember that keys, quotes and brackets all cost tokens.
+
+## Stop sequences
+
+A stop sequence makes the model stop when it writes a specific string, for example `"</answer>"` or `"\n\nCustomer:"`. They're useful for keeping output to one section, but the stop sequence itself is not included in the output, so parsing code must not expect it.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's like an API that returns HTTP 200 with a truncated body. The status code says success; only a check on the content (or the stop reason) shows the problem. Always assert on the stop reason in LLM tests.
+:::
+
+## What to test
+
+- Assert `stop_reason` is `end_turn` (or `tool_use`) in every eval case.
+- Run your longest realistic inputs (a customer with 300 orders) and check output isn't truncated.
+- Count how often production replies end with `max_tokens`; that number should be near zero.
+- If JSON is truncated, does the app fail gracefully?
+
+## Common mistakes
+
+- **Not checking the stop reason.** Truncated output then appears as "invalid JSON" or "missing field" bugs much later.
+- **Setting max_tokens very low to save money.** Saves little and breaks long answers.
+- **Assuming the stop sequence is in the output.** It's removed.
+- **Fixing truncation by asking the model to "be brief".** Sometimes right, but test that it doesn't drop required content.
+
+## Related concepts
+
+- [Tokens and tokenization](/concepts/llm-fundamentals/tokens-and-tokenization)
+- [Structured output and JSON mode](/concepts/llm-fundamentals/structured-output-and-json-mode)
+- [Stop conditions and max turns](/concepts/llm-apps-and-agents/stop-conditions-and-max-turns)
+- [The Anthropic SDK (Python)](/python/python-for-llm-testing/the-anthropic-sdk)
+
+<Quiz questions={[
+  {
+    q: "The API returned successfully but the JSON fails to parse. What should you check first?",
+    options: ["The stop reason: it may be max_tokens", "The temperature", "The model name"],
+    answer: 0,
+    explain: "Truncated output is the most common cause of invalid JSON.",
+  },
+  {
+    q: "Is a stop sequence included in the returned text?",
+    options: ["Yes", "No"],
+    answer: 1,
+    explain: "Generation stops and the sequence itself is not included.",
+  },
+]} />

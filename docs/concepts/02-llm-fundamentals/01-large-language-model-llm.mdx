@@ -1,0 +1,87 @@
+---
+title: "Large language model (LLM)"
+description: "What a large language model is, how it generates text one token at a time, and what that means for how you test LLM features."
+definition: "A large language model (LLM) is a neural network trained on huge amounts of text that generates output by repeatedly predicting the next token, given everything before it."
+difficulty: beginner
+tags: [llm, fundamentals]
+---
+
+<Definition term="Large language model (LLM)">
+  A neural network trained on huge amounts of text that generates output by repeatedly predicting the next token, given everything that came before it.
+</Definition>
+
+## Why it matters for testing
+
+Almost every surprising LLM behaviour, from varied wording to confident wrong answers, follows from one fact: the model **predicts likely text**, it doesn't look up facts or run your business rules. Once you understand that, you know what to test for. The model will produce *plausible* output whether or not it's *correct*, so your tests must check correctness explicitly.
+
+## How it works, in tester terms
+
+1. Your input (system prompt, conversation, tool results) is split into **tokens**.
+2. The model computes a probability for every possible next token.
+3. One token is chosen (how it's chosen depends on settings like **temperature**).
+4. That token is added to the input, and the process repeats until the model emits a stop signal or hits **max tokens**.
+
+```text
+Input:  "Your order ORD-1042 has"
+Model:  " shipped" (62%)  " been" (21%)  " arrived" (9%)  ...
+Pick:   " shipped"  -> then predicts the next token again
+```
+
+Two consequences for testing:
+
+- **The model has no built-in memory between calls.** Everything it knows about this conversation must be in the input you send. Missing context means guessed answers.
+- **It only knows your business through what you give it:** the system prompt, tool results and retrieved documents. It doesn't know your returns policy unless you tell it.
+
+## What LLMs are good and bad at
+
+| Usually good at | Often unreliable at |
+| --- | --- |
+| Understanding messy natural language | Exact arithmetic and counting |
+| Summarising and rewriting | Facts not in its input or training data |
+| Classifying intent and sentiment | Following every rule in a long prompt, every time |
+| Choosing a tool from a description | Knowing what it doesn't know |
+| Producing structured output when asked | Being consistent across runs |
+
+The right column is a ready-made list of things to test.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat the LLM as a third-party component you can't inspect or modify, only configure. You test it the way you'd test an external service with fuzzy behaviour: through its inputs and outputs, across many cases, with clear acceptance criteria.
+:::
+
+## Example: what to test because it's an LLM
+
+For a customer profile summary feature ("Sam has placed 35 orders, mostly kitchenware..."):
+
+- Are the numbers exactly right? (LLMs are weak at counting; ideally the code computes them and the model only phrases them.)
+- Is every claim supported by the profile data? (Faithfulness.)
+- Does the summary stay within the length limit, every time? (Format and consistency.)
+- What happens when the profile is empty or has odd values? (Edge cases.)
+
+## Common mistakes
+
+- **Assuming the model "knows" your policies or data.** It only knows what's in the prompt or retrieved context.
+- **Trusting fluent output.** Fluency is not accuracy. Check facts against the source.
+- **Letting the model do arithmetic that code could do.** Compute numbers in code and test them deterministically.
+- **Thinking one good demo proves anything.** Behaviour varies; measure across many inputs.
+
+## Related concepts
+
+- [Tokens and tokenization](/concepts/llm-fundamentals/tokens-and-tokenization)
+- [Temperature, top-p and top-k](/concepts/llm-fundamentals/temperature-top-p-and-top-k)
+- [Hallucination](/concepts/llm-fundamentals/hallucination)
+- [Context window](/concepts/llm-fundamentals/context-window)
+
+<Quiz questions={[
+  {
+    q: "How does an LLM produce its answer?",
+    options: ["It looks up the answer in a database", "It repeatedly predicts the next token based on the input so far", "It runs your business rules"],
+    answer: 1,
+    explain: "Generation is next-token prediction, repeated until a stop condition.",
+  },
+  {
+    q: "The model gives a wrong returns window. What's the most likely cause?",
+    options: ["The policy wasn't in its prompt or retrieved context", "The model is broken", "Temperature was 0"],
+    answer: 0,
+    explain: "Without the policy in its input, the model guesses something plausible.",
+  },
+]} />

@@ -1,0 +1,83 @@
+---
+title: "Data contamination and leakage"
+description: "How eval scores get inflated when test cases leak into training data, prompts or examples, and the practical steps to keep your evals honest."
+definition: "Contamination (or leakage) happens when test cases, or their answers, find their way into what the system learned from or is given (training data, fine-tuning sets, few-shot examples or retrieval indexes), so the eval measures memory instead of ability."
+difficulty: intermediate
+tags: [datasets, evals, integrity]
+---
+
+<Definition term="Contamination and leakage">
+  Test cases, or their answers, find their way into what the system learned from or is given (training data, fine-tuning sets, few-shot examples, retrieval indexes), so the eval measures memory instead of ability.
+</Definition>
+
+## Why it matters for testing
+
+A contaminated eval looks great and predicts nothing. The team ships with confidence, and real customers get much worse results. Contamination is well known for public benchmarks, but it happens inside companies too, often by accident: a helpful engineer pastes eval questions into the prompt as examples, or the support FAQ used for RAG contains the exact eval questions and answers.
+
+## How leakage happens in practice
+
+| Leak | Example |
+| --- | --- |
+| **Few-shot examples** | Eval cases copied into the system prompt as examples |
+| **Prompt tuning on the test set** | The prompt is adjusted until every golden case passes |
+| **Fine-tuning data** | Eval cases included in the fine-tuning dataset |
+| **Retrieval index** | The knowledge base contains a document with the exact eval Q&A pairs |
+| **Public benchmarks** | Benchmark questions published online and absorbed into model training |
+| **Synthetic overlap** | Test cases generated from the same examples used for training |
+
+## Keeping evals honest
+
+1. **Separate sets:** a development set you can look at and tune against, and a held-out test set you only run to measure.
+2. **Never copy test cases into prompts or examples.** Write separate examples.
+3. **Check for overlap** between datasets and prompts, fine-tuning data and retrieval documents.
+4. **Refresh regularly** with new production cases that nobody has tuned against.
+5. **Watch the gap:** much better scores on old cases than on fresh ones suggest overfitting.
+
+```python
+def overlapping_cases(eval_cases, prompt_text, min_len=40):
+    """Find eval inputs that appear verbatim in the prompt or examples."""
+    return [c["id"] for c in eval_cases
+            if len(c["input"]) >= min_len and c["input"].lower() in prompt_text.lower()]
+
+def near_duplicates(eval_cases, train_cases):
+    train = {c["input"].strip().lower() for c in train_cases}
+    return [c["id"] for c in eval_cases if c["input"].strip().lower() in train]
+```
+
+For fuzzier overlap (paraphrases), compare embeddings and review the most similar pairs.
+
+## Overfitting to the eval
+
+Even without copying, repeated tuning against the same cases slowly overfits: the prompt grows special-case rules for each failure. Signs: the prompt keeps growing, golden-set scores rise, but production quality and fresh-case scores don't.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's the same reason you don't let developers write code that special-cases test data (`if user == "testuser1"`). The eval must measure general behaviour, so keep a test set the system has never been tuned on.
+:::
+
+## Common mistakes
+
+- **Using eval cases as few-shot examples.**
+- **No held-out set.** Every case has been tuned against.
+- **Retrieval documents containing the eval answers verbatim.**
+- **Trusting public benchmark scores** without considering contamination.
+
+## Related concepts
+
+- [Golden dataset](/concepts/evaluation-fundamentals/golden-dataset)
+- [Contamination and saturation (benchmarks)](/benchmarks/benchmark-basics/contamination-and-saturation)
+- [Fine-tuning vs prompting vs RAG](/concepts/llm-fundamentals/fine-tuning-vs-prompting-vs-rag)
+
+<Quiz questions={[
+  {
+    q: "An engineer copies 10 golden cases into the prompt as examples. What happens to the eval?",
+    options: ["It becomes more accurate", "Those cases are contaminated: their scores no longer reflect real performance", "Nothing"],
+    answer: 1,
+    explain: "The system has effectively seen the answers.",
+  },
+  {
+    q: "Which practice best protects against overfitting to the eval?",
+    options: ["A held-out test set refreshed with new production cases", "Running the eval more often", "Using a larger model"],
+    answer: 0,
+    explain: "Fresh, untouched cases show real performance.",
+  },
+]} />

@@ -1,0 +1,100 @@
+---
+title: "Unit testing the deterministic parts"
+description: "Most of an LLM application is ordinary code: prompt builders, parsers, tools, routing and validation. How to find those parts and cover them with fast, normal unit tests."
+definition: "Unit testing the deterministic parts means testing all the ordinary code around the model (prompt building, output parsing, tool functions, validation, routing) with standard unit tests that don't call an LLM."
+difficulty: beginner
+tags: [testing-in-code, unit-testing, pytest]
+---
+
+<Definition term="Unit testing the deterministic parts">
+  Testing all the ordinary code around the model (prompt building, output parsing, tool functions, validation, routing) with standard unit tests that don't call an LLM.
+</Definition>
+
+## Why it matters for testing
+
+When people start testing LLM apps, they often jump straight to evals and forget that most of the code is perfectly deterministic. A bug in the date maths of the return-eligibility tool or in the JSON parser isn't an "AI problem", and it shouldn't take a 10-minute eval run to find. Unit tests for these parts are fast, free and reliable, and they form the wide base of the AI test pyramid.
+
+## What's deterministic in a typical agent
+
+| Part | Example | What to test |
+| --- | --- | --- |
+| **Prompt builder** | Inserts order data and policy into the system prompt | Right data included, nothing sensitive, escaping, size limits |
+| **Output parser** | Turns model JSON into a `ReturnDecision` | Valid, invalid and edge-case outputs |
+| **Tool functions** | `check_return_eligibility(order_id)` | Business rules, dates, errors |
+| **Tool dispatcher** | Maps a tool call name to a function | Unknown tools, bad arguments |
+| **Guardrails** | Redacts card numbers | Positive and negative examples |
+| **Routing and limits** | Max turns, approval thresholds | Boundaries (£99.99 vs £100.00) |
+| **Formatting** | Converts markdown to SMS-safe text | Edge cases |
+
+## Examples
+
+```python
+from datetime import date, timedelta
+
+def is_returnable(delivered: date, today: date, on_sale: bool, faulty: bool) -> bool:
+    if on_sale and not faulty:
+        return False
+    return today - delivered <= timedelta(days=30)
+
+def test_return_window_boundaries():
+    d = date(2026, 12, 1)
+    assert is_returnable(d, date(2026, 12, 31), on_sale=False, faulty=False)      # day 30
+    assert not is_returnable(d, date(2027, 1, 1), on_sale=False, faulty=False)    # day 31
+
+def test_sale_items_only_when_faulty():
+    d = date(2026, 12, 1)
+    assert not is_returnable(d, date(2026, 12, 5), on_sale=True, faulty=False)
+    assert is_returnable(d, date(2026, 12, 5), on_sale=True, faulty=True)
+
+def build_system_prompt(customer: dict, policy: str) -> str:
+    return f"Customer: {customer['name']} ({customer['id']})\nPolicy:\n{policy}"
+
+def test_prompt_never_contains_payment_details():
+    customer = {"id": "C-1", "name": "Sam", "card_last4": "4242"}
+    prompt = build_system_prompt(customer, "30-day returns.")
+    assert "4242" not in prompt
+    assert "C-1" in prompt
+
+test_return_window_boundaries(); test_sale_items_only_when_faulty(); test_prompt_never_contains_payment_details()
+```
+
+## Design for testability
+
+The easier it is to separate the model call from everything else, the more you can unit test:
+
+- Keep tools as plain functions with clear inputs and outputs.
+- Build prompts in a function, not inline in the API call.
+- Parse and validate model output in a separate function.
+- Inject the LLM client so tests can replace it (see [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm)).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is exactly your existing skill set. Boundary values, equivalence classes and error paths all apply. A common finding: the "AI bug" a customer reported was actually in the tool code.
+:::
+
+## Common mistakes
+
+- **Testing everything through evals,** even pure business logic.
+- **Prompts built inline,** so they can't be tested.
+- **No tests for parsers** with malformed model output.
+- **Skipping boundaries** in thresholds and dates.
+
+## Related concepts
+
+- [The AI test pyramid](/concepts/start-here/the-ai-test-pyramid)
+- [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm)
+- [pytest: asserts, fixtures, parametrize and markers (Python)](/python/python-for-llm-testing/pytest-asserts-fixtures-parametrize-and-markers)
+
+<Quiz questions={[
+  {
+    q: "A customer gets the wrong return deadline. Where should you look first?",
+    options: ["Only the prompt", "The deterministic date logic in the tool, with unit tests", "The model's temperature"],
+    answer: 1,
+    explain: "Many 'AI bugs' are ordinary code bugs.",
+  },
+  {
+    q: "Why build prompts in a separate function?",
+    options: ["It's faster at runtime", "So you can unit test what goes into the prompt", "Models require it"],
+    answer: 1,
+    explain: "Testable code is separated code.",
+  },
+]} />

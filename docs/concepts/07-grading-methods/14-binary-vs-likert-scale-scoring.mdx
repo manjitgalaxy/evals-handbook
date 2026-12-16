@@ -1,0 +1,92 @@
+---
+title: "Binary vs Likert-scale scoring"
+description: "Choosing between yes/no verdicts and 1–5 style scales for human and LLM graders, how to anchor scale levels, and how to analyse each kind of score."
+definition: "Binary scoring gives a yes/no (pass/fail) verdict per criterion; Likert-scale scoring asks graders to choose a level on an ordered scale, such as 1 (very poor) to 5 (excellent)."
+difficulty: intermediate
+tags: [grading, rubrics]
+---
+
+<Definition term="Binary vs Likert-scale scoring">
+  <strong>Binary</strong> scoring gives a yes/no (pass/fail) verdict per criterion. <strong>Likert-scale</strong> scoring asks graders to choose a level on an ordered scale, such as 1 (very poor) to 5 (excellent).
+</Definition>
+
+## Why it matters for testing
+
+The scoring format changes how reliable your grades are. Binary verdicts with clear definitions tend to give the highest agreement between graders, and between an LLM judge and humans. Likert scales capture more nuance, but graders disagree more about the middle levels, and averages can hide real failures. This lesson focuses on the practical design choice for judges and annotation forms.
+
+## Trade-offs
+
+| | Binary | Likert (1–5) |
+| --- | --- | --- |
+| Agreement between graders | Higher | Lower, especially for 2/3/4 |
+| Information per judgement | Less | More |
+| Ease of writing definitions | Easy: pass vs fail | Hard: five distinct levels |
+| Analysis | Pass rates, counts | Distributions, means, medians |
+| Judge behaviour | Stable | LLM judges often cluster on one or two levels |
+| Best for | Requirements, facts, safety | Overall quality, preference strength |
+
+## If you use a scale, anchor it
+
+Every level needs a description and, ideally, an example:
+
+```text
+Helpfulness of a support reply
+5  Fully resolves the question with correct details and a clear next step.
+4  Resolves the question; minor omission (e.g. no next step) that doesn't mislead.
+3  Partly resolves it; the customer would probably need to ask again.
+2  Mostly unhelpful; addresses the topic but not the actual question.
+1  Wrong, misleading or irrelevant.
+```
+
+Short scales (3 or 5 points) work better than long ones (10 points), which nobody applies consistently.
+
+## Analysing scale scores
+
+- Report the **distribution**, not only the mean: "12% scored 1 or 2" is more useful than "mean 4.1".
+- Track the share **below a cut-off** (e.g. 3 or less = needs attention), which turns the scale into a pass rate you can gate on.
+- Use **medians** if the distribution is skewed.
+
+```python
+from collections import Counter
+
+scores = [5, 4, 5, 2, 4, 5, 1, 4, 5, 4]
+print(sum(scores) / len(scores))                      # 3.9 mean
+print(sorted(Counter(scores).items()))                # [(1, 1), (2, 1), (4, 4), (5, 4)]
+print(sum(s <= 3 for s in scores) / len(scores))      # 0.2 → 20% need attention
+```
+
+## A good compromise
+
+Break a fuzzy quality into several binary criteria (see [Rubrics and criteria](/concepts/grading-methods/rubrics-and-criteria)) and report the fraction passed. You get a graded score with binary-level consistency and a clear reason for every point lost.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Binary is your assertion; Likert is a satisfaction survey. Surveys are useful for trends and comparisons, but you wouldn't gate a release on "average satisfaction 3.8" without knowing how many users scored 1.
+:::
+
+## Common mistakes
+
+- **1–10 scales.**
+- **Unanchored levels.**
+- **Reporting only means.**
+- **Likert scores for safety rules,** which should be pass/fail.
+
+## Related concepts
+
+- [Pass/fail vs graded scores](/concepts/evaluation-fundamentals/pass-fail-vs-graded-scores)
+- [Rubrics and criteria](/concepts/grading-methods/rubrics-and-criteria)
+- [Inter-annotator agreement](/concepts/grading-methods/inter-annotator-agreement)
+
+<Quiz questions={[
+  {
+    q: "What's the main reliability problem with Likert scales?",
+    options: ["They're expensive", "Graders disagree more about neighbouring levels", "They can't be averaged"],
+    answer: 1,
+    explain: "The difference between a 3 and a 4 is hard to apply consistently.",
+  },
+  {
+    q: "Mean helpfulness is 4.1. What else should you report?",
+    options: ["Nothing", "The distribution, especially the share of low scores", "The maximum score"],
+    answer: 1,
+    explain: "Averages hide the cases that need attention.",
+  },
+]} />

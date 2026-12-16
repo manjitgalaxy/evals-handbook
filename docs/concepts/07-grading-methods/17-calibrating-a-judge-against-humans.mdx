@@ -1,0 +1,99 @@
+---
+title: "Calibrating a judge against humans"
+description: "How to check that an LLM judge agrees with human experts: build a labelled sample, measure agreement and missed failures, study disagreements and iterate until the judge is fit for purpose."
+definition: "Calibrating a judge means comparing an LLM judge's verdicts with human labels on the same outputs, measuring how well they agree, and improving the judge until its errors are acceptable for how it will be used."
+difficulty: intermediate
+tags: [grading, llm-as-a-judge, validation]
+---
+
+<Definition term="Judge calibration">
+  Comparing an LLM judge's verdicts with human labels on the same outputs, measuring how well they agree, and improving the judge until its errors are acceptable for how it will be used.
+</Definition>
+
+## Why it matters for testing
+
+An unvalidated judge is an untested test. It might pass half of the real failures, and you'd never know: your dashboard would show high scores while customers got bad answers. Calibration is how you earn the right to trust a judge, and how you know when a change to its prompt or model made it worse.
+
+## The process
+
+1. **Sample outputs:** 50–200, mixing passes and failures (oversample likely failures so there are enough to measure).
+2. **Human labels:** domain experts label each output using the *same criterion text* the judge gets. Ideally two people label, and disagreements are resolved.
+3. **Run the judge** on the same outputs.
+4. **Measure agreement** (below).
+5. **Read every disagreement.** Is the judge wrong, the human wrong, or the criterion ambiguous?
+6. **Improve** the judge prompt, examples or criterion, and re-measure on a *fresh* sample to avoid overfitting.
+7. **Re-calibrate** periodically and whenever the judge model, prompt or product changes.
+
+## Measuring agreement
+
+Treat human labels as ground truth and the judge as a classifier for "fail":
+
+```python
+human = ["fail", "pass", "pass", "fail", "pass", "fail", "pass", "pass", "fail", "pass"]
+judge = ["fail", "pass", "pass", "pass", "pass", "fail", "pass", "fail", "fail", "pass"]
+
+pairs = list(zip(human, judge))
+agreement = sum(h == j for h, j in pairs) / len(pairs)
+caught = sum(h == j == "fail" for h, j in pairs)
+real_fails = human.count("fail")
+false_alarms = sum(h == "pass" and j == "fail" for h, j in pairs)
+
+print(f"agreement {agreement:.0%}")                       # 80%
+print(f"recall on failures {caught}/{real_fails}")        # 3/4: the judge missed one real failure
+print(f"false alarms {false_alarms}")                     # 1
+```
+
+Look at these separately:
+
+- **Recall on failures** (how many real failures the judge catches) matters most for safety and release gates.
+- **False alarms** (good outputs marked as failures) matter for trust and wasted investigation time.
+- **Cohen's kappa** corrects agreement for chance, useful when most outputs pass. See [Inter-annotator agreement](/concepts/grading-methods/inter-annotator-agreement).
+- Compare judge–human agreement with **human–human agreement**: a judge can't be expected to beat the agreement between experts.
+
+## Deciding "good enough"
+
+It depends on use:
+
+| Use | Requirement |
+| --- | --- |
+| Release gate for a safety criterion | Very high recall on failures; humans review judge passes on a sample |
+| Trend monitoring | Stable, consistent error rate (bias matters less than consistency) |
+| Experiment comparison | Agreement good enough to rank variants the same way humans do |
+
+## Keep the labels
+
+The labelled sample becomes a regression test for the judge itself: any change to the judge prompt or model must keep (or improve) agreement on it.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is measurement system analysis: before trusting a gauge, you check it against a known standard. Human labels are the standard; the labelled set is the judge's own regression suite.
+:::
+
+## Common mistakes
+
+- **No calibration at all.**
+- **Only measuring overall agreement,** which hides missed failures when most outputs pass.
+- **Tuning the judge on the same sample you report agreement on.**
+- **Giving humans and the judge different criteria text.**
+- **Never re-calibrating** after model or prompt changes.
+
+## Related concepts
+
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+- [Inter-annotator agreement](/concepts/grading-methods/inter-annotator-agreement)
+- [Judge biases](/concepts/grading-methods/judge-biases)
+- [Accuracy, precision, recall and F1](/concepts/metrics-catalog/accuracy-precision-recall-and-f1)
+
+<Quiz questions={[
+  {
+    q: "A judge agrees with humans 95% of the time, but 90% of outputs are passes. Why is that not enough information?",
+    options: ["95% is too low", "It may still be missing many of the real failures", "Agreement can't be measured"],
+    answer: 1,
+    explain: "Check recall on failures separately.",
+  },
+  {
+    q: "What should happen to the labelled calibration set afterwards?",
+    options: ["Delete it", "Keep it as a regression test for future judge changes", "Use it as training data for the product"],
+    answer: 1,
+    explain: "It protects you from making the judge worse later.",
+  },
+]} />

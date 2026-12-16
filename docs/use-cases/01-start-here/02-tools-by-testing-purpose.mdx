@@ -1,0 +1,79 @@
+---
+title: "Tools by testing purpose"
+description: "Which tool to use for which AI testing job: test runners, schema validation, eval frameworks, RAG metrics, tracing, red teaming, guardrails, PII detection and load testing."
+difficulty: beginner
+tags: [use-cases, tools]
+last_verified: 2026-12-16
+---
+
+<Definition term="Tools by purpose">
+  No single tool tests an AI feature end to end. You combine a few, each doing one job: running tests, checking structure, scoring quality, tracing, attacking and monitoring.
+</Definition>
+
+## The jobs and the tools that do them
+
+| Job | What it means | Common tools |
+| --- | --- | --- |
+| **Run tests and assertions** | Organise test cases, run them in CI, report pass/fail | pytest (Python), Jest or Vitest (JavaScript) |
+| **Validate structure** | Check that JSON output has the right fields, types and allowed values | Pydantic, `jsonschema`, Zod (JavaScript) |
+| **Score quality (eval frameworks)** | Ready-made metrics, LLM-as-a-judge, datasets and reports | DeepEval, promptfoo, Inspect AI, OpenAI Evals |
+| **Score RAG quality** | Faithfulness, answer relevancy, context precision and recall | RAGAS, DeepEval RAG metrics, TruLens |
+| **Trace and debug** | Record every LLM call, tool call and step as spans you can inspect | LangSmith, Langfuse, Arize Phoenix, Braintrust, W&B Weave, OpenTelemetry |
+| **Manage datasets and experiments** | Store test cases, compare runs between prompt or model versions | LangSmith, Langfuse, Braintrust, promptfoo |
+| **Red team (attack)** | Generate jailbreaks, prompt injections and harmful requests automatically | promptfoo red teaming, garak, PyRIT |
+| **Guardrails (runtime checks)** | Block or fix unsafe input and output while the app runs | Guardrails AI, NeMo Guardrails, Llama Guard |
+| **Detect personal data** | Find names, emails, phone numbers, card numbers in text | Microsoft Presidio |
+| **Record and replay LLM calls** | Save real API responses once, replay them in fast deterministic tests | VCR.py / pytest-recording |
+| **Property-based testing** | Generate many varied inputs automatically to find edge cases | Hypothesis |
+| **Load and latency testing** | Measure latency percentiles and errors under real traffic | Locust, k6 |
+| **Monitor production** | Online evals on sampled traffic, dashboards, alerts, user feedback | LangSmith, Langfuse, Arize Phoenix, Braintrust |
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+The split is familiar. pytest plays the role of TestNG or JUnit. Pydantic is your JSON schema assertion, like a REST Assured schema check. Eval frameworks are the new part: they add *scorers* that grade open-ended text. Tracing tools are like a combination of browser dev tools and an APM dashboard for your LLM calls.
+:::
+
+## Which tool for which use case
+
+| Use case | Core tools | Add when needed |
+| --- | --- | --- |
+| Custom LLM call (summary, classification) | pytest, Pydantic, an LLM judge or DeepEval / promptfoo | Presidio for PII, tracing in production |
+| RAG chatbot | RAGAS or DeepEval for RAG metrics, tracing | promptfoo red teaming, guardrails |
+| Fixed pipeline | pytest per step, Pydantic contracts between steps, tracing | Record and replay for fast pipeline tests |
+| Tool-calling agent | Tracing (to see tool calls), pytest with fake tools | Simulated users, red teaming, guardrails |
+
+## A starter stack
+
+If you are starting from nothing, this covers most needs without much setup:
+
+1. **pytest + Pydantic** for code checks and structure. Free, and you already know the pattern.
+2. **One eval framework**, such as **DeepEval** (Python, pytest style) or **promptfoo** (YAML config, good for comparing prompts and for red teaming).
+3. **One tracing platform**, such as **Langfuse** (open source, can be self-hosted), **LangSmith** (tight LangChain and LangGraph integration) or **Arize Phoenix** (open source, OpenTelemetry-based).
+4. **GitHub Actions** (or your CI) to run the suite on every pull request and nightly.
+
+Add red teaming, guardrails and load testing as the feature gets closer to real users.
+
+## Choosing between similar tools
+
+- **Language and style:** Python-first teams often prefer DeepEval or Inspect AI. Teams that want config files and quick prompt comparisons often prefer promptfoo.
+- **Self-hosting and data control:** if customer data can't leave your infrastructure, prefer tools you can self-host (for example Langfuse or Phoenix) and check each vendor's data handling.
+- **Framework fit:** if you build with LangChain or LangGraph, LangSmith shows their internals with little setup. Most platforms also accept OpenTelemetry traces.
+- **Cost model:** compare free tiers, seat pricing and per-trace pricing on each vendor's site. They change often.
+
+:::warning
+Tools in this space change quickly. Check each tool's current documentation before you commit to it. Each page in the [Tools](/tools) subject shows the date it was last checked.
+:::
+
+<Quiz questions={[
+  {
+    q: "You need to check that an LLM always returns JSON with a 'category' field from a fixed list. Which tool fits best?",
+    options: ["Locust", "Pydantic", "garak"],
+    answer: 1,
+    explain: "Pydantic validates structure, types and allowed values (for example with Literal types). Locust is for load testing and garak for red teaming.",
+  },
+  {
+    q: "Which job does a tracing platform such as Langfuse or LangSmith do?",
+    options: ["Generates jailbreak prompts", "Records every LLM call, tool call and step so you can inspect them", "Replaces pytest"],
+    answer: 1,
+    explain: "Tracing tools record spans for each step, which is how you debug and monitor LLM apps. They complement, not replace, your test runner.",
+  },
+]} />

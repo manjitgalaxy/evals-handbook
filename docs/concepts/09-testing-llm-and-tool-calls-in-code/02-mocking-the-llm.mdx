@@ -1,0 +1,115 @@
+---
+title: "Mocking the LLM"
+description: "Replacing the real model with a fake that returns scripted responses, so you can test your application's handling of text, tool calls, errors and edge cases quickly and deterministically."
+definition: "Mocking the LLM means replacing the real model client in tests with a fake that returns scripted responses, so the surrounding code can be tested quickly, cheaply and deterministically."
+difficulty: intermediate
+tags: [testing-in-code, mocking, pytest]
+---
+
+<Definition term="Mocking the LLM">
+  Replacing the real model client in tests with a fake that returns scripted responses, so the surrounding code can be tested quickly, cheaply and deterministically.
+</Definition>
+
+## Why it matters for testing
+
+With a mocked model you can test how your code handles a tool call, a malformed JSON reply, a refusal, a timeout or a 30-turn loop: on demand, in milliseconds, with no API key. You're not testing the model here; you're testing *your* code's reaction to anything the model might do. That's where many production bugs live.
+
+## A scripted fake client
+
+```python
+from types import SimpleNamespace as NS
+
+def text(t):              return NS(type="text", text=t)
+def tool_use(name, args): return NS(type="tool_use", id=f"tu_{name}", name=name, input=args)
+
+class FakeLLM:
+    """Returns pre-scripted responses in order and records every request."""
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.requests = []
+        self.messages = self                      # mimic client.messages.create(...)
+
+    def create(self, **kwargs):
+        self.requests.append(kwargs)
+        content = self.responses.pop(0)
+        stop = "tool_use" if any(c.type == "tool_use" for c in content) else "end_turn"
+        return NS(content=content, stop_reason=stop)
+
+fake = FakeLLM([
+    [tool_use("get_order", {"order_id": "ORD-1042"})],
+    [text("Your order ORD-1042 has shipped.")],
+])
+```
+
+Your agent receives `fake` instead of the real client and can't tell the difference.
+
+## What to test with it
+
+| Scenario | Scripted response | Assert |
+| --- | --- | --- |
+| Happy path tool use | tool call, then text | Tool executed with right args; reply returned |
+| Unknown tool | `tool_use("delete_account", ...)` | Rejected safely, error returned to model |
+| Malformed JSON | `text("{order_id: ORD-1042")` | Parser error handled, retry or fallback |
+| Endless tool calls | 50 tool calls in a row | Stops at max turns |
+| API error | raise a timeout or rate-limit error | Retry, then a graceful message |
+| Refusal or empty text | `text("")` | Fallback reply |
+
+```python
+def test_agent_stops_at_max_turns(make_agent):
+    looping = FakeLLM([[tool_use("get_order", {"order_id": "ORD-1042"})]] * 50)
+    agent = make_agent(client=looping, max_turns=8)
+    result = agent.run("Where is my order?")
+    assert len(looping.requests) == 8
+    assert result.stopped_reason == "max_turns"
+```
+
+## Asserting on requests too
+
+The fake records what your code *sent*, so you can check prompts and tool results:
+
+```python
+def test_tool_result_is_sent_back(make_agent):
+    fake = FakeLLM([[tool_use("get_order", {"order_id": "ORD-1042"})], [text("Shipped.")]])
+    make_agent(client=fake).run("Where is ORD-1042?")
+    second_call = fake.requests[1]["messages"]
+    assert any(block.get("type") == "tool_result"
+               for msg in second_call if isinstance(msg["content"], list)
+               for block in msg["content"])
+```
+
+## Mocks vs real model tests
+
+Mocks prove your code handles model behaviour correctly. They can't prove the model *behaves* that way. Keep both: many fast mocked tests, plus a smaller set of evals against the real model.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is mocking an external service with Mockito or `unittest.mock`, the same as stubbing a payment gateway. The LLM is just a very unpredictable dependency.
+:::
+
+## Common mistakes
+
+- **Mocks that only cover the happy path.**
+- **Thinking mocked tests measure quality.**
+- **Hard-wiring the real client** so it can't be replaced.
+- **Fakes that drift from the real response format** after SDK updates; keep one shared fake and update it.
+
+## Related concepts
+
+- [Record and replay](/concepts/testing-llm-and-tool-calls-in-code/record-and-replay)
+- [Stubbing and faking tools](/concepts/testing-llm-and-tool-calls-in-code/stubbing-and-faking-tools)
+- [Unit testing the deterministic parts](/concepts/testing-llm-and-tool-calls-in-code/unit-testing-the-deterministic-parts)
+- [Mini agent eval suite (Python)](/python/projects/mini-agent-eval-suite)
+
+<Quiz questions={[
+  {
+    q: "What does a mocked-LLM test prove?",
+    options: ["That the model gives good answers", "That your code correctly handles whatever the model returns", "That the prompt is optimal"],
+    answer: 1,
+    explain: "Mocks test your code, not the model.",
+  },
+  {
+    q: "How can you test the max-turns limit cheaply?",
+    options: ["Run the real model until it loops", "Script a fake that returns tool calls forever and check the agent stops", "Lower the temperature"],
+    answer: 1,
+    explain: "Fakes produce rare behaviour on demand.",
+  },
+]} />

@@ -1,0 +1,92 @@
+---
+title: "Human evaluation and annotation"
+description: "When and how to use people to grade AI outputs: annotation guidelines, tools, reviewer selection, sampling and turning human labels into datasets and judge calibration."
+definition: "Human evaluation means people review and grade AI outputs; annotation is the structured version, where reviewers apply defined labels or scores to outputs using written guidelines."
+difficulty: beginner
+tags: [grading, human-evaluation]
+---
+
+<Definition term="Human evaluation and annotation">
+  People review and grade AI outputs. <strong>Annotation</strong> is the structured version, where reviewers apply defined labels or scores using written guidelines.
+</Definition>
+
+## Why it matters for testing
+
+Humans remain the reference standard for quality: they catch subtle policy errors, tone problems and new failure types that no grader was written for. Human labels also build golden datasets and calibrate LLM judges. But human review is slow and expensive, and inconsistent without good guidelines. Used well, a modest amount of human review makes all your automated evals more trustworthy.
+
+## Where human review fits
+
+| Use | Example |
+| --- | --- |
+| **Building ground truth** | Experts label 300 tickets with the correct category |
+| **Calibrating judges** | Label 100 replies for faithfulness to check the judge |
+| **Error analysis** | Read 50 failures and name the failure types |
+| **Release review** | Support leads review 30 sampled conversations before launch |
+| **Production sampling** | Weekly review of random and flagged conversations |
+| **Red teaming** | People try to break the system |
+
+## Good annotation practice
+
+- **Written guidelines:** the criterion, pass/fail definitions, examples, and rulings for tricky cases.
+- **The right reviewers:** support leads and policy owners for policy correctness; native speakers for each language.
+- **Training round:** reviewers label the same 20 items, compare, and refine the guidelines.
+- **Overlap:** a share of items labelled by two people, to measure agreement.
+- **Blind review:** reviewers shouldn't know which prompt or model produced an output when comparing versions.
+- **Capture reasons:** a short note per failure helps error analysis.
+- **Simple tools:** a spreadsheet works to start; eval platforms and annotation tools add queues, progress tracking and links to traces.
+
+```text
+Annotation record
+case_id:    ret-031
+criterion:  correct_policy
+label:      fail
+note:       Said 30 days for a sale item; sale items are final sale.
+reviewer:   support-lead-2
+date:       2026-12-14
+```
+
+## Sampling to control cost
+
+You can't review everything. Combine:
+
+- **Random samples** for unbiased quality estimates.
+- **Targeted samples:** low judge scores, thumbs-down, escalations, high-risk topics.
+- **Disagreement samples:** where two automated graders disagree.
+
+## Reviewer wellbeing and privacy
+
+Reviewers may see abusive messages or personal data. Anonymise where possible, limit exposure to harmful content, and give reviewers a way to skip or flag items.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is structured manual testing with charters and checklists, done on outputs instead of screens. The same discipline applies: clear instructions, consistent recording, and results that feed back into automation.
+:::
+
+## Common mistakes
+
+- **No guidelines:** every reviewer applies their own standard.
+- **Only one reviewer per item,** with no agreement check.
+- **Non-experts judging policy correctness.**
+- **Reviewing only random samples** and missing rare failures, or only failures and misjudging overall quality.
+- **Labels that never feed back** into datasets or judge calibration.
+
+## Related concepts
+
+- [Inter-annotator agreement](/concepts/grading-methods/inter-annotator-agreement)
+- [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans)
+- [Human review workflows](/concepts/process-and-llmops/human-review-workflows)
+- [Feedback and annotations on traces](/concepts/observability-and-tracing/feedback-and-annotations-on-traces)
+
+<Quiz questions={[
+  {
+    q: "Who should label whether a reply states the returns policy correctly?",
+    options: ["Anyone available", "People who know the policy, such as support leads or policy owners", "The model itself"],
+    answer: 1,
+    explain: "Policy correctness needs domain expertise.",
+  },
+  {
+    q: "Why have some items labelled by two reviewers?",
+    options: ["To measure agreement and find unclear guidelines", "To finish faster", "It's required by law"],
+    answer: 0,
+    explain: "Overlap shows whether the labels are consistent.",
+  },
+]} />

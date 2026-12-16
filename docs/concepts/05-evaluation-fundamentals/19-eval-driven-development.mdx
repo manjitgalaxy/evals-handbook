@@ -1,0 +1,88 @@
+---
+title: "Eval-driven development"
+description: "Building LLM features by writing evals first, the way test-driven development writes tests first: define success, measure the baseline, improve, and keep every gain protected."
+definition: "Eval-driven development (EDD) means writing evals that define success before or alongside building an LLM feature, then iterating on prompts, tools and models while measuring every change against those evals."
+difficulty: intermediate
+tags: [evals, process]
+---
+
+<Definition term="Eval-driven development">
+  Writing evals that define success before or alongside building an LLM feature, then iterating on prompts, tools and models while measuring every change against them.
+</Definition>
+
+## Why it matters for testing
+
+Without evals, LLM development becomes trial and error in a playground: tweak the prompt, try three examples, feel good, ship, discover what broke. Eval-driven development puts testers at the start of the work rather than the end: you help define what "good" means, and every change is measured. It's the AI equivalent of test-driven development.
+
+## The cycle
+
+```mermaid
+flowchart LR
+  D["Define success<br/>(cases + graders + thresholds)"] --> B["Measure baseline"]
+  B --> C["Change one thing<br/>(prompt, tool, model)"]
+  C --> M["Run evals, compare"]
+  M --> A["Analyse failures"]
+  A --> C
+  M --> S["Meets thresholds → ship"]
+  S --> P["Production failures → new cases"]
+  P --> D
+```
+
+## In practice: a "returns eligibility" feature
+
+1. **Define success with the product owner:** correct eligibility decision, correct deadline, no refund promises, escalation for disputes. Thresholds: 98% correct decisions, zero refund promises.
+2. **Write 30 cases** covering normal returns, sale items, expired windows, faulty items, missing orders.
+3. **Baseline:** the first prompt scores 71%. Error analysis shows sale items and date maths fail most.
+4. **Iterate:** move date maths into the tool (→ 85%), add the sale-items rule (→ 94%), add two examples (→ 97%). Each step is a recorded experiment.
+5. **Ship** when thresholds are met, with the eval in CI.
+6. **Production:** a new failure (gift orders) appears; add cases, fix, re-run.
+
+## Differences from TDD
+
+| TDD | Eval-driven development |
+| --- | --- |
+| Tests pass or fail | Evals give scores against thresholds |
+| One failing test at a time | A dataset, improved by error analysis |
+| Code change makes the test pass | Prompt, tool, model or data change raises the score |
+| Deterministic | Repeated trials needed |
+
+## How testers contribute
+
+- Turning vague goals ("helpful, accurate") into gradeable criteria.
+- Designing datasets with edge cases and negative cases.
+- Building and validating graders.
+- Running error analysis and naming failure categories.
+- Guarding thresholds and regression sets in CI.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+If you've worked with BDD or acceptance criteria, this will feel familiar: agree on examples of correct behaviour before building. The difference is that "done" means "meets the threshold", not "every scenario green".
+:::
+
+## Common mistakes
+
+- **Writing evals after the feature ships.** You lose the baseline and the chance to steer design.
+- **Changing several things between runs.** You can't tell what helped.
+- **Overfitting the prompt to the eval set.** Keep a held-out set or regularly add fresh cases.
+- **Stopping once thresholds are met.** Production keeps teaching you new cases.
+
+## Related concepts
+
+- [Eval](/concepts/evaluation-fundamentals/eval)
+- [Error analysis](/concepts/building-eval-datasets/error-analysis)
+- [Experiment](/concepts/evaluation-fundamentals/experiment)
+- [The eval lifecycle](/concepts/process-and-llmops/the-eval-lifecycle)
+
+<Quiz questions={[
+  {
+    q: "What's the first step of eval-driven development?",
+    options: ["Write the prompt", "Define success as cases, graders and thresholds", "Choose a model"],
+    answer: 1,
+    explain: "Success criteria come first, just like tests first in TDD.",
+  },
+  {
+    q: "How is 'done' defined in eval-driven development?",
+    options: ["Every case passes", "The evals meet the agreed thresholds", "The demo looks good"],
+    answer: 1,
+    explain: "Scores against thresholds replace all-green.",
+  },
+]} />

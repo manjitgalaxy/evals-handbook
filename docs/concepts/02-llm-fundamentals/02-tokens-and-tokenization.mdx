@@ -1,0 +1,84 @@
+---
+title: "Tokens and tokenization"
+description: "What tokens are, how text is split into them, and why token counts matter for cost, limits, latency and some surprising model mistakes."
+definition: "A token is the unit of text an LLM reads and writes, usually a word or part of a word; tokenization is splitting text into those units."
+difficulty: beginner
+tags: [llm, fundamentals, cost]
+---
+
+<Definition term="Token">
+  The unit of text an LLM reads and writes, usually a word or a piece of a word. Tokenization is the step that splits text into those units.
+</Definition>
+
+## Why it matters for testing
+
+Tokens are how LLMs are measured and billed. Context limits, `max_tokens`, cost per request and rate limits are all counted in tokens, not characters or words. Tokenization also explains some odd bugs, like the model miscounting letters or mangling long IDs.
+
+## What tokens look like
+
+The exact split depends on the model's tokenizer, but roughly:
+
+```text
+"Your order has shipped."       ->  "Your" " order" " has" " shipped" "."      (5 tokens)
+"ORD-104283"                    ->  "ORD" "-" "104" "283"                       (4 tokens)
+"unbelievably"                  ->  "un" "believ" "ably"                        (3 tokens)
+```
+
+A rough rule for English is about **4 characters, or three-quarters of a word, per token**. Other languages, code, JSON and long numbers often use more tokens per character.
+
+## Where token counts show up
+
+- **Input tokens:** system prompt + conversation history + tool definitions + tool results + retrieved documents.
+- **Output tokens:** the model's reply, including tool calls. Output tokens usually cost more than input tokens.
+- **Limits:** the context window (total tokens per call) and `max_tokens` (output cap).
+- **API responses** report usage, which you can assert on:
+
+```python
+response = client.messages.create(model="claude-sonnet-5-5", max_tokens=300, messages=msgs)
+print(response.usage.input_tokens, response.usage.output_tokens)
+```
+
+## Tokenization quirks that cause bugs
+
+- **Counting and spelling:** the model sees "shipped" as one token, not seven letters, so "how many p's?" questions can go wrong.
+- **Long IDs and numbers:** split into chunks, so the model can drop or swap digits when copying them. Always check that IDs in the output exactly match the input.
+- **Whitespace and formatting:** extra spaces or unusual characters change tokenization and occasionally behaviour.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of tokens as the request payload size that you're billed for. Just as you'd test an API with large payloads, test your LLM feature with long conversations, big tool results and long documents, and check token usage stays within budget.
+:::
+
+## What to test
+
+- Token usage per request for typical and worst-case inputs (long order history, big search results).
+- That a prompt change didn't silently double input tokens (and cost).
+- That IDs, amounts and codes are copied exactly.
+- Behaviour when input approaches the context limit.
+
+## Common mistakes
+
+- **Estimating cost by characters or words.** Use the token counts the API returns.
+- **Ignoring tool definitions and history in token budgets.** They're sent on every call.
+- **Trusting the model to copy long numbers.** Validate them in code.
+- **Assuming all models tokenize the same way.** Token counts change when you switch model families.
+
+## Related concepts
+
+- [Context window](/concepts/llm-fundamentals/context-window)
+- [Tokens, cost and rate limits](/concepts/llm-fundamentals/tokens-cost-and-rate-limits)
+- [Max tokens and stop sequences](/concepts/llm-fundamentals/max-tokens-and-stop-sequences)
+
+<Quiz questions={[
+  {
+    q: "Roughly how many characters is one English token?",
+    options: ["1", "About 4", "About 20"],
+    answer: 1,
+    explain: "A common rule of thumb is about 4 characters or three-quarters of a word.",
+  },
+  {
+    q: "Why should you validate order IDs that the model copies into its reply?",
+    options: ["Long IDs are split into several tokens and digits can be dropped or swapped", "Models can't output numbers", "IDs are not tokens"],
+    answer: 0,
+    explain: "Copying multi-token strings is a common source of small but serious errors.",
+  },
+]} />

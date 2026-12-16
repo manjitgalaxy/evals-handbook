@@ -1,0 +1,86 @@
+---
+title: "Chunking and chunk overlap"
+description: "How documents are split into chunks for retrieval, how chunk size and overlap affect answers, and how to test a chunking strategy."
+definition: "Chunking splits documents into smaller passages that can be embedded and retrieved individually; chunk overlap repeats a little text between neighbouring chunks so information at the boundaries isn't lost."
+difficulty: intermediate
+tags: [rag, chunking]
+---
+
+<Definition term="Chunking and overlap">
+  <strong>Chunking</strong> splits documents into smaller passages that can be embedded and retrieved one by one. <strong>Overlap</strong> repeats a little text between neighbouring chunks so information at the boundaries isn't lost.
+</Definition>
+
+## Why it matters for testing
+
+Retrieval can only return what chunking created. If the returns policy says "Items can be returned within 30 days" in one chunk and "except sale items, which are final sale" in the next, a question about returning a sale item may retrieve only the first, and the bot gives the wrong answer. Chunking bugs are invisible in the final answer unless you look at what was retrieved.
+
+## Common strategies
+
+| Strategy | How it splits | Good for | Risk |
+| --- | --- | --- | --- |
+| **Fixed size** | Every N tokens | Simple, uniform text | Cuts sentences and rules in half |
+| **Fixed size + overlap** | N tokens, repeating M tokens | Reduces boundary loss | Duplicated content, more storage |
+| **Recursive / structural** | By headings, paragraphs, then sentences | Help articles, policies | Very uneven chunk sizes |
+| **Semantic** | Where the topic changes | Long mixed documents | Harder to predict |
+| **Document-aware** | Keeps tables, lists and FAQ pairs together | FAQs, product specs | Needs custom code per format |
+
+```text
+Chunk size 60 tokens, overlap 15 tokens:
+[------ chunk 1 ------]
+               [------ chunk 2 ------]
+                              [------ chunk 3 ------]
+```
+
+## Trade-offs
+
+- **Small chunks:** precise retrieval, but each chunk may lack context ("This applies to sale items" — what does?).
+- **Large chunks:** more context, but noisier retrieval and more tokens per prompt.
+- **Overlap:** fewer boundary problems, at the cost of duplicate results.
+- **Metadata:** storing the document title and section heading with each chunk helps both retrieval and answer citations.
+
+## How to test chunking
+
+1. **Inspect chunks directly:** print a sample. Are rules, tables and FAQ answers kept whole?
+2. **Boundary tests:** write questions whose answers span a section break (a rule plus its exception).
+3. **Compare strategies with retrieval metrics:** run the same question set against different chunk sizes and measure recall@k and context precision.
+4. **Check special content:** tables, bullet lists, product spec sheets and multilingual pages.
+5. **Re-test after re-ingestion:** changes to document formatting change chunks.
+
+```python
+def test_rule_and_exception_stay_together(chunks):
+    sale_rule = [c for c in chunks if "sale items" in c.text.lower()]
+    assert sale_rule, "No chunk mentions sale items"
+    assert any("30 days" in c.text or "final sale" in c.text.lower() for c in sale_rule)
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Chunking is data preparation, like the ETL step before a reporting system. Test the transformed data itself, not just the final report: sample the chunks, check boundaries, and verify nothing important was dropped.
+:::
+
+## Common mistakes
+
+- **Never looking at the chunks.** Many RAG bugs are obvious once you read them.
+- **One chunk size for every document type.** FAQs, policies and manuals need different handling.
+- **Losing headings.** A chunk that says "30 days" without "Returns" is hard to retrieve correctly.
+- **Choosing size by guesswork.** Compare options with retrieval metrics on a real question set.
+
+## Related concepts
+
+- [RAG pipeline overview](/concepts/rag/rag-pipeline-overview)
+- [Context precision and context recall](/concepts/metrics-catalog/context-precision-and-context-recall)
+- [Where RAG fails](/concepts/rag/where-rag-fails)
+
+<Quiz questions={[
+  {
+    q: "A rule is in one chunk and its exception in the next. What can go wrong?",
+    options: ["Retrieval returns only the rule, so the answer misses the exception", "Nothing", "The model refuses to answer"],
+    answer: 0,
+    explain: "Boundary splits are a classic chunking bug; overlap or structural chunking helps.",
+  },
+  {
+    q: "How should you choose between chunk sizes?",
+    options: ["Pick the largest", "Compare retrieval metrics on a real question set", "Use the framework default always"],
+    answer: 1,
+    explain: "Chunking is an experiment; measure it.",
+  },
+]} />

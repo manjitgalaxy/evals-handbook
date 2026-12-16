@@ -1,0 +1,85 @@
+---
+title: "Trace"
+description: "What a trace is in an LLM application, what it contains (spans for model calls, tools and retrieval), how to read one, and how traces connect to evals and debugging."
+definition: "A trace is the complete record of one request or task as it moves through an application, made up of nested spans for each step, such as model calls, tool calls and retrieval, with their inputs, outputs and timing."
+difficulty: beginner
+tags: [observability, tracing]
+---
+
+<Definition term="Trace">
+  The complete record of one request or task as it moves through an application, made of nested spans for each step (model calls, tool calls, retrieval) with their inputs, outputs and timing.
+</Definition>
+
+## Why it matters for testing
+
+A trace is the ground truth of what your system did. When an eval fails, the trace shows whether the problem was retrieval, a tool, or the model. When a customer complains, the trace shows the exact conversation. And traces are the raw material for online evals and new dataset items. If you test LLM apps, you'll spend a lot of time reading traces.
+
+## What's in a trace
+
+```mermaid
+flowchart TD
+  T["Trace: support-chat<br/>trace_id=7f3a..."] --> A["Span: agent run"]
+  A --> L1["Span: LLM call 1<br/>model, prompt, tokens"]
+  A --> R["Span: retrieve policy<br/>query, chunks"]
+  A --> T1["Span: tool get_order<br/>args, result"]
+  A --> L2["Span: LLM call 2<br/>final reply"]
+```
+
+Every trace has:
+
+- A **trace ID** that links all its spans.
+- A **root span** for the whole request, with overall input, output, duration and status.
+- **Child spans** for each step, nested to show what called what.
+- **Metadata:** user or session ID (pseudonymous), app version, prompt version, model, environment.
+- Often **scores and feedback** attached later (eval results, thumbs up or down).
+
+## Reading a trace: a checklist
+
+1. **Input and final output:** what did the customer ask, and what did they get?
+2. **Tool calls:** right tools, right arguments, sensible results?
+3. **Retrieval:** did the right documents come back?
+4. **Model inputs:** what did the model actually see at the failing step (system prompt, context)?
+5. **Errors and retries:** anything fail silently?
+6. **Timing and tokens:** where did the time and cost go?
+
+Often the bug is visible at step 2 or 4: the tool returned an error the model glossed over, or the context didn't contain the policy at all.
+
+## Traces in testing
+
+- **Eval runs produce traces** too: open the trace of a failed case instead of guessing.
+- **Assertions on traces:** tool-call and trajectory checks can read spans directly.
+- **Online evals** run graders on production traces.
+- **Dataset building:** interesting traces become new test cases.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A trace is like a test report with full network logs and screenshots for every step, generated automatically for every real request. When a test fails, you no longer need to reproduce it to see what happened.
+:::
+
+## Common mistakes
+
+- **Debugging from the final answer only,** without opening the trace.
+- **Missing metadata** (prompt version, model), so traces can't be compared across releases.
+- **Traces for eval runs mixed with production traces** without tags.
+- **Ignoring silent tool errors** visible in spans.
+
+## Related concepts
+
+- [Span](/concepts/observability-and-tracing/span)
+- [Debugging an agent from its trace](/concepts/observability-and-tracing/debugging-an-agent-from-its-trace)
+- [Runs, sessions and threads](/concepts/observability-and-tracing/runs-sessions-and-threads)
+- [Turning traces into dataset items](/concepts/observability-and-tracing/turning-traces-into-dataset-items)
+
+<Quiz questions={[
+  {
+    q: "What links all the spans of a trace together?",
+    options: ["The model name", "The trace ID", "The timestamp"],
+    answer: 1,
+    explain: "Every span carries the trace ID.",
+  },
+  {
+    q: "An eval case fails. What's the best first step?",
+    options: ["Rewrite the prompt", "Open the case's trace and see which step went wrong", "Re-run until it passes"],
+    answer: 1,
+    explain: "The trace shows where the failure happened.",
+  },
+]} />

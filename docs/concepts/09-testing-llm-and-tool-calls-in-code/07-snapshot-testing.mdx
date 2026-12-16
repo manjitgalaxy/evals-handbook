@@ -1,0 +1,91 @@
+---
+title: "Snapshot testing"
+description: "Saving the expected output of a component and failing when it changes: great for prompts and deterministic transformations, risky for raw LLM output. How to use snapshots well in AI apps."
+definition: "Snapshot testing saves the output of a component (a prompt, a parsed structure, a rendered message) to a file and fails future runs when the output differs, so every change must be reviewed and approved."
+difficulty: intermediate
+tags: [testing-in-code, snapshot-testing, regression]
+---
+
+<Definition term="Snapshot testing">
+  Saving a component's output (a prompt, a parsed structure, a rendered message) to a file and failing future runs when it differs, so every change must be reviewed and approved.
+</Definition>
+
+## Why it matters for testing
+
+Snapshots are excellent at one thing: making changes visible. In AI apps the best target is often the **prompt itself**. If a refactor accidentally drops the returns policy from the system prompt, a snapshot test fails with a clear diff. Snapshotting raw model output, on the other hand, usually fails on every run and teaches people to approve without looking.
+
+## Good and bad snapshot targets
+
+| Good targets (deterministic) | Bad targets (non-deterministic) |
+| --- | --- |
+| The assembled system prompt for a fixed customer and order | Free-text model replies |
+| The tool definitions sent to the model | Anything with timestamps or random IDs |
+| Parsed, normalised structured output from a recorded response | Live model output on each run |
+| The context assembled for RAG from fixed chunks | Full traces with latency values |
+
+## Example: snapshot the prompt
+
+```python
+import pathlib
+
+def build_prompt(customer: dict, order: dict) -> str:
+    return (
+        "You are the support assistant for an online shop.\n"
+        "Policy: 30-day returns; sale items are final sale unless faulty.\n"
+        f"Customer: {customer['id']}\nOrder: {order['id']} ({order['status']})\n"
+    )
+
+def assert_matches_snapshot(name: str, value: str, update: bool = False):
+    path = pathlib.Path("snapshots") / f"{name}.txt"
+    if update or not path.exists():
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(value)
+        return
+    assert value == path.read_text(), f"Snapshot {name} changed; review the diff and update if intended"
+
+prompt = build_prompt({"id": "C-1"}, {"id": "ORD-2210", "status": "delivered"})
+assert_matches_snapshot("support_prompt_basic", prompt)
+assert_matches_snapshot("support_prompt_basic", prompt)     # second run compares: passes
+```
+
+Libraries such as `syrupy` (pytest) give you this with nicer diffs and an `--snapshot-update` flag.
+
+## Snapshots of structured output
+
+If you snapshot model output, snapshot something stable: the parsed fields from a **recorded** response, or only the fields that should never change (decision, order ID), not the free-text explanation.
+
+## The review discipline
+
+A snapshot test is only useful if someone reads the diff before updating. Treat snapshot updates in a pull request like code: "why did the prompt change?" should have an answer. Pair prompt changes with an eval run, since a snapshot shows *that* the prompt changed, not whether the change is good.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Like visual regression screenshots or Jest snapshots: superb for spotting unintended changes in deterministic output, useless and noisy for content that changes on every run.
+:::
+
+## Common mistakes
+
+- **Snapshotting live LLM replies.**
+- **Blindly updating snapshots** whenever they fail.
+- **Volatile data in snapshots** (dates, IDs).
+- **Thinking a snapshot pass means quality is fine.**
+
+## Related concepts
+
+- [Record and replay](/concepts/testing-llm-and-tool-calls-in-code/record-and-replay)
+- [Prompt management and versioning](/concepts/process-and-llmops/prompt-management-and-versioning)
+- [Regression testing prompt and model changes](/concepts/process-and-llmops/regression-testing-prompt-and-model-changes)
+
+<Quiz questions={[
+  {
+    q: "Which is the best snapshot target?",
+    options: ["Each live model reply", "The assembled system prompt for fixed input data", "Latency of each call"],
+    answer: 1,
+    explain: "Deterministic output makes meaningful snapshots.",
+  },
+  {
+    q: "A prompt snapshot fails after a refactor. What should you do?",
+    options: ["Update it immediately", "Read the diff, confirm the change was intended, and run evals if behaviour may change", "Delete the test"],
+    answer: 1,
+    explain: "Snapshots are only useful when diffs are reviewed.",
+  },
+]} />

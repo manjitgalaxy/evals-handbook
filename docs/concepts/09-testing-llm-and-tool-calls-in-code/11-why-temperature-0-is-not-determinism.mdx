@@ -1,0 +1,91 @@
+---
+title: "Why temperature 0 is not determinism"
+description: "Why setting temperature to 0 reduces but does not remove variation in LLM outputs, what else causes differences between runs, and what that means for how you write tests."
+definition: "Temperature 0 makes a model pick its most likely token at each step, but outputs can still differ between runs because of numerical effects in the serving infrastructure, batching, model updates and other inputs, so it reduces variation without guaranteeing identical results."
+difficulty: intermediate
+tags: [testing-in-code, determinism, temperature]
+---
+
+<Definition term="Temperature 0 is not determinism">
+  Temperature 0 makes a model pick its most likely token at each step, but outputs can still differ between runs because of numerical effects in serving, batching, model updates and changes in other inputs. It reduces variation; it doesn't guarantee identical results.
+</Definition>
+
+## Why it matters for testing
+
+A common first instinct is "set temperature to 0 and assert exact output". It works for a while, then a test fails with a slightly different sentence and nobody changed anything. Understanding why helps you write tests that stay reliable, and avoid a false sense of security that the system is fully predictable.
+
+## Sources of variation at temperature 0
+
+| Source | What happens |
+| --- | --- |
+| **Floating-point effects** | GPUs add numbers in different orders depending on batch size and hardware; tiny differences can flip which token is "most likely" when two are nearly tied |
+| **Batching on the server** | Your request is processed together with others; batch composition affects numerics |
+| **Divergence snowball** | Once one token differs, everything after it can differ |
+| **Model updates** | Aliases like "latest" move to new snapshots; providers update infrastructure |
+| **Your own inputs** | Timestamps, retrieved chunks, tool results or message order change between runs |
+| **Unsupported parameters** | Some models or modes ignore or restrict sampling settings |
+
+Some providers offer a seed parameter for "best effort" reproducibility; it narrows variation but is generally not a guarantee either.
+
+## What temperature 0 is good for
+
+- **Reducing variance** in evals, so differences between versions are easier to see.
+- **Judges and classifiers,** where you want the most likely label.
+- **Extraction and structured output.**
+
+It isn't a substitute for tests that tolerate variation.
+
+## Writing tests that survive
+
+```python
+# Brittle: breaks on any rewording, even at temperature 0
+# assert reply == "Your order ORD-1042 has shipped and should arrive on 18 December."
+
+# Robust: check what must be true
+def check_shipping_reply(reply: str) -> list[str]:
+    problems = []
+    if "ORD-1042" not in reply:
+        problems.append("missing order id")
+    if "shipped" not in reply.lower():
+        problems.append("missing status")
+    if not any(d in reply.lower() for d in ("18 december", "18 dec", "2026-12-18", "december 18")):
+        problems.append("missing delivery date")
+    return problems
+
+print(check_shipping_reply("Good news: ORD-1042 shipped and should reach you on 18 Dec."))   # []
+```
+
+Plus: pin model snapshots, control your inputs (fixed tool results via fakes, frozen dates), and run important cases several times.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's like a system with a race condition that only shows up under load: usually the same, occasionally not. You don't rely on "usually"; you design assertions and test runs that tolerate the variation.
+:::
+
+## Common mistakes
+
+- **Exact-match assertions on model text** because temperature is 0.
+- **Assuming a seed parameter guarantees reproducibility.**
+- **Unpinned model aliases** in tests.
+- **Uncontrolled inputs** (real dates, live data) blamed on the model.
+
+## Related concepts
+
+- [Temperature, top-p and top-k](/concepts/llm-fundamentals/temperature-top-p-and-top-k)
+- [Determinism and non-determinism](/concepts/llm-fundamentals/determinism-and-non-determinism)
+- [Running N trials and handling flakiness](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness)
+- [Model versions and snapshots](/concepts/llm-fundamentals/model-versions-and-snapshots)
+
+<Quiz questions={[
+  {
+    q: "At temperature 0, can two runs of the same prompt give different outputs?",
+    options: ["No, never", "Yes: numerical and serving effects can still change tokens", "Only if the prompt is long"],
+    answer: 1,
+    explain: "Temperature 0 reduces variation but doesn't remove it.",
+  },
+  {
+    q: "What's the robust way to test a shipping reply?",
+    options: ["Exact string match at temperature 0", "Check the required facts (ID, status, date) with flexible matching", "Snapshot the reply"],
+    answer: 1,
+    explain: "Check what must be true, not exact wording.",
+  },
+]} />

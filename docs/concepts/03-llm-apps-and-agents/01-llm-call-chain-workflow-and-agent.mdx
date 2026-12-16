@@ -1,0 +1,73 @@
+---
+title: "LLM call, chain, workflow and agent"
+description: "The four shapes of LLM applications, from a single call to an autonomous agent, and how the testing approach changes as control moves from your code to the model."
+definition: "An LLM call is one request to a model; a chain runs fixed steps in sequence; a workflow adds branching that your code controls; an agent lets the model decide which steps and tools to use, in a loop, until the task is done."
+difficulty: beginner
+tags: [agents, architecture]
+---
+
+<Definition term="Call, chain, workflow and agent">
+  An <strong>LLM call</strong> is one request to a model. A <strong>chain</strong> runs fixed steps in order. A <strong>workflow</strong> adds branching that your code controls. An <strong>agent</strong> lets the model decide which steps and tools to use, in a loop, until the task is done.
+</Definition>
+
+## Why it matters for testing
+
+The more decisions the model makes, the more paths there are to test, and the less predictable each run becomes. A single summarisation call is fairly easy to evaluate. An agent that can look up orders, check eligibility and issue refunds can take many different paths to the same goal, or to the wrong one. Before writing tests, identify which shape you're dealing with.
+
+## The four shapes
+
+| Shape | Who decides the steps? | Shop example | Main testing focus |
+| --- | --- | --- | --- |
+| **Single LLM call** | Your code (one step) | Summarise a customer's profile | Output quality: faithfulness, format, length |
+| **Chain** | Your code (fixed sequence) | Extract fields from a returns email → draft a reply | Each step's output and the handoff between steps |
+| **Workflow** | Your code (with branches) | Classify ticket → route to refunds or delivery prompt | Routing accuracy plus each branch |
+| **Agent** | The model, in a loop | Support agent with order, eligibility and refund tools | Outcomes, tool choices, trajectories, safety limits |
+
+```mermaid
+flowchart LR
+  A["Single call<br/>predictable, easiest to test"] --> B["Chain"] --> C["Workflow"] --> D["Agent<br/>flexible, most paths to test"]
+```
+
+## How testing changes
+
+- **Single call:** dataset of inputs, graders on the output.
+- **Chain:** test each step in isolation (component evals), then end-to-end. Errors compound: 95% accuracy at each of 3 steps gives about 86% overall.
+- **Workflow:** test the router like a classifier (accuracy per route), then each branch.
+- **Agent:** also test *how* it got there: which tools it called, with what arguments, in what order, how many steps, and whether it stayed within limits. Test the loop's safety: max turns, no repeated actions, human approval for risky steps.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A chain or workflow is like a fixed integration flow: you know the steps, so you test each service and the whole path. An agent is more like exploratory testing done by the system itself: the path isn't fixed, so you test outcomes and guard rails rather than one scripted path.
+:::
+
+## A useful rule
+
+Teams often reach for agents too early. If the steps are known in advance, a workflow is more reliable, cheaper and much easier to test. As a tester, it's fair to ask "does this need to be an agent?". Every decision moved from the model into code is a decision you can unit test.
+
+## Common mistakes
+
+- **Testing an agent only on final answers.** It may get the right answer by an unsafe path (for example, issuing a refund without checking eligibility).
+- **Testing a chain only end-to-end.** When it fails, you can't see which step broke.
+- **Ignoring error compounding.** Small per-step error rates multiply.
+- **Unbounded agent loops in tests.** Always cap steps.
+
+## Related concepts
+
+- [The agent loop (ReAct)](/concepts/llm-apps-and-agents/the-agent-loop-react)
+- [Routers and classifiers](/concepts/llm-apps-and-agents/routers-and-classifiers)
+- [Component-level vs end-to-end evals](/concepts/evaluation-fundamentals/component-level-vs-end-to-end-evals)
+- [Returns email pipeline (use case)](/use-cases/fixed-llm-pipelines/returns-email-pipeline)
+
+<Quiz questions={[
+  {
+    q: "In which shape does the model decide which tools to use and when to stop?",
+    options: ["Chain", "Workflow", "Agent"],
+    answer: 2,
+    explain: "Agents loop, choosing actions until the task is done.",
+  },
+  {
+    q: "A chain has three steps, each 95% accurate. Roughly how accurate is the whole chain?",
+    options: ["95%", "About 86%", "About 50%"],
+    answer: 1,
+    explain: "0.95 × 0.95 × 0.95 ≈ 0.86: errors compound.",
+  },
+]} />

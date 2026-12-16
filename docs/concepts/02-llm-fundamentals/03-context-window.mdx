@@ -1,0 +1,92 @@
+---
+title: "Context window"
+description: "What the context window is, what fills it in a real agent, what happens near the limit, and how to test long conversations and large inputs."
+definition: "The context window is the maximum number of tokens a model can take into account in one call: the system prompt, conversation, tool definitions, tool results, documents and the reply together."
+difficulty: beginner
+tags: [llm, fundamentals, limits]
+---
+
+<Definition term="Context window">
+  The maximum number of tokens a model can take into account in one call: system prompt, conversation, tool definitions, tool results, documents and the reply, all together.
+</Definition>
+
+## Why it matters for testing
+
+The model only "knows" what's inside its context window. In a short demo that's never a problem. In production, conversations get long, tool results get big and retrieved documents pile up. Near the limit, calls fail, history gets cut, or the model starts missing details in the middle. These bugs only appear with realistic, large inputs, so you have to test for them deliberately.
+
+## What fills the window
+
+```text
+┌─────────────────────── context window ───────────────────────┐
+│ system prompt │ tool definitions │ conversation history │      │
+│ retrieved documents │ tool results │ current message │ reply → │
+└──────────────────────────────────────────────────────────────┘
+```
+
+In an agent, every turn adds the model's message *and* the tool results, so the context grows quickly. A single `get_order_history` call that returns 200 orders can use more tokens than the whole conversation.
+
+## What happens as context grows
+
+- **Hard limit:** the API rejects requests that exceed the window.
+- **Truncation:** your app (or framework) drops old messages to fit, and the model forgets something the customer said earlier.
+- **"Lost in the middle":** models tend to use information at the start and end of a long context better than information buried in the middle.
+- **Cost and latency rise** with every extra input token.
+
+## How apps manage it
+
+- Trimming or summarising old conversation turns.
+- Returning only the needed fields from tools (not whole database rows).
+- Retrieving a few relevant chunks instead of whole documents (RAG).
+- Prompt caching for large, repeated prefixes.
+
+Each of these is code you should test.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is boundary testing. Find the limit, then test just below it, at it and above it. Also test the "memory" behaviour: if a customer gives their order number in turn 1, can the agent still use it in turn 25?
+:::
+
+## What to test
+
+- A long conversation (30+ turns): does the agent still remember key facts from the start?
+- A large tool result: does the agent still find the one relevant order?
+- An important fact placed in the middle of a long document: is it used?
+- Inputs that exceed the limit: does the app fail gracefully, with a helpful message, instead of a stack trace?
+- After history trimming or summarisation: is anything important lost?
+
+```python
+def test_agent_remembers_order_id_after_long_chat(agent):
+    chat = [{"role": "user", "content": "My order is ORD-1042."}]
+    chat += filler_turns(n=30)                 # realistic small talk and questions
+    chat.append({"role": "user", "content": "So when will it arrive?"})
+    run = agent.run(chat)
+    assert run.tool_called("get_order", order_id="ORD-1042")
+```
+
+## Common mistakes
+
+- **Only testing short conversations.** Production conversations are longer than demos.
+- **Sending whole database rows to the model.** It wastes context and adds noise. Test that tools return what's needed.
+- **Assuming a bigger window solves everything.** Quality can still drop with long, noisy context.
+- **Silent truncation.** Make sure trimming is logged, so traces show what the model actually saw.
+
+## Related concepts
+
+- [Tokens and tokenization](/concepts/llm-fundamentals/tokens-and-tokenization)
+- [Memory and state](/concepts/llm-apps-and-agents/memory-and-state)
+- [Context assembly](/concepts/rag/context-assembly)
+- [Prompt caching](/concepts/llm-fundamentals/prompt-caching)
+
+<Quiz questions={[
+  {
+    q: "What counts towards the context window?",
+    options: ["Only the user's message", "System prompt, history, tool definitions, tool results, documents and the reply", "Only the reply"],
+    answer: 1,
+    explain: "Everything sent to and produced by the model in that call counts.",
+  },
+  {
+    q: "What is 'lost in the middle'?",
+    options: ["Models tend to use information in the middle of a long context less reliably", "Requests get lost in the network", "Tokens disappear from the reply"],
+    answer: 0,
+    explain: "Test with key facts placed in different positions of long inputs.",
+  },
+]} />

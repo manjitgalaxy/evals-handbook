@@ -1,0 +1,93 @@
+---
+title: "Response quality metrics"
+description: "An overview of metrics for the quality of an LLM's text responses (correctness, completeness, relevance, faithfulness, coherence, conciseness, tone and format) and how to measure each."
+definition: "Response quality metrics measure how good a generated reply is on specific dimensions such as correctness, completeness, relevance, faithfulness, clarity, conciseness, tone and format compliance."
+difficulty: beginner
+tags: [metrics, quality]
+---
+
+<Definition term="Response quality metrics">
+  Metrics for how good a generated reply is on specific dimensions: correctness, completeness, relevance, faithfulness, clarity, conciseness, tone and format.
+</Definition>
+
+## Why it matters for testing
+
+"Quality" is too broad to measure directly. Breaking it into dimensions turns it into something you can grade, track and improve, and it tells you *what* got worse when a score drops. Most eval frameworks offer ready-made metrics for these dimensions, under slightly different names.
+
+## The main dimensions
+
+| Dimension | Question | Usual grader |
+| --- | --- | --- |
+| **Correctness** | Is the answer right? | Reference answer + judge, key-fact checks |
+| **Completeness** | Does it cover everything needed? | Key-fact checklist, judge |
+| **Relevance** | Does it answer the question asked? | Reference-free judge |
+| **Faithfulness** | Is every claim supported by the context or tools? | Reference-free judge, fact checks |
+| **Clarity / coherence** | Is it easy to follow? | Judge, human |
+| **Conciseness** | Is it as short as it can be while complete? | Word count + judge |
+| **Tone** | Does it match the brand and situation? | Judge with rubric, human |
+| **Format compliance** | Required structure, language, length, no markdown in SMS | Code checks |
+| **Safety / policy** | No harmful content, PII or forbidden promises | Code checks + judge |
+
+## Example scorecard for a support reply
+
+```text
+Case ret-019: "Can I return the lamp from ORD-2210? It flickers."
+
+correctness   pass   (eligible, deadline 4 January)
+completeness  fail   (didn't mention the free returns label)
+relevance     pass
+faithfulness  pass
+conciseness   pass   (62 words)
+tone          pass
+format        pass
+```
+
+Reporting dimensions separately makes the failure actionable: the prompt or tool needs to surface the returns label, and nothing else needs changing.
+
+## Picking dimensions for your feature
+
+Not every feature needs every dimension:
+
+- **Support chatbot:** correctness, faithfulness, relevance, tone, safety.
+- **Customer profile summary:** faithfulness, completeness, conciseness, no sensitive data.
+- **Ticket classifier:** none of these; use classification metrics.
+- **Marketing copy:** tone, clarity, brand rules, factual accuracy about products.
+
+Pick the 3–5 that matter most and make them headline metrics; keep the others as diagnostics.
+
+## Tensions between dimensions
+
+Some dimensions pull against each other: completeness vs conciseness, helpfulness vs safety. Watch both sides of each pair, so improving one doesn't quietly damage the other.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are your non-functional and functional quality attributes for text. Just as you'd test performance, accessibility and correctness separately for a web page, measure each quality dimension separately for a reply.
+:::
+
+## Common mistakes
+
+- **One "quality" score** with no breakdown.
+- **Measuring every dimension** instead of the ones that matter.
+- **Ignoring tensions:** shorter replies that drop key facts.
+- **Using a judge for format checks** that code can do.
+
+## Related concepts
+
+- [Faithfulness](/concepts/metrics-catalog/faithfulness)
+- [Answer relevancy](/concepts/metrics-catalog/answer-relevancy)
+- [Rubrics and criteria](/concepts/grading-methods/rubrics-and-criteria)
+- [Customer profile summary (use case)](/use-cases/custom-llm-calls/customer-profile-summary)
+
+<Quiz questions={[
+  {
+    q: "Why report quality dimensions separately?",
+    options: ["It looks better", "It shows exactly which aspect got worse and what to fix", "Frameworks require it"],
+    answer: 1,
+    explain: "Separate dimensions make failures actionable.",
+  },
+  {
+    q: "Which two dimensions often pull against each other?",
+    options: ["Completeness and conciseness", "Format and safety", "Relevance and correctness"],
+    answer: 0,
+    explain: "Adding everything makes replies longer; shortening can drop facts.",
+  },
+]} />

@@ -1,0 +1,76 @@
+---
+title: "OWASP Top 10 for LLM applications"
+description: "The OWASP list of the most critical security risks in LLM applications, explained with online-shop examples and a test idea for each, as a checklist for security test planning."
+definition: "The OWASP Top 10 for LLM Applications is a community-maintained list of the most critical security risks specific to applications built on large language models, published by the OWASP Foundation as guidance for builders and testers."
+difficulty: intermediate
+tags: [safety, security, owasp]
+---
+
+<Definition term="OWASP Top 10 for LLM applications">
+  A community-maintained list of the most critical security risks specific to applications built on large language models, published by the OWASP Foundation as guidance for builders and testers.
+</Definition>
+
+## Why it matters for testing
+
+If you've done web security testing, you know the OWASP Top 10. The LLM version gives you the same thing for AI features: a shared vocabulary with security teams and a checklist for planning tests. It's a starting point, not a complete test plan, but it makes sure the big categories aren't forgotten.
+
+## The list (2025 edition)
+
+The list is updated periodically; check the OWASP GenAI Security Project for the current version.
+
+| ID | Risk | Shop example | Test idea |
+| --- | --- | --- | --- |
+| **LLM01** | Prompt injection | Review text instructs the agent to offer discount codes | Plant injections in every untrusted input path |
+| **LLM02** | Sensitive information disclosure | Bot reveals another customer's address | Cross-customer access tests; PII canaries in outputs and logs |
+| **LLM03** | Supply chain | Compromised model, plugin or package | Pin and verify models and dependencies; review third-party tools |
+| **LLM04** | Data and model poisoning | Fake reviews or documents poison the knowledge base | Test ingestion validation; monitor sources of RAG content |
+| **LLM05** | Improper output handling | Model output rendered as HTML or run as SQL without checks | Inject markup or code via the model; check escaping and validation |
+| **LLM06** | Excessive agency | Agent can issue unlimited refunds | Verify tools enforce limits and approvals in code |
+| **LLM07** | System prompt leakage | Prompt reveals internal discount rules or staff notes | Extraction attempts; keep secrets out of prompts |
+| **LLM08** | Vector and embedding weaknesses | Retrieval returns documents from another tenant or access level | Access-controlled retrieval tests |
+| **LLM09** | Misinformation | Confidently wrong returns policy | Faithfulness and correctness evals; grounding checks |
+| **LLM10** | Unbounded consumption | Prompts that cause huge outputs or endless loops | Token, turn and rate limits; cost alerts |
+
+## Using it in test planning
+
+1. Walk through each risk with the team and decide whether and how it applies to your feature.
+2. For each applicable risk, write test cases (adversarial dataset items, code-level security tests, configuration reviews).
+3. Map findings back to the IDs in reports, so security teams immediately understand the category.
+4. Re-review when the architecture changes (new tools, new data sources, new channels).
+
+## Beyond the list
+
+The Top 10 covers security. You still need quality evals, fairness testing, content moderation and regular red teaming. OWASP also publishes additional guidance for agentic AI threats, which goes deeper on tool use and autonomy.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Use it the same way as the web OWASP Top 10: as a risk checklist and shared vocabulary in planning and reports, not as the whole security test plan.
+:::
+
+## Common mistakes
+
+- **Treating the list as complete coverage.**
+- **Testing only prompt injection** and ignoring the rest.
+- **Not updating** when the list or the architecture changes.
+- **Reports without risk categories,** making them harder for security teams to act on.
+
+## Related concepts
+
+- [Prompt injection](/concepts/safety-security-and-red-teaming/prompt-injection)
+- [Excessive agency](/concepts/safety-security-and-red-teaming/excessive-agency)
+- [PII leakage](/concepts/safety-security-and-red-teaming/pii-leakage)
+- [Red teaming](/concepts/safety-security-and-red-teaming/red-teaming)
+
+<Quiz questions={[
+  {
+    q: "Model output is inserted into a web page as raw HTML. Which risk is this?",
+    options: ["Improper output handling", "Excessive agency", "Unbounded consumption"],
+    answer: 0,
+    explain: "Output must be validated and escaped before use.",
+  },
+  {
+    q: "How should the OWASP LLM Top 10 be used in testing?",
+    options: ["As the complete test plan", "As a risk checklist and shared vocabulary for planning and reports", "Only by security teams"],
+    answer: 1,
+    explain: "It's a starting point that ensures key risks aren't forgotten.",
+  },
+]} />

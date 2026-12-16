@@ -1,0 +1,97 @@
+---
+title: "Tuples and sets"
+description: "Tuples for returning several values and sets for comparing which tools an agent called: missing, unexpected and shared tools."
+definition: "A tuple is a fixed, unchangeable sequence, often used to return several values; a set is an unordered collection of unique items with fast membership checks and set maths."
+difficulty: beginner
+tags: [python, basics, collections]
+---
+
+<Definition term="Tuple and set">
+  A <strong>tuple</strong> is a fixed sequence that can't be changed, often used to return several values. A <strong>set</strong> holds unique items in no order, and supports fast membership checks and set maths.
+</Definition>
+
+## Why it matters for testing
+
+Functions that run an agent often return several things at once: the reply text, the tools used and the tokens spent. Tuples make that clean. Sets are perfect for asking "which expected tools were missing, and which unexpected tools were called?" without caring about order.
+
+## Tuples
+
+```python
+def run_agent(prompt):
+    return "Your order has shipped.", ["get_order"], 1532   # (text, tools, tokens)
+
+text, tools, tokens = run_agent("Where is ORD-1042?")       # unpacking
+print(tokens)   # 1532
+
+point = (3, 4)
+point[0]        # 3
+# point[0] = 5  -> TypeError: tuples can't be changed
+```
+
+Unpacking also works in loops, which you'll use with `enumerate()` and `dict.items()`:
+
+```python
+for case_id, passed in [("TC-001", True), ("TC-002", False)]:
+    print(case_id, passed)
+```
+
+## Sets
+
+```python
+expected = {"get_order", "check_return_eligibility"}
+actual = {"get_order", "send_email"}
+
+expected - actual    # missing tools: {'check_return_eligibility'}
+actual - expected    # unexpected tools: {'send_email'}
+expected & actual    # in both: {'get_order'}
+expected | actual    # all tools seen
+expected <= actual   # were all expected tools called? False
+```
+
+Turn a list into a set to remove duplicates or ignore order:
+
+```python
+tools_called = ["get_order", "get_order", "update_order"]
+set(tools_called)            # {'get_order', 'update_order'}
+len(set(tools_called))       # 2 unique tools
+```
+
+A typical assertion:
+
+```python
+missing = expected - set(tools_called)
+assert not missing, f"Agent never called: {missing}"
+# With the data above this fails: AssertionError: Agent never called: {'check_return_eligibility'}
+```
+
+:::tip[For testers coming from Java / JavaScript]
+A tuple is like an immutable `List.of(...)` or a small record. A set is `HashSet` or JavaScript's `Set`, but Python adds operators: `-` (difference), `&` (intersection), `|` (union).
+:::
+
+## Common mistakes
+
+- **`{}` is an empty dict, not a set.** Use `set()` for an empty set.
+- **Using sets when order or repeats matter.** If the agent must call `get_order` *before* `update_order`, or exactly once, compare lists instead.
+- **A one-item tuple needs a comma:** `("get_order",)`. Without the comma it's just a string in brackets.
+- **Unpacking the wrong number of values.** `text, tools = run_agent(...)` fails if the function returns three values.
+
+## Related lessons
+
+- [Lists](/python/python-basics/lists)
+- [Asserting tool calls and arguments](/concepts/testing-llm-and-tool-calls-in-code/asserting-tool-calls-and-arguments)
+- [Functions](/python/python-basics/functions)
+
+<Quiz questions={[
+  {
+    q: "expected = {\"a\", \"b\"} and actual = {\"b\", \"c\"}. What is expected - actual?",
+    options: ["{\"a\"}", "{\"c\"}", "{\"b\"}"],
+    answer: 0,
+    explain: "Difference keeps items in expected that are not in actual: the missing tools.",
+  },
+  {
+    q: "When should you compare tool calls as lists instead of sets?",
+    options: ["When order or the number of calls matters", "Never", "When there are more than 3 tools"],
+    answer: 0,
+    explain: "Sets ignore order and duplicates. Use lists when the sequence or count is part of the requirement.",
+  },
+]} />

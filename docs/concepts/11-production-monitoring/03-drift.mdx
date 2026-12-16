@@ -1,0 +1,91 @@
+---
+title: "Drift"
+description: "How LLM systems change behaviour over time without code changes: input drift, model drift, data and knowledge drift, and how to detect and respond to each."
+definition: "Drift is a change over time in the inputs a system receives, the behaviour of the model, or the data it relies on, which can lower quality even when the application code has not changed."
+difficulty: intermediate
+tags: [production, monitoring, drift]
+---
+
+<Definition term="Drift">
+  A change over time in the inputs a system receives, the behaviour of the model, or the data it relies on, which can lower quality even when the application code hasn't changed.
+</Definition>
+
+## Why it matters for testing
+
+Your eval suite captures the world as it was when you built it. Customers start asking about a new loyalty scheme, the returns policy changes for Christmas, the provider updates the model behind an alias, the order API adds a new status. Each of these can silently break behaviour your tests say is fine. Monitoring for drift tells you when the eval suite and the real world have moved apart.
+
+## Types of drift
+
+| Type | Example | Detect with |
+| --- | --- | --- |
+| **Input drift** | Surge of questions about a new "click and collect" service | Topic or intent distribution over time; embedding clusters |
+| **Language / channel drift** | More Spanish messages after launching in Spain | Language mix by week |
+| **Model drift** | Behaviour changes after a provider update | Pinned snapshots; scheduled re-runs of a fixed eval set |
+| **Knowledge / data drift** | Policy documents updated; old chunks still indexed | Document versions; retrieval checks; eval cases tied to policies |
+| **Tool / API drift** | Order API returns `"dispatched"` instead of `"shipped"` | Contract tests; tool error and unknown-value rates |
+| **Quality drift** | Faithfulness slowly declines | Online eval trends |
+
+## Detecting input drift
+
+Compare the distribution of something measurable this week against a baseline:
+
+```python
+from collections import Counter
+
+baseline = Counter({"returns": 420, "delivery": 380, "billing": 150, "other": 50})
+this_week = Counter({"returns": 400, "delivery": 310, "billing": 140, "other": 150})
+
+def shares(c: Counter) -> dict:
+    total = sum(c.values())
+    return {k: round(v / total, 3) for k, v in c.items()}
+
+b, w = shares(baseline), shares(this_week)
+changes = {k: round(w[k] - b[k], 3) for k in b}
+print(changes)    # {'returns': -0.02, 'delivery': -0.07, 'billing': -0.01, 'other': 0.1}
+```
+
+"Other" jumping from 5% to 15% means customers are asking something your categories (and probably your eval set) don't cover. Read those traces.
+
+## Responding to drift
+
+- **New input types:** add cases to the eval dataset, update prompts, tools or routing.
+- **Model drift:** pin snapshots; when upgrading, run the full eval suite first.
+- **Knowledge drift:** re-index documents, remove old versions, update reference answers.
+- **Tool drift:** update contract tests and fakes; handle unknown values gracefully.
+
+## Re-run evals on a schedule
+
+A nightly run of a fixed eval set against production configuration detects model and dependency drift even when nobody deploys anything.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Like a third-party API changing underneath you: your code didn't change, but the system's behaviour did. Scheduled regression runs and contract tests are the classic defence, and they work here too.
+:::
+
+## Common mistakes
+
+- **Assuming no deploy means no change.**
+- **Unpinned model aliases** in production.
+- **Eval datasets never refreshed** with new traffic patterns.
+- **Ignoring the "other" category.**
+
+## Related concepts
+
+- [Model versions and snapshots](/concepts/llm-fundamentals/model-versions-and-snapshots)
+- [Online evaluation](/concepts/production-monitoring/online-evaluation)
+- [Contract tests for tool schemas](/concepts/testing-llm-and-tool-calls-in-code/contract-tests-for-tool-schemas)
+- [Coverage](/concepts/building-eval-datasets/coverage)
+
+<Quiz questions={[
+  {
+    q: "The share of 'other' tickets triples. What does it suggest?",
+    options: ["Nothing", "Customers are asking about something your categories and evals don't cover", "The model is faster"],
+    answer: 1,
+    explain: "Input drift: read those traces and update the dataset.",
+  },
+  {
+    q: "What catches model drift when nobody deploys anything?",
+    options: ["Unit tests", "Scheduled eval runs against the production configuration", "Snapshot tests"],
+    answer: 1,
+    explain: "Re-run a fixed eval set regularly.",
+  },
+]} />

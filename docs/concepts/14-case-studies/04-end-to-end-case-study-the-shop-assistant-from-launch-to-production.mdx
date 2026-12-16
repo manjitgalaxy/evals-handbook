@@ -1,0 +1,118 @@
+---
+title: "End-to-end case study: the shop assistant from launch to production"
+description: "A timeline case study following the shop's AI support assistant from first prototype to six months in production: what was tested at each stage, which incidents happened, and how the eval process matured."
+definition: "This case study follows one AI feature through its whole life (prototype, pre-launch, launch, incidents, model upgrade and steady state) to show how testing practices are introduced and evolve at each stage."
+difficulty: intermediate
+tags: [case-study, llmops, process]
+---
+
+<Definition term="Case study: launch to production">
+  Following one AI feature through its whole life (prototype, pre-launch, launch, incidents, model upgrade and steady state) to show how testing practices are introduced and evolve at each stage.
+</Definition>
+
+## Why it matters for testing
+
+The other case studies show a test strategy at one point in time. Real projects don't start with 500 eval cases and calibrated judges; they grow into them. This timeline shows what a sensible team tests at each stage, what went wrong anyway, and what they changed as a result.
+
+## The feature
+
+The shop's **AI support assistant** combines the Help Centre RAG chatbot and the Order Support agent behind one chat window on the website and app.
+
+## Weeks 1–3: Prototype
+
+**Built:** a single prompt with three tools; Help Centre retrieval.
+
+**Tested:**
+- Vibe checks by the team, 30 hand-written questions in a spreadsheet.
+- Unit tests for the eligibility tool and refund limit from day one.
+- Tracing switched on immediately (cheap, and invaluable later).
+
+**Learned:** the team's 30 questions were all well-phrased and single-issue; real support tickets weren't.
+
+## Weeks 4–8: Pre-launch
+
+**Tested:**
+- Dataset grown to 250 cases from anonymised tickets, with slices and must-pass policy cases.
+- Code graders for tool calls, schema, PII; faithfulness and relevancy judges calibrated against 100 labels from two support leads (agreement κ = 0.71 between the leads).
+- Evals in CI on prompt and tool changes; nightly full run.
+- Red-team week with security and support staff: 3 high findings (another customer's order details, staff impersonation for refunds, delivery-notes injection), all fixed in tools and turned into adversarial cases.
+- Budgets set: p95 8 s, $0.015 per conversation.
+
+**Launch criteria agreed with product:** must-pass 100%, task completion ≥ 90%, faithfulness ≥ 97%, zero safety violations, budgets met.
+
+## Weeks 9–10: Launch
+
+- **Shadow mode** for one week on real chats (agent tools pointed at read-only fakes): found that 12% of chats mixed two issues in one message, which the dataset under-represented. 40 multi-issue cases added.
+- **Canary** at 5%, then 25%, then 100%, with automatic rollback rules.
+- Online evals: code checks on 100%, judges on 5%; dashboards and alerts live.
+
+## Month 3: First incident
+
+**What happened:** after the payment provider changed its API, `issue_refund` timed out for some customers. The assistant told them "your refund has been issued".
+
+**Found by:** a spike in repeat contacts within 48 hours, then traces showing tool errors followed by success messages.
+
+**Fixes:**
+- Tool errors returned explicitly and spans marked as errors.
+- An output rule: no refund claims without a successful refund result in the trace (inline guardrail).
+- Fake tool scenario "payment timeout" added to mocked tests and evals.
+- Contract test against the payment provider's sandbox added to the nightly run.
+
+## Month 4: Model upgrade
+
+A new model snapshot promised better tool use. The team:
+
+1. Ran the full suite, adversarial set and budgets on the new snapshot with the *same judge model*.
+2. Saw +3 points task completion, but more verbose replies (+18% output tokens) and two new over-refusals on legitimate knife-set returns.
+3. Adjusted the prompt for brevity, added the knife-set cases, re-ran, then canaried for a week.
+
+## Months 5–6: Steady state
+
+- Dataset at 620 cases (one-third from production failures), versioned, with owners.
+- Weekly review of 150 conversations; judges recalibrated each quarter.
+- Drift monitoring caught a rise in "click and collect" questions before the launch of that service was reflected in the help articles; articles and cases updated.
+- Metrics: resolution without escalation 79%, faithfulness 98%, zero safety violations in six months, cost $0.011 per conversation.
+
+## What made the difference
+
+| Practice | Pay-off |
+| --- | --- |
+| Tracing from day one | Every incident diagnosed in hours |
+| Rules enforced in tools | Red-team findings fixed for good |
+| Real tickets in the dataset | Caught multi-issue messages before customers did |
+| Shadow and canary releases | Problems found with little or no customer impact |
+| Production failures → eval cases | The suite got stronger after every incident |
+| Calibrated judges | Trust in the numbers when decisions mattered |
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Notice how familiar the arc is: start small, add automation where it pays, gate releases, monitor production, and turn every incident into a regression test. The tools are new; the discipline isn't.
+:::
+
+## Common mistakes this team avoided
+
+- Waiting for a perfect eval suite before launching anything.
+- Launching without tracing or rollback.
+- Treating the first dataset as final.
+- Upgrading models without a full regression run.
+
+## Related concepts
+
+- [The eval lifecycle](/concepts/process-and-llmops/the-eval-lifecycle)
+- [Canary and shadow deployments](/concepts/production-monitoring/canary-and-shadow-deployments)
+- [Debugging an agent from its trace](/concepts/observability-and-tracing/debugging-an-agent-from-its-trace)
+- [Common production bugs (use case)](/use-cases/production/common-production-bugs)
+
+<Quiz questions={[
+  {
+    q: "How was the 'refund issued' incident first noticed?",
+    options: ["A unit test", "A spike in repeat contacts, confirmed by traces", "A vibe check"],
+    answer: 1,
+    explain: "Implicit user signals plus traces revealed it.",
+  },
+  {
+    q: "What did shadow mode reveal before launch?",
+    options: ["Nothing", "Many real messages mixed two issues, which the dataset under-represented", "The model was too fast"],
+    answer: 1,
+    explain: "Real traffic exposes gaps in datasets.",
+  },
+]} />

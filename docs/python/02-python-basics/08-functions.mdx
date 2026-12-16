@@ -1,0 +1,104 @@
+---
+title: "Functions"
+description: "Write reusable test helpers with def: default and keyword arguments, docstrings, **kwargs for passing options to SDKs, and lambdas for sorting."
+definition: "A function is a named, reusable block of code defined with def; in AI testing, functions become graders and helpers such as check_response()."
+difficulty: beginner
+tags: [python, basics]
+---
+
+<Definition term="Function">
+  A named, reusable block of code defined with <code>def</code>. In AI testing, functions become your graders and helpers, such as <code>check_response()</code>.
+</Definition>
+
+## Why it matters for testing
+
+Every grader is a function: give it an output and a test case, get back pass/fail or a score. Good helper functions keep tests short and readable, and make the same check reusable across hundreds of cases.
+
+## Defining functions
+
+```python
+def check_response(text, must_contain, case_sensitive=False):
+    """Return the phrases missing from an agent's response."""
+    if not case_sensitive:
+        text = text.lower()
+        must_contain = [p.lower() for p in must_contain]
+    return [p for p in must_contain if p not in text]
+
+missing = check_response("Order ORD-1042 has shipped", ["ord-1042", "shipped"])
+print(missing)   # []
+```
+
+The triple-quoted line under `def` is a **docstring**, Python's Javadoc. Write one for every helper; editors show it on hover.
+
+## Keyword arguments and defaults
+
+```python
+check_response(text="Order shipped", must_contain=["ORD-1042"], case_sensitive=True)
+```
+
+Naming arguments at the call site makes test code self-explanatory, especially for booleans.
+
+## Returning several values
+
+```python
+def grade(text, must_contain):
+    missing = check_response(text, must_contain)
+    return len(missing) == 0, missing          # a tuple
+
+passed, missing = grade("Order shipped", ["shipped"])
+```
+
+## `*args` and `**kwargs`
+
+They collect extra arguments. You'll mostly see `**kwargs` when passing options through to an SDK:
+
+```python
+def call_model(client, prompt, **kwargs):
+    # kwargs is a dict, e.g. {"model": "claude-sonnet-5-5", "max_tokens": 500}
+    return client.messages.create(
+        messages=[{"role": "user", "content": prompt}], **kwargs
+    )
+
+# call_model(client, "hi", model="claude-sonnet-5-5", max_tokens=500)
+```
+
+## Lambdas
+
+Short anonymous functions, mostly used as a sort key:
+
+```python
+results = [{"id": "TC-1", "latency": 1.2}, {"id": "TC-2", "latency": 3.8}]
+slowest_first = sorted(results, key=lambda r: r["latency"], reverse=True)
+```
+
+:::tip[For testers coming from Java / JavaScript]
+`def` replaces method declarations; there's no return type unless you add a type hint. Keyword arguments remove the need for builder patterns or overloads. A lambda is an arrow function: `lambda r: r["latency"]` is `r => r.latency`.
+:::
+
+## Common mistakes
+
+- **Mutable default arguments.** Never write `def f(items=[])`: the same list is shared between calls. Use `items=None` and then `items = items or []` inside.
+- **Forgetting `return`.** A function without `return` gives back `None`, which can make an assertion pass or fail for the wrong reason.
+- **Graders that print instead of returning.** Return a value (or raise), so tests can assert on it.
+- **Huge functions.** Split "run the agent", "grade" and "report" into separate functions you can test independently.
+
+## Related lessons
+
+- [Classes and dataclasses](/python/python-basics/classes-and-dataclasses)
+- [Type hints and Pydantic](/python/python-for-llm-testing/type-hints-and-pydantic)
+- [Code-based graders](/concepts/grading-methods/code-based-graders)
+
+<Quiz questions={[
+  {
+    q: "What does a function return if it has no return statement?",
+    options: ["0", "None", "An error"],
+    answer: 1,
+    explain: "Functions without return give back None.",
+  },
+  {
+    q: "Why is def add_case(cases=[]) a bug?",
+    options: ["Lists can't be arguments", "The same default list is shared between calls", "It is too slow"],
+    answer: 1,
+    explain: "Default values are created once. Use cases=None and create a new list inside the function.",
+  },
+]} />

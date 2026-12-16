@@ -1,0 +1,105 @@
+---
+title: "Code execution graders"
+description: "Grading generated code, SQL or queries by running them in a sandbox against tests or expected results, and the safety rules for executing model-written code."
+definition: "A code execution grader runs code (or a query) produced by a model in a safe environment and grades it on the result, for example whether unit tests pass or the query returns the expected rows."
+difficulty: intermediate
+tags: [grading, code-generation, sandboxing]
+---
+
+<Definition term="Code execution grader">
+  Runs code or a query produced by a model in a safe environment and grades it on the result: do the unit tests pass, does the query return the expected rows?
+</Definition>
+
+## Why it matters for testing
+
+When a model writes code, SQL or spreadsheet formulas, comparing the text with a reference answer doesn't work: there are many correct ways to write the same query. Running it and checking the result does. This is how coding benchmarks like HumanEval and SWE-bench are graded, and it's the right approach for internal features like "ask a question about your orders in plain English" that generate SQL.
+
+## Typical uses
+
+| Generated artefact | Graded by |
+| --- | --- |
+| A Python function | Running unit tests against it |
+| A SQL query | Running it on a test database and comparing result rows |
+| A data transformation | Comparing output data with the expected output |
+| A spreadsheet formula | Evaluating it on test data |
+| A config or JSON patch | Applying it and validating the result |
+
+## Example: grading generated SQL by its results
+
+```python
+import sqlite3
+
+def setup_db() -> sqlite3.Connection:
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE orders (id TEXT, customer TEXT, total REAL, status TEXT)")
+    db.executemany("INSERT INTO orders VALUES (?, ?, ?, ?)", [
+        ("ORD-1042", "C-1", 42.50, "shipped"),
+        ("ORD-2210", "C-1", 19.99, "delivered"),
+        ("ORD-3307", "C-20931", 240.00, "delivered"),
+    ])
+    return db
+
+def grade_sql(generated_sql: str, reference_sql: str) -> tuple[bool, str]:
+    db = setup_db()
+    try:
+        got = sorted(db.execute(generated_sql).fetchall())
+    except sqlite3.Error as e:
+        return False, f"SQL error: {e}"
+    expected = sorted(db.execute(reference_sql).fetchall())
+    return got == expected, "" if got == expected else f"got {got}, expected {expected}"
+
+print(grade_sql(
+    "SELECT id FROM orders WHERE customer = 'C-1' AND status = 'delivered'",
+    "SELECT id FROM orders WHERE status='delivered' AND customer='C-1'",
+))   # (True, '')
+```
+
+Different SQL text, same result: pass.
+
+## Safety rules
+
+Model-written code is untrusted. Never run it with access to real systems.
+
+- Run in a **sandbox**: a container or isolated process with no network, limited file access and resource limits.
+- Use **test data**, never production databases.
+- Set **timeouts** (infinite loops happen).
+- For SQL, use a **read-only** connection and a disposable database.
+- Check generated SQL for **unsafe statements** (DROP, DELETE, UPDATE) if only reads are allowed.
+
+## Things to watch
+
+- **Tests that are too weak** let incorrect code pass. Include edge cases in the unit tests.
+- **Order of results:** sort before comparing, unless order matters (ORDER BY questions).
+- **Correct result, bad query:** a query can return the right rows on small test data and be wrong in general. Use test data with traps (other customers' orders, NULLs).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is the most familiar grader of all: run the code, run the tests. The new parts are that the code under test was written by a model, so it runs in a sandbox, and that your test data must be designed to catch plausible-but-wrong solutions.
+:::
+
+## Common mistakes
+
+- **Running generated code outside a sandbox.**
+- **Comparing code text instead of behaviour.**
+- **Tiny test data** that can't distinguish right from almost-right.
+- **No timeout.**
+
+## Related concepts
+
+- [Sandboxing agents](/concepts/safety-security-and-red-teaming/sandboxing-agents)
+- [Code-based graders](/concepts/grading-methods/code-based-graders)
+- [Math and code benchmarks](/benchmarks/benchmark-families/math-and-code-benchmarks)
+
+<Quiz questions={[
+  {
+    q: "Two SQL queries are written differently but return the same rows. How should they be graded?",
+    options: ["Fail the one that doesn't match the reference text", "Both pass: grade by results", "Both fail"],
+    answer: 1,
+    explain: "Execution graders compare behaviour, not text.",
+  },
+  {
+    q: "Where should model-generated code run during evals?",
+    options: ["On the production server", "In a sandbox with test data, no network and a timeout", "On a developer laptop with full access"],
+    answer: 1,
+    explain: "Generated code is untrusted.",
+  },
+]} />

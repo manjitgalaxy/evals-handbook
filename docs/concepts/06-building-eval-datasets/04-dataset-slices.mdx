@@ -1,0 +1,94 @@
+---
+title: "Dataset slices"
+description: "Splitting eval results by category, language, difficulty or source to find hidden failures that an overall score conceals, and setting per-slice thresholds."
+definition: "A slice is a subset of an eval dataset defined by a shared attribute, such as topic, language, difficulty or customer type, so results can be reported and compared per group."
+difficulty: beginner
+tags: [datasets, metrics, analysis]
+---
+
+<Definition term="Dataset slice">
+  A subset of an eval dataset defined by a shared attribute, such as topic, language, difficulty or customer type, so results can be reported and compared per group.
+</Definition>
+
+## Why it matters for testing
+
+An overall score of 92% sounds fine until you learn that Spanish-language questions score 61%, or that refund cases dropped from 95% to 80% while everything else improved. Overall numbers hide exactly the problems you most need to find. Slicing results turns one number into a map of where the system is strong and weak.
+
+## Useful slices
+
+| Attribute | Example slices |
+| --- | --- |
+| **Topic / intent** | delivery, returns, billing, product questions, out of scope |
+| **Language** | English, Spanish, German |
+| **Difficulty** | normal, hard, adversarial |
+| **Input style** | short, long, typos, multi-question |
+| **Customer type** | new, returning, business account |
+| **Source** | production, expert-written, synthetic, past bugs |
+| **Conversation length** | single-turn, 2–5 turns, 6+ turns |
+| **Risk** | money-moving actions, personal data, general info |
+
+Slices need metadata on every case, so tag cases when you create them.
+
+## Reporting by slice
+
+```python
+import pandas as pd
+
+df = pd.DataFrame([
+    {"id": "a", "topic": "delivery", "language": "en", "passed": True},
+    {"id": "b", "topic": "returns",  "language": "en", "passed": True},
+    {"id": "c", "topic": "returns",  "language": "es", "passed": False},
+    {"id": "d", "topic": "billing",  "language": "es", "passed": False},
+    {"id": "e", "topic": "delivery", "language": "es", "passed": True},
+    {"id": "f", "topic": "billing",  "language": "en", "passed": True},
+])
+
+print(df["passed"].mean())                          # 0.67 overall
+print(df.groupby("language")["passed"].mean())      # en 1.00, es 0.33
+```
+
+## Per-slice thresholds
+
+High-risk slices deserve stricter rules:
+
+- Overall pass rate ≥ 92%.
+- Every topic slice ≥ 85%.
+- Money-moving actions slice: zero unauthorised actions.
+- No slice drops more than 5 points from the last release.
+
+## Slice size
+
+Small slices give noisy numbers: with 5 cases, one failure moves the score by 20 points. Aim for 30+ cases in slices you make decisions on, and show the case count next to every slice score.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's like breaking test results down by module, browser or locale. A suite that's 95% green overall but 60% green on Safari has a Safari problem, and you only see it if you group the results.
+:::
+
+## Common mistakes
+
+- **Reporting only the overall score.**
+- **Missing metadata,** so slicing is impossible.
+- **Drawing conclusions from tiny slices.** Show counts.
+- **Too many slice combinations.** Pick the ones tied to risks and decisions.
+
+## Related concepts
+
+- [Coverage](/concepts/building-eval-datasets/coverage)
+- [Metric, score and threshold](/concepts/evaluation-fundamentals/metric-score-and-threshold)
+- [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals)
+- [pandas for eval results (Python)](/python/python-for-llm-testing/pandas-for-eval-results)
+
+<Quiz questions={[
+  {
+    q: "Overall accuracy is 92%. Why still look at slices?",
+    options: ["To make reports longer", "A specific group, such as one language, may be failing badly", "Slices are always more accurate"],
+    answer: 1,
+    explain: "Overall numbers hide weak groups.",
+  },
+  {
+    q: "A slice has 4 cases and scores 50%. How confident should you be?",
+    options: ["Very confident", "Not very: tiny slices give noisy numbers", "It's definitely broken"],
+    answer: 1,
+    explain: "Add cases before drawing firm conclusions.",
+  },
+]} />

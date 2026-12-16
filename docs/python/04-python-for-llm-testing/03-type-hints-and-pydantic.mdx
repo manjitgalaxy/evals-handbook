@@ -1,0 +1,113 @@
+---
+title: "Type hints and Pydantic"
+description: "Use type hints for readable code, and Pydantic models to validate structured LLM output: required fields, allowed values, ranges and patterns in one place."
+definition: "Type hints label what type a value should be (checked by your editor, not at runtime); Pydantic models check types and rules at runtime, which makes them the standard way to validate structured LLM output."
+difficulty: intermediate
+tags: [python, pydantic, structured-output]
+---
+
+<Definition term="Pydantic">
+  A library that validates data against a model you define: types, required fields, allowed values and ranges. It is the standard way to check structured LLM output in Python.
+</Definition>
+
+## Why it matters for testing
+
+When an LLM returns JSON, many things can go wrong: invalid JSON, a missing field, a value outside the allowed list, a number out of range. Writing an `assert` for each is tedious. One Pydantic model checks all of them at once and gives a clear error message.
+
+## Type hints
+
+Type hints are optional labels, like TypeScript annotations. Python doesn't enforce them at runtime, but your editor uses them for autocomplete and to catch mistakes.
+
+```python
+def pass_rate(results: list[dict], threshold: float = 0.8) -> bool:
+    rate = sum(r["passed"] for r in results) / len(results)
+    return rate >= threshold
+
+last_error: str | None = None      # a str or None
+```
+
+## Pydantic models
+
+Pydantic *does* check types at runtime. Define the shape you expect; if the model returns anything else, validation fails with a precise message.
+
+```python
+from typing import Literal
+from pydantic import BaseModel, Field, ValidationError
+
+class ReturnDecision(BaseModel):
+    order_id: str = Field(pattern=r"^ORD-\d+$")
+    decision: Literal["approve", "reject", "needs_human"]
+    confidence: float = Field(ge=0, le=1)
+    reasons: list[str]
+
+raw = '{"order_id": "ORD-1042", "decision": "maybe", "confidence": 1.4, "reasons": []}'
+
+try:
+    result = ReturnDecision.model_validate_json(raw)
+except ValidationError as e:
+    print(e)
+    # decision: Input should be 'approve', 'reject' or 'needs_human'
+    # confidence: Input should be less than or equal to 1
+```
+
+A valid response gives you a typed object:
+
+```python
+ok = ReturnDecision.model_validate_json(
+    '{"order_id": "ORD-1042", "decision": "approve", "confidence": 0.92, "reasons": ["damaged"]}'
+)
+print(ok.decision, ok.confidence)     # approve 0.92
+ok.model_dump()                       # back to a dict
+```
+
+## Using it in a test
+
+```python
+def test_decision_output_is_valid(llm_output: str):
+    try:
+        ReturnDecision.model_validate_json(llm_output)
+    except ValidationError as e:
+        raise AssertionError(f"Invalid model output:\n{e}") from e
+```
+
+## Schemas for tools and prompts
+
+Pydantic can generate a JSON Schema, so a tool's `input_schema` and your validation always match:
+
+```python
+schema = ReturnDecision.model_json_schema()
+print(schema["properties"]["decision"])
+# {'enum': ['approve', 'reject', 'needs_human'], 'title': 'Decision', 'type': 'string'}
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Pydantic is JSON schema validation (like REST Assured's `matchesJsonSchema`) plus a typed object you can use afterwards. Type hints are like Java types, except Python only checks them in your editor or with a tool like `mypy`, never at runtime.
+:::
+
+## Common mistakes
+
+- **Assuming type hints validate data.** They don't. Use Pydantic for anything that comes from the model or an API.
+- **Using plain `str` for fields with fixed values.** Use `Literal[...]`, so unexpected labels fail validation.
+- **Making every field required when the model may legitimately omit it.** Use `str | None = None` for optional fields, then test the logic for missing values.
+- **Catching `ValidationError` and passing.** In tests, invalid output should fail the test with the error message.
+
+## Related lessons
+
+- [JSON Schema and Pydantic validation](/concepts/grading-methods/json-schema-and-pydantic-validation)
+- [Structured output and JSON mode](/concepts/llm-fundamentals/structured-output-and-json-mode)
+- [Classes and dataclasses](/python/python-basics/classes-and-dataclasses)
+
+<Quiz questions={[
+  {
+    q: "Do Python type hints stop a wrong type at runtime?",
+    options: ["Yes, always", "No, they're for editors and type checkers; Pydantic validates at runtime", "Only for integers"],
+    answer: 1,
+    explain: "Type hints are not enforced when the code runs.",
+  },
+  {
+    q: "Which field type makes Pydantic reject any category except billing or delivery?",
+    options: ["str", "Literal[\"billing\", \"delivery\"]", "list[str]"],
+    answer: 1,
+    explain: "Literal restricts a field to exact allowed values.",
+  },
+]} />

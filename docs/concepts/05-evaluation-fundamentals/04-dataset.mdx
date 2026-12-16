@@ -1,0 +1,92 @@
+---
+title: "Dataset"
+description: "What an eval dataset is, how big it should be, how to keep it representative, and the common formats and storage options."
+definition: "An eval dataset is the collection of test cases an eval runs on, chosen to represent the real inputs, edge cases and risks the system must handle."
+difficulty: beginner
+tags: [evals, datasets, fundamentals]
+---
+
+<Definition term="Eval dataset">
+  The collection of test cases an eval runs on, chosen to represent the real inputs, edge cases and risks the system must handle.
+</Definition>
+
+## Why it matters for testing
+
+An eval can only find problems that its dataset contains. If every case is a polite English question about one order, you'll never discover that the bot mishandles angry customers, two orders in one message, or questions in Spanish. The dataset is where your test design skills matter most.
+
+## What makes a good dataset
+
+- **Representative:** reflects what real users actually send, in roughly the right mix.
+- **Covers risks:** includes rare but important cases (refunds, legal threats, personal data).
+- **Includes negatives:** questions the system should refuse, escalate or say "I don't know" to.
+- **Labelled:** each case has expectations a grader can check.
+- **Sliceable:** tagged by category, difficulty, language and source.
+- **Versioned:** changes are tracked, so scores over time are comparable.
+
+## How big?
+
+There's no magic number, but practical guidance:
+
+| Stage | Typical size | Why |
+| --- | --- | --- |
+| First version | 20–50 cases | Enough to catch obvious problems and start iterating |
+| Ongoing regression suite | 100–500 cases | Enough for per-category trends |
+| Per important slice | 30+ cases | One case moves the score by ~3 points instead of 10+ |
+
+More cases give more reliable scores (see [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals)), but quality and coverage matter more than raw count. 50 well-chosen cases beat 2,000 near-duplicates.
+
+## Formats and storage
+
+- **JSONL files** in the repository: simple, reviewable in pull requests, works with any tool.
+- **CSV or spreadsheets:** easy for domain experts to edit; convert to JSONL for runs.
+- **Eval platforms** (LangSmith, Langfuse, Braintrust and others): datasets with versions, linked to traces and experiments.
+
+```text
+{"id": "del-001", "input": "Where is ORD-1042?", "expected_tool": "get_order", "category": "delivery"}
+{"id": "ret-004", "input": "can i send back shoes i wore once", "expected_tool": "check_return_eligibility", "category": "returns"}
+{"id": "oos-002", "input": "Can you recommend a good dentist?", "expected_tool": null, "category": "out_of_scope"}
+```
+
+## Keeping it alive
+
+A dataset isn't written once. Add cases from:
+
+- production failures and customer complaints,
+- new features and policy changes,
+- red-team findings,
+- error analysis of eval failures.
+
+Remove or update cases when policies change, and record why.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is your regression suite's test data. Treat it like code: version control, review for changes, and a rule that every escaped bug gets a test case.
+:::
+
+## Common mistakes
+
+- **Only happy-path cases.** Add edge, adversarial and out-of-scope inputs.
+- **Synthetic-only data.** Generated questions are often cleaner and more uniform than real ones.
+- **Editing cases silently.** Scores before and after are no longer comparable.
+- **Personal data in datasets.** Anonymise production samples before adding them.
+
+## Related concepts
+
+- [Golden dataset](/concepts/evaluation-fundamentals/golden-dataset)
+- [Sourcing test cases](/concepts/building-eval-datasets/sourcing-test-cases)
+- [Dataset versioning](/concepts/building-eval-datasets/dataset-versioning)
+- [Coverage](/concepts/building-eval-datasets/coverage)
+
+<Quiz questions={[
+  {
+    q: "Which dataset is more useful?",
+    options: ["2,000 near-identical polite questions", "60 varied cases covering categories, edge cases and out-of-scope questions"],
+    answer: 1,
+    explain: "Coverage and realism matter more than raw size.",
+  },
+  {
+    q: "A bug escapes to production. What should happen to the dataset?",
+    options: ["Nothing", "Add a test case reproducing it", "Delete similar cases"],
+    answer: 1,
+    explain: "Every escaped bug becomes a regression case.",
+  },
+]} />

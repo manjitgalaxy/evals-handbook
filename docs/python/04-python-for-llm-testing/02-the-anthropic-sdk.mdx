@@ -1,0 +1,148 @@
+---
+title: "The Anthropic SDK"
+description: "Call Claude from Python with the Anthropic SDK, read the fields you assert on, define tools, check which tool the model chose, and run a capped agent loop."
+definition: "The Anthropic SDK is the official Python library for calling Claude; tests use it to send prompts, define tools, and assert on the model's text, stop reason, token usage and tool calls."
+difficulty: intermediate
+tags: [python, llm-api, tool-calling]
+---
+
+<Definition term="Anthropic SDK">
+  The official Python library for calling Claude. Tests use it to send prompts, define tools, and assert on the model's text, stop reason, token usage and tool calls.
+</Definition>
+
+## Why it matters for testing
+
+This is where AI testing becomes concrete. You send a prompt, then check the response: the text, why the model stopped, how many tokens it used and, for agents, **which tool it chose and with what arguments**. The same patterns apply to other providers' SDKs.
+
+Install it with `pip install anthropic`, and set the `ANTHROPIC_API_KEY` environment variable.
+
+## A basic call
+
+```python
+import anthropic
+
+client = anthropic.Anthropic()   # reads ANTHROPIC_API_KEY from the environment
+
+response = client.messages.create(
+    model="claude-sonnet-5-5",
+    max_tokens=500,
+    temperature=0,               # more repeatable output for tests
+    system="You are a support assistant for an online shop.",
+    messages=[{"role": "user", "content": "What does 'out for delivery' mean?"}],
+)
+
+text = response.content[0].text
+print(response.stop_reason)               # 'end_turn', 'max_tokens', 'tool_use', ...
+print(response.usage.input_tokens, response.usage.output_tokens)
+```
+
+Useful assertions on a plain call:
+
+- `response.stop_reason == "end_turn"`: the model finished normally. `"max_tokens"` means the answer was cut off.
+- Token usage: track it for cost, and catch prompts that suddenly grow.
+
+## Tool calls
+
+The core of agent testing: give the model tools, then check *which* tool it chose and *what arguments* it passed.
+
+```python
+tools = [{
+    "name": "get_order",
+    "description": "Look up an order by its ID, e.g. ORD-1042",
+    "input_schema": {
+        "type": "object",
+        "properties": {"order_id": {"type": "string"}},
+        "required": ["order_id"],
+    },
+}]
+
+response = client.messages.create(
+    model="claude-sonnet-5-5",
+    max_tokens=500,
+    tools=tools,
+    messages=[{"role": "user", "content": "Where is my order ORD-1042?"}],
+)
+
+tool_calls = [b for b in response.content if b.type == "tool_use"]
+
+assert response.stop_reason == "tool_use"
+assert tool_calls[0].name == "get_order"
+assert tool_calls[0].input == {"order_id": "ORD-1042"}
+```
+
+## A capped agent loop
+
+In a full agent loop you run the tool, send its result back, and repeat until the model stops asking for tools:
+
+```python
+import json
+
+def run_tool(name, args):
+    # Your real (or fake) tool implementations
+    if name == "get_order":
+        return {"order_id": args["order_id"], "status": "shipped", "eta": "2026-12-18"}
+    return {"error": f"unknown tool {name}"}
+
+messages = [{"role": "user", "content": "Where is my order ORD-1042?"}]
+
+for turn in range(5):                                  # cap turns so tests can't loop forever
+    response = client.messages.create(model="claude-sonnet-5-5", max_tokens=500,
+                                      tools=tools, messages=messages)
+    messages.append({"role": "assistant", "content": response.content})
+
+    if response.stop_reason != "tool_use":
+        break
+
+    results = []
+    for block in response.content:
+        if block.type == "tool_use":
+            output = run_tool(block.name, block.input)
+            results.append({"type": "tool_result",
+                            "tool_use_id": block.id,
+                            "content": json.dumps(output)})
+    messages.append({"role": "user", "content": results})
+
+final_text = "".join(b.text for b in response.content if b.type == "text")
+```
+
+The `messages` list is the agent's full **trajectory**. Save it (for example as JSONL) and you have a replay log for debugging failed evals.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of `client.messages.create()` as an API call under test, and `response.content` as the body you assert on. Tool calls are like asserting which downstream service your system called, and with which payload, in a contract test.
+:::
+
+## Common mistakes
+
+- **Assuming `content[0]` is text.** With tools, the first block may be a `tool_use` block. Filter by `b.type`.
+- **Ignoring `stop_reason == "max_tokens"`.** The answer was truncated; JSON will often be invalid.
+- **Uncapped loops.** Always limit agent turns in tests.
+- **Asserting exact wording.** Assert on tool calls, structure and key facts; use graders for open-ended text.
+- **Hard-coding the API key.** Let the SDK read it from the environment.
+
+## Related lessons
+
+- [Tool calling (function calling)](/concepts/llm-apps-and-agents/tool-calling-function-calling)
+- [Asserting tool calls and arguments](/concepts/testing-llm-and-tool-calls-in-code/asserting-tool-calls-and-arguments)
+- [Type hints and Pydantic](/python/python-for-llm-testing/type-hints-and-pydantic)
+- [Environment variables and secrets](/python/working-with-data/environment-variables-and-secrets)
+
+<Quiz questions={[
+  {
+    q: "The response has stop_reason \"max_tokens\". What does that tell you?",
+    options: ["The model finished normally", "The output was cut off at the token limit", "The model wants to call a tool"],
+    answer: 1,
+    explain: "Raise max_tokens or shorten the expected output; truncated JSON will fail to parse.",
+  },
+  {
+    q: "How do you find the tool calls in a response?",
+    options: ["response.text", "Filter response.content for blocks with type \"tool_use\"", "response.tools"],
+    answer: 1,
+    explain: "Each tool call is a content block of type tool_use, with name and input.",
+  },
+  {
+    q: "Why cap the agent loop with range(5)?",
+    options: ["The API only allows 5 calls", "So a misbehaving agent can't loop forever and burn tokens in your tests", "It makes the model smarter"],
+    answer: 1,
+    explain: "Turn limits keep tests bounded in time and cost.",
+  },
+]} />

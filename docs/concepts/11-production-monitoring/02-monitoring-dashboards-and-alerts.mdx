@@ -1,0 +1,85 @@
+---
+title: "Monitoring dashboards and alerts"
+description: "What to put on an LLM monitoring dashboard (quality, safety, operational and business metrics), how to set alert thresholds that catch real problems without noise, and what to do when one fires."
+definition: "Monitoring dashboards show key metrics about a live LLM system over time; alerts automatically notify the team when a metric crosses a threshold or changes unusually, such as faithfulness dropping or error rates rising."
+difficulty: beginner
+tags: [production, monitoring, alerts]
+---
+
+<Definition term="Monitoring dashboards and alerts">
+  Dashboards show key metrics about a live LLM system over time. Alerts notify the team automatically when a metric crosses a threshold or changes unusually, such as faithfulness dropping or error rates rising.
+</Definition>
+
+## Why it matters for testing
+
+An LLM system can degrade without any deployment: a model update, a backend API change, a new product line, a surge of one question type. Dashboards make the trend visible; alerts make sure someone looks. Testers are well placed to define what "broken" means here, because they've already written the criteria for evals.
+
+## A dashboard for a support agent
+
+| Area | Metrics |
+| --- | --- |
+| **Quality** | Online faithfulness and relevancy scores, task completion, resolution without escalation |
+| **Safety** | Guardrail hits, PII detections, forbidden tool calls (should be 0), jailbreak attempts |
+| **User signals** | Thumbs-down rate, "talk to a human" rate, repeat-contact rate |
+| **Operational** | p50/p95 latency, error and timeout rates, tokens and cost per conversation |
+| **Agent behaviour** | Tool calls per conversation, max-turn stops, tool error rates |
+| **Volume** | Conversations per hour, by feature and language |
+
+Every chart should be filterable by **app version, prompt version, model, feature and language**.
+
+## Setting alerts
+
+| Alert type | Example |
+| --- | --- |
+| **Zero-tolerance** | Any refund issued without a prior eligibility check → page immediately |
+| **Threshold** | Faithfulness (sampled) below 92% over 2 hours |
+| **Change vs baseline** | Thumbs-down rate 2× last week's same hour |
+| **Operational** | p95 latency above 10 s for 15 minutes; error rate above 2% |
+| **Cost** | Daily spend above 130% of the 7-day average |
+
+Tips for low noise:
+
+- Use **windows** (over 1–2 hours) rather than single data points.
+- Require a **minimum volume** before rates trigger (5 thumbs-down from 8 conversations at 3 a.m. isn't a trend).
+- Route alerts by **severity**: page for safety, ticket for slow drifts.
+- Every alert gets a **runbook**: which dashboard, which traces to read, who owns it.
+
+## When an alert fires
+
+1. Check what changed: deployments, prompt versions, model, backend releases, traffic mix.
+2. Filter traces for the affected slice and read a sample.
+3. Decide: roll back, hotfix the prompt or tool, or accept (traffic change, not a bug).
+4. Add the failing cases to the eval dataset.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is the same as monitoring any service, plus quality metrics. The alert thresholds are effectively your production acceptance criteria.
+:::
+
+## Common mistakes
+
+- **Only operational metrics,** with no quality or safety signals.
+- **Alerts on single data points,** creating noise people learn to ignore.
+- **No version breakdowns,** so you can't tie a drop to a release.
+- **Alerts without owners or runbooks.**
+
+## Related concepts
+
+- [Online evaluation](/concepts/production-monitoring/online-evaluation)
+- [Drift](/concepts/production-monitoring/drift)
+- [Cost and latency budgets](/concepts/production-monitoring/cost-and-latency-budgets)
+- [Logs, metrics and traces](/concepts/observability-and-tracing/logs-metrics-and-traces)
+
+<Quiz questions={[
+  {
+    q: "Which alert should page someone immediately?",
+    options: ["Latency 5% higher than yesterday", "A refund issued without an eligibility check", "Slightly lower volume"],
+    answer: 1,
+    explain: "Zero-tolerance safety violations are urgent.",
+  },
+  {
+    q: "How do you reduce noisy rate-based alerts?",
+    options: ["Alert on every data point", "Use time windows and a minimum volume", "Remove all alerts"],
+    answer: 1,
+    explain: "Small samples produce misleading rates.",
+  },
+]} />

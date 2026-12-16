@@ -1,0 +1,89 @@
+---
+title: "Judge biases"
+description: "The systematic errors LLM judges make (position, length, self-preference, style and leniency bias) and how to detect and reduce each one."
+definition: "Judge biases are systematic errors an LLM judge makes that are unrelated to real quality, such as preferring the first option shown, longer answers, confident wording, or outputs from its own model family."
+difficulty: intermediate
+tags: [grading, llm-as-a-judge, bias]
+---
+
+<Definition term="Judge biases">
+  Systematic errors an LLM judge makes that have nothing to do with real quality, such as preferring the first option shown, longer answers, confident wording, or outputs from its own model family.
+</Definition>
+
+## Why it matters for testing
+
+A biased judge doesn't just add noise; it pushes your system in the wrong direction. If the judge prefers longer answers, every prompt change that adds padding will "improve" the score, and replies get worse for customers. Knowing the common biases lets you design judges and experiments that resist them.
+
+## Common biases
+
+| Bias | What happens | Mitigation |
+| --- | --- | --- |
+| **Position bias** | In pairwise comparisons, prefers the answer shown first (or second) | Run both orders; count only consistent wins |
+| **Length (verbosity) bias** | Prefers longer, more detailed answers | Tell the judge to ignore length; add a length criterion; compare at similar lengths |
+| **Self-preference** | Rates outputs from its own model family higher | Use a different model family as judge, or several judges |
+| **Style / confidence bias** | Rewards fluent, confident or nicely formatted text, even if wrong | Separate criteria for correctness and style; require evidence |
+| **Leniency** | Passes almost everything | Include known-bad examples; measure how many real failures it catches |
+| **Anchoring on references** | Fails valid answers that differ from the reference | Instruct it to accept equivalent answers; list key facts instead |
+| **Instruction leakage** | Grades by rubric keywords appearing in the output | Test with outputs that mention the keywords but fail the criterion |
+
+## Detecting bias
+
+Run small experiments on your judge:
+
+```python
+def position_bias_rate(judge, pairs):
+    """Share of pairs where swapping the order changes the winner."""
+    flips = 0
+    for q, a, b in pairs:
+        first = judge(q, a, b)          # returns "A", "B" or "tie"
+        second = judge(q, b, a)
+        mapped = {"A": "B", "B": "A", "tie": "tie"}[second]
+        flips += first != mapped
+    return flips / len(pairs)
+```
+
+Other checks:
+
+- **Length test:** take correct answers, add harmless padding, and see whether scores rise.
+- **Wrong-but-fluent test:** insert a factual error into a well-written answer; does the judge catch it?
+- **Self-preference test:** compare judgements of the same outputs by judges from different model families.
+
+## Reducing bias in practice
+
+- Narrow, specific criteria with evidence (fact-by-fact checks) rather than overall impressions.
+- Binary verdicts instead of scales.
+- Swapped orders for pairwise comparisons.
+- A judge model from a different family than the system under test, where practical.
+- Regular calibration against human labels, especially after changing the judge model or prompt.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat the judge like any measuring instrument: test it with known inputs to find systematic error before you trust its readings. A test that always passes is broken; so is a judge that always prefers the longer answer.
+:::
+
+## Common mistakes
+
+- **Assuming the judge is neutral.**
+- **Pairwise comparisons without swapping order.**
+- **Optimising prompts against a length-biased judge,** producing bloated replies.
+- **Using the same model to generate and to judge** without checking for self-preference.
+
+## Related concepts
+
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+- [Pointwise vs pairwise judging](/concepts/grading-methods/pointwise-vs-pairwise-judging)
+- [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans)
+
+<Quiz questions={[
+  {
+    q: "Scores rise every time the prompt makes replies longer, but customers complain more. Which bias is likely?",
+    options: ["Position bias", "Length (verbosity) bias", "Self-preference"],
+    answer: 1,
+    explain: "The judge rewards length instead of quality.",
+  },
+  {
+    q: "How do you detect position bias?",
+    options: ["Swap the order of the two answers and see how often the winner changes", "Use a longer prompt", "Lower the temperature"],
+    answer: 0,
+    explain: "Consistent judges pick the same winner in both orders.",
+  },
+]} />

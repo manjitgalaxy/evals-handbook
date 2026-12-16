@@ -1,0 +1,81 @@
+---
+title: "Benchmark vs eval"
+description: "The difference between public benchmarks that compare models in general and your own evals that test your application, and when to use each."
+definition: "A benchmark is a public, standardised test set used to compare models in general; an eval is your own test set and graders that measure how well your specific application does its job."
+difficulty: beginner
+tags: [evals, benchmarks, fundamentals]
+---
+
+<Definition term="Benchmark vs eval">
+  A <strong>benchmark</strong> is a public, standardised test set used to compare models in general. An <strong>eval</strong> is your own test set and graders, measuring how well your specific application does its job.
+</Definition>
+
+## Why it matters for testing
+
+Model announcements quote benchmark scores, and it's tempting to pick a model from a leaderboard and assume it will work for you. But a model that tops a maths benchmark tells you little about whether your support agent handles returns correctly with your tools and your policies. Benchmarks help you shortlist models; your evals decide.
+
+## Side by side
+
+| | Benchmark | Eval |
+| --- | --- | --- |
+| **Purpose** | Compare models' general abilities | Check your system does its job |
+| **Who builds it** | Researchers, public | Your team |
+| **Data** | Public, fixed | Your domain, grows from real usage |
+| **System tested** | The bare model | Model + prompts + tools + retrieval + code |
+| **Examples** | MMLU, GPQA, SWE-bench, τ-bench | "Returns questions golden set", "refund agent scenarios" |
+| **Risk** | Contamination (test data seen in training), saturation | Too small, not representative |
+| **Answers** | "Which model is smarter in general?" | "Is this release good enough to ship?" |
+
+## How they work together
+
+1. **Shortlist** candidate models using benchmarks relevant to your task (tool use, reasoning, coding), plus price and latency.
+2. **Run your evals** on each candidate inside your real system.
+3. **Decide** using your eval results, cost and latency, not the leaderboard.
+
+```text
+Leaderboard says:  Model X > Model Y on general reasoning
+Your eval says:    Model Y resolves 94% of returns cases vs 89% for X, at half the cost
+Decision:          Model Y
+```
+
+## Benchmark caveats
+
+- **Contamination:** benchmark questions may have leaked into training data, inflating scores.
+- **Saturation:** when top models all score near 100%, the benchmark stops separating them.
+- **Mismatch:** a benchmark's task format rarely matches yours.
+- **Settings matter:** prompting style, few-shot examples and scoring rules change results.
+
+The [Benchmarks](/benchmarks/benchmark-basics/what-is-a-benchmark) section covers these in detail.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A benchmark is like a browser's published performance score; an eval is your own regression suite run against that browser. The published score helps you choose; your suite tells you whether your app works.
+:::
+
+## Common mistakes
+
+- **Choosing a model by leaderboard rank alone.**
+- **Calling your internal test set a "benchmark" and never updating it.** Evals should grow with production failures.
+- **Comparing benchmark numbers run with different settings.**
+- **Assuming a better benchmark score guarantees no regressions in your app.** Always run your own suite.
+
+## Related concepts
+
+- [Eval](/concepts/evaluation-fundamentals/eval)
+- [What is a benchmark?](/benchmarks/benchmark-basics/what-is-a-benchmark)
+- [Contamination and saturation](/benchmarks/benchmark-basics/contamination-and-saturation)
+- [Model versions and snapshots](/concepts/llm-fundamentals/model-versions-and-snapshots)
+
+<Quiz questions={[
+  {
+    q: "What should decide which model your support agent uses?",
+    options: ["The highest leaderboard score", "Your own evals in your real system, plus cost and latency", "The newest release"],
+    answer: 1,
+    explain: "Benchmarks shortlist; evals decide.",
+  },
+  {
+    q: "What is benchmark contamination?",
+    options: ["Benchmark questions leaked into a model's training data", "Bugs in the benchmark code", "Slow benchmarks"],
+    answer: 0,
+    explain: "Contamination inflates scores without real ability.",
+  },
+]} />

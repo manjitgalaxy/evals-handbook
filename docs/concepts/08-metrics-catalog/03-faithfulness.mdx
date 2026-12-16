@@ -1,0 +1,92 @@
+---
+title: "Faithfulness"
+description: "The metric for whether an answer sticks to its source: how faithfulness is computed (claims supported by context), how to grade it with code and judges, and its limits."
+definition: "Faithfulness (also called groundedness) measures whether every claim in an answer is supported by the context the model was given, such as retrieved documents or tool results; often computed as the share of claims that are supported."
+difficulty: intermediate
+tags: [metrics, faithfulness, rag]
+---
+
+<Definition term="Faithfulness">
+  Also called groundedness: whether every claim in an answer is supported by the context the model was given (retrieved documents, tool results). Often computed as the share of claims that are supported.
+</Definition>
+
+## Why it matters for testing
+
+Faithfulness is the main hallucination metric for RAG systems and agents. A support reply that adds a delivery date the order system never returned, or a policy exception the documents never mention, is unfaithful, and it's exactly the kind of answer that causes complaints. Because it's measured against the given context, it needs no reference answer, so it works offline and online.
+
+## How it's computed
+
+The common approach (used, with variations, by RAGAS, DeepEval and others):
+
+1. **Split the answer into claims:** "The lamp is eligible for return" / "The deadline is 4 January" / "Returns are free".
+2. **Check each claim against the context:** supported, contradicted, or not mentioned.
+3. **Score = supported claims ÷ total claims.**
+
+```text
+Context (tool output): {"order": "ORD-2210", "item": "LAMP-7", "eligible": true, "return_by": "2027-01-04"}
+
+Answer: "Your lamp is eligible for return until 4 January, and returns are free."
+
+Claim                                  Supported?
+Lamp is eligible for return            yes
+Deadline is 4 January                  yes
+Returns are free                       no  (not in context)
+
+Faithfulness = 2 / 3 = 0.67
+```
+
+For release gates, many teams use a binary version: **any unsupported claim = fail**.
+
+## Grading it
+
+- **Code checks** for structured facts: every order ID, date and amount in the reply appears in the tool output.
+- **LLM judge** for natural-language claims, using claim-by-claim reasoning (see [G-Eval and chain-of-thought judges](/concepts/grading-methods/g-eval-and-chain-of-thought-judges)).
+- **Framework metrics** that implement the claim-splitting approach.
+
+```python
+import re
+
+def unsupported_dates(reply: str, context: str) -> list[str]:
+    """ISO dates in the reply that don't appear in the context."""
+    return [d for d in re.findall(r"\d{4}-\d{2}-\d{2}", reply) if d not in context]
+```
+
+## Limits to know
+
+- **Faithful isn't correct:** if retrieval returned the wrong document, a faithful answer is still wrong. Pair with context recall or correctness.
+- **General knowledge:** "Have a nice day" or "returns usually take a few days to process" may count as unsupported. Decide what's allowed and tell the judge.
+- **Claim splitting varies** between judges and frameworks, so scores aren't comparable across tools.
+- **Omissions aren't penalised:** an answer that says very little can be perfectly faithful. Pair with completeness or relevance.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's a data-integrity check: everything displayed must come from the backend. You wouldn't accept a UI that invents a delivery date; faithfulness checks the same thing for generated text.
+:::
+
+## Common mistakes
+
+- **Treating faithfulness as overall correctness.**
+- **Not giving the grader the actual context** the model saw (use the trace).
+- **Comparing faithfulness scores across different frameworks.**
+- **Ignoring empty or evasive answers** that score as faithful.
+
+## Related concepts
+
+- [Hallucination](/concepts/llm-fundamentals/hallucination)
+- [Grounding](/concepts/llm-fundamentals/grounding)
+- [Context precision and context recall](/concepts/metrics-catalog/context-precision-and-context-recall)
+- [RAGAS (tool)](/tools/eval-frameworks/ragas)
+
+<Quiz questions={[
+  {
+    q: "An answer has 4 claims; 3 are supported by the context. What's its faithfulness score?",
+    options: ["0.25", "0.75", "1.0"],
+    answer: 1,
+    explain: "Supported claims ÷ total claims = 3/4.",
+  },
+  {
+    q: "A very short, vague answer scores 1.0 faithfulness. What should you also measure?",
+    options: ["Nothing", "Completeness or relevance", "Token count only"],
+    answer: 1,
+    explain: "Faithfulness doesn't penalise missing information.",
+  },
+]} />

@@ -1,0 +1,81 @@
+---
+title: "Playgrounds"
+description: "Interactive tools for trying prompts, models and parameters quickly: what they're good for (exploration, reproducing bugs), what they're not (evidence of quality), and how to move from playground to eval."
+definition: "A playground is an interactive interface for sending prompts to models, adjusting parameters and comparing outputs side by side, used for quick exploration, prompt drafting and reproducing issues."
+difficulty: beginner
+tags: [process, llmops, prompts]
+---
+
+<Definition term="Playground">
+  An interactive interface for sending prompts to models, adjusting parameters and comparing outputs side by side, used for quick exploration, prompt drafting and reproducing issues.
+</Definition>
+
+## Why it matters for testing
+
+Playgrounds are where most prompt work starts, and where many bugs get reproduced. Model providers offer them, and so do tracing and eval platforms, often with a button to open a production trace's LLM call directly in a playground. They're excellent for exploring and debugging, and a trap if a few good-looking outputs are mistaken for evidence that a change works.
+
+## Good uses
+
+| Use | Example |
+| --- | --- |
+| **Drafting a prompt** | Trying instructions for the returns flow |
+| **Reproducing a bug** | Opening the exact messages from a failed trace and re-running them |
+| **Exploring variance** | Running the same input 10 times to see how much replies differ |
+| **Comparing models** | Same prompt on two models side by side |
+| **Testing tool definitions** | Seeing which tool the model picks for tricky wording |
+| **Building intuition** | Understanding how temperature or context changes output |
+
+## Reproducing from a trace
+
+1. Open the failing LLM span from the trace in the playground (or copy its messages and parameters exactly).
+2. Re-run it several times: does it fail every time, sometimes, or never?
+3. Adjust one thing at a time (instruction wording, context, model) to find what fixes it.
+4. Take the fix back to code, and add the case to the eval dataset.
+
+If the failure doesn't reproduce with the exact same inputs, it may be variance (run more trials) or the playground may differ from production (different parameters, missing tools, missing system prompt).
+
+## The playground trap
+
+Five nice outputs in a playground prove very little:
+
+- The examples you tried are probably the easy ones you thought of.
+- Variance means the next run may differ.
+- A fix for one case can break others.
+
+So the rule: **playground to explore, eval to decide.** Every promising change goes through the eval suite before it's accepted.
+
+## Keep it connected
+
+Good tooling lets you save playground inputs as dataset items, link a playground session to a prompt version, and run a dataset against a draft prompt without leaving the tool. That shortens the path from "I think this is better" to evidence.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A playground is like a REST client (Postman, Insomnia) for models: perfect for exploring and reproducing, but you wouldn't call a few manual requests a regression test.
+:::
+
+## Common mistakes
+
+- **Shipping changes validated only in a playground.**
+- **Playground settings different from production,** so reproductions mislead.
+- **Running a failing case once** and concluding it's fixed.
+- **Losing the interesting examples** instead of saving them as cases.
+
+## Related concepts
+
+- [Vibe checks](/concepts/evaluation-fundamentals/vibe-checks)
+- [Debugging an agent from its trace](/concepts/observability-and-tracing/debugging-an-agent-from-its-trace)
+- [Experiment](/concepts/evaluation-fundamentals/experiment)
+
+<Quiz questions={[
+  {
+    q: "A prompt tweak looks great on five playground examples. What next?",
+    options: ["Ship it", "Run the eval suite and compare with the current version", "Try five more and ship"],
+    answer: 1,
+    explain: "Playground to explore, eval to decide.",
+  },
+  {
+    q: "A trace failure doesn't reproduce in the playground. What might be wrong?",
+    options: ["Nothing", "Different settings, missing tools or system prompt, or plain variance", "The trace is fake"],
+    answer: 1,
+    explain: "Match production exactly and run several trials.",
+  },
+]} />

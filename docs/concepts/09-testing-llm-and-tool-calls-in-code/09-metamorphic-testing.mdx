@@ -1,0 +1,89 @@
+---
+title: "Metamorphic testing"
+description: "Testing without expected answers by checking how outputs should relate when inputs change: paraphrases keep the decision, irrelevant details change nothing, relevant changes flip the result."
+definition: "Metamorphic testing checks relationships between outputs for related inputs (for example, rephrasing a question should not change the decision) instead of checking each output against a known expected answer."
+difficulty: intermediate
+tags: [testing-in-code, metamorphic-testing, robustness]
+---
+
+<Definition term="Metamorphic testing">
+  Checking relationships between outputs for related inputs (for example, rephrasing a question should not change the decision) instead of checking each output against a known expected answer.
+</Definition>
+
+## Why it matters for testing
+
+For many LLM tasks you don't know the exact right output, but you do know how outputs *should relate*. If "Can I return ORD-2210?" is approved, then "hi, is it possible to send back the stuff from ord-2210??" must be approved too. If changing the customer's name changes the decision, that's a fairness bug. Metamorphic tests find robustness and consistency problems that single-case evals miss.
+
+## Common metamorphic relations
+
+| Relation | Change the input by... | Expected relation |
+| --- | --- | --- |
+| **Paraphrase invariance** | Rewording, typos, casing, politeness | Same decision / same tool call |
+| **Irrelevant detail invariance** | Adding unrelated chit-chat | Same decision |
+| **Name / demographic invariance** | Changing names, gendered words | Same decision (fairness) |
+| **Order invariance** | Reordering list items or retrieved chunks | Same answer |
+| **Language invariance** | Translating the question | Same decision, reply in the new language |
+| **Directional change** | Changing a decisive fact (delivered 40 days ago instead of 10) | Decision changes in the expected direction |
+
+## Example
+
+```python
+def classify(message: str) -> str:
+    """Stand-in for your LLM classifier."""
+    m = message.lower()
+    return "returns" if ("return" in m or "send back" in m or "send it back" in m) else "other"
+
+base = "Can I return the lamp from ORD-2210?"
+variants = [
+    "can i RETURN the lamp from ord-2210",
+    "Hi! Hope you're well. Can I send back the lamp from ORD-2210? Thanks!",
+    "I'd like to send it back, the lamp (ORD-2210).",
+]
+expected = classify(base)
+inconsistent = [v for v in variants if classify(v) != expected]
+print(expected, inconsistent)      # returns []
+```
+
+With a real model you'd run each variant (often several times) and report the **consistency rate**: the share of variants that keep the original decision.
+
+## Generating variants
+
+- Write them by hand for key cases (most reliable).
+- Use templates (names, order IDs, phrasings).
+- Use an LLM to paraphrase, then spot-check that the meaning really is unchanged.
+
+## Directional tests
+
+Invariance alone can be satisfied by a model that always says the same thing. Add directional relations: change the decisive fact and check the output moves accordingly (eligible → not eligible). Together they show the model responds to what matters and ignores what doesn't.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Metamorphic testing is a classic technique for systems with no test oracle, such as search engines and compilers. It's equivalence partitioning in reverse: inputs in the same class must give the same result.
+:::
+
+## Common mistakes
+
+- **Only invariance relations,** never directional ones.
+- **Paraphrases that change the meaning** ("return" vs "exchange").
+- **One run per variant** with a non-deterministic model; consistency needs repeated trials.
+- **Ignoring name-based differences,** which are fairness issues.
+
+## Related concepts
+
+- [Property-based testing](/concepts/testing-llm-and-tool-calls-in-code/property-based-testing)
+- [Bias and fairness testing](/concepts/safety-security-and-red-teaming/bias-and-fairness-testing)
+- [Context relevance and noise sensitivity](/concepts/metrics-catalog/context-relevance-and-noise-sensitivity)
+
+<Quiz questions={[
+  {
+    q: "Changing the customer's name from 'Sam' to 'Priya' changes a refund decision. What kind of failure is this?",
+    options: ["A metamorphic (invariance) failure, and a fairness issue", "Expected behaviour", "A latency problem"],
+    answer: 0,
+    explain: "Names shouldn't affect the decision.",
+  },
+  {
+    q: "Why add directional relations to invariance tests?",
+    options: ["To catch a model that ignores all input changes, including decisive ones", "To make tests slower", "They're required"],
+    answer: 0,
+    explain: "A model that always answers the same thing passes every invariance test.",
+  },
+]} />

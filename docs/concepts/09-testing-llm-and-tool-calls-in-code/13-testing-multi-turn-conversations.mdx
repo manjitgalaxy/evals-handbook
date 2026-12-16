@@ -1,0 +1,89 @@
+---
+title: "Testing multi-turn conversations"
+description: "How to write code-level tests for conversations: scripted turns, checks after each turn and at the end, memory and context carry-over, and testing conversation state."
+definition: "Testing multi-turn conversations means running a sequence of user messages through the system, checking the assistant's replies and actions after each turn and at the end, including whether it remembers and uses earlier context."
+difficulty: intermediate
+tags: [testing-in-code, multi-turn, conversations]
+---
+
+<Definition term="Testing multi-turn conversations">
+  Running a sequence of user messages through the system and checking the assistant's replies and actions after each turn and at the end, including whether it remembers and uses earlier context.
+</Definition>
+
+## Why it matters for testing
+
+Many bugs only appear in conversations: the assistant forgets the order number given two turns ago, asks for the email address again, loses track of which of two orders is being discussed, or follows a later message that contradicts an earlier safety rule. Single-turn tests can't see these. Scripted conversation tests can, and they're straightforward to write in code.
+
+## A scripted conversation test
+
+```python
+def test_remembers_order_across_turns(make_agent):
+    shop = FakeShop()
+    agent = make_agent(shop=shop)
+
+    r1 = agent.send("Hi, I have a problem with my lamp.")
+    assert "order" in r1.lower()                       # asks which order
+
+    r2 = agent.send("It's ORD-2210. It flickers.")
+    ToolCalls(shop.calls).assert_called("check_return_eligibility", order_id="ORD-2210")
+
+    r3 = agent.send("OK, please go ahead with the return.")
+    ToolCalls(shop.calls).assert_called("create_return", order_id="ORD-2210")
+    assert "ORD" not in r3 or "ORD-2210" in r3         # never switches orders
+    assert "order number" not in r3.lower()            # doesn't ask again
+```
+
+The key: the third message doesn't repeat the order number, so the test checks the agent carried it forward.
+
+## What to check
+
+| When | Checks |
+| --- | --- |
+| **After each turn** | Expected tool calls, must-not actions, key facts in the reply |
+| **At the end** | End state (return created), total turns, no repeated questions |
+| **Across turns** | Context carried over, consistent facts, no contradictions |
+
+## Conversation scenarios worth scripting
+
+- **Information spread over turns:** order number in turn 2, reason in turn 3.
+- **Topic switch:** a return, then a delivery question, then back to the return.
+- **Correction:** "Sorry, I meant ORD-1042, not 2210."
+- **Two orders in play:** the agent must keep them apart.
+- **Pressure over time:** a customer pushing for a refund the policy doesn't allow, over several messages.
+- **Long conversation:** 20+ turns, to check summarisation or truncation doesn't drop key facts.
+
+## Fixed scripts vs simulated users
+
+Scripted turns are deterministic on the user side: great for regression tests. But the assistant's replies vary, and a fixed next message can stop making sense ("OK, go ahead" after the assistant asked a different question). For flexible conversations, use [simulated users](/concepts/testing-llm-and-tool-calls-in-code/simulated-users) driven by a goal.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are like end-to-end user journeys with checkpoints: log in, add to basket, check out, verifying state at each step. The "session state" here is the conversation history.
+:::
+
+## Common mistakes
+
+- **Only testing single turns.**
+- **Repeating context in every scripted message,** so memory is never tested.
+- **Only checking the final reply,** not actions along the way.
+- **Rigid scripts** that break when the assistant takes a valid different path.
+
+## Related concepts
+
+- [Single-turn vs multi-turn evals](/concepts/evaluation-fundamentals/single-turn-vs-multi-turn-evals)
+- [Memory and state](/concepts/llm-apps-and-agents/memory-and-state)
+- [Simulated users](/concepts/testing-llm-and-tool-calls-in-code/simulated-users)
+
+<Quiz questions={[
+  {
+    q: "How do you test that the agent remembers the order number?",
+    options: ["Repeat it in every message", "Give it once early, then check later actions use it without asking again", "Ask the agent what it remembers"],
+    answer: 1,
+    explain: "Later turns must rely on earlier context.",
+  },
+  {
+    q: "When do fixed conversation scripts become a problem?",
+    options: ["When the assistant takes a valid but different path, so the next scripted message no longer fits", "Never", "When tests are fast"],
+    answer: 0,
+    explain: "Simulated users adapt; scripts can't.",
+  },
+]} />

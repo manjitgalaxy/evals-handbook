@@ -1,0 +1,87 @@
+---
+title: "Rerankers"
+description: "How rerankers re-score retrieved chunks to put the most relevant first, when they help, and how to test whether a reranker improves your RAG system."
+definition: "A reranker is a model that takes a question and a set of retrieved candidate chunks and re-scores them more precisely, so the most relevant chunks go into the prompt."
+difficulty: intermediate
+tags: [rag, reranking]
+---
+
+<Definition term="Reranker">
+  A model that takes a question and a set of retrieved candidate chunks, re-scores them more precisely, and puts the most relevant first so they go into the prompt.
+</Definition>
+
+## Why it matters for testing
+
+Vector search is fast but rough. A reranker looks at each question–chunk pair more carefully, which often lifts the right chunk from position 8 to position 1. But rerankers add latency and cost, and a poor one can make things worse. Testing tells you whether it earns its place.
+
+## How it fits in
+
+```mermaid
+flowchart LR
+  Q["Question"] --> R["Retriever: top 20 candidates (fast)"]
+  R --> RR["Reranker: score each pair (slower, more precise)"]
+  RR --> K["Keep top 5"] --> G["LLM answer"]
+```
+
+Rerankers are usually **cross-encoders**: they read the question and chunk together, unlike embedding models, which encode each separately. Some systems use an LLM as the reranker.
+
+## Example
+
+```text
+Question: "Can I return a sale item?"
+
+Retriever order:                         After reranking:
+1. Returns: general 30-day rule          1. Returns: sale items are final sale  ✓
+2. Delivery times                        2. Returns: general 30-day rule
+3. Sale event dates                      3. Sale event dates
+...
+8. Returns: sale items are final sale    ...
+```
+
+## How to test a reranker
+
+1. **Measure ranking quality before and after:** MRR, nDCG and hit rate @k (for the final k you send to the model).
+2. **Measure end-to-end impact:** answer correctness and faithfulness with and without the reranker.
+3. **Measure latency and cost:** p95 added time per query.
+4. **Check the candidate pool:** a reranker can't fix a chunk the retriever didn't return. Test retrieval recall at the larger candidate size too.
+5. **Slice by question type:** rerankers may help long questions and hurt short ones.
+
+```python
+baseline = evaluate(pipeline(reranker=None), cases)
+with_rr  = evaluate(pipeline(reranker="cross-encoder"), cases)
+
+print(baseline["mrr"], with_rr["mrr"])                 # 0.61 -> 0.78
+print(baseline["p95_latency"], with_rr["p95_latency"]) # 1.9 s -> 2.4 s
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's an A/B comparison of two configurations. Report both quality and performance, and let the product owner decide whether +0.17 MRR is worth +0.5 s at p95.
+:::
+
+## Common mistakes
+
+- **Adding a reranker without measuring.** It's not automatically an improvement.
+- **Reranking too few candidates.** If the right chunk isn't in the candidate set, reranking can't find it.
+- **Ignoring latency.** Rerankers add a model call per query.
+- **Measuring only retrieval metrics.** Check that final answers actually improve.
+
+## Related concepts
+
+- [Retrievers and top-k](/concepts/rag/retrievers-and-top-k)
+- [Hybrid search](/concepts/rag/hybrid-search)
+- [Retrieval metrics: hit rate, MRR, nDCG, recall@k](/concepts/metrics-catalog/retrieval-metrics-hit-rate-mrr-ndcg-recall-at-k)
+
+<Quiz questions={[
+  {
+    q: "The right chunk isn't in the retriever's top 20. Can a reranker fix that?",
+    options: ["Yes", "No: it can only reorder the candidates it receives"],
+    answer: 1,
+    explain: "Improve retrieval recall first.",
+  },
+  {
+    q: "How do you decide if a reranker is worth it?",
+    options: ["Compare ranking quality, answer quality, latency and cost with and without it", "Always use one", "Never use one"],
+    answer: 0,
+    explain: "It's a trade-off you measure.",
+  },
+]} />

@@ -1,0 +1,91 @@
+---
+title: "Canary and shadow deployments"
+description: "Releasing prompt and model changes safely: shadow mode (run the new version on real traffic without showing it), canaries (a small share of users first), and automatic rollback criteria."
+definition: "A shadow deployment runs a new version on copies of real traffic without showing its output to users; a canary deployment gives the new version to a small share of real users first and expands only if monitoring stays healthy."
+difficulty: intermediate
+tags: [production, deployment, release]
+---
+
+<Definition term="Canary and shadow deployments">
+  A <strong>shadow</strong> deployment runs a new version on copies of real traffic without showing its output to users. A <strong>canary</strong> deployment gives the new version to a small share of real users first and expands only if monitoring stays healthy.
+</Definition>
+
+## Why it matters for testing
+
+Even with strong offline evals, production traffic contains surprises. Shadow and canary releases let you meet those surprises with limited risk: shadow mode with zero customer impact, canary mode with a small, monitored impact. For LLM changes (a new model, a rewritten prompt, a new tool), they're the bridge between "passes evals" and "safe for everyone".
+
+## Shadow mode
+
+```mermaid
+flowchart LR
+  U["Customer message"] --> P["Production version<br/>(reply shown)"]
+  U -.->|"copy"| S["New version<br/>(reply discarded, traced)"]
+  P --> C["Customer"]
+  S --> E["Compare: scores, tools, cost"]
+```
+
+- Great for: new models, big prompt rewrites, new retrieval setups.
+- Compare: judge scores on both outputs, tool choices, latency, tokens and cost, pairwise preference.
+- **Important for agents:** the shadow version must not perform real actions. Point its tools at fakes or read-only versions, or only shadow the first model decision.
+
+## Canary releases
+
+1. Release to 1–5% of users (or one region or channel).
+2. Watch dashboards and online evals for the canary slice versus the rest.
+3. Expand (10% → 50% → 100%) if healthy; roll back automatically if not.
+
+```text
+Canary rollback rules (prompt v16)
+- Any forbidden tool call                       → immediate rollback
+- Faithfulness (sampled) < control − 3 pts      → rollback
+- Error rate > 2% for 15 min                    → rollback
+- p95 latency > 10 s for 15 min                 → rollback
+- Thumbs-down rate > 1.5× control (min 500 convs) → pause and review
+```
+
+## Making releases switchable
+
+- Keep prompts, model IDs and parameters in **versioned configuration** or a prompt registry, not hard-coded.
+- Use **feature flags** to route traffic by percentage.
+- Make **rollback a config change,** not a redeploy.
+- Tag every trace with the version so canary metrics can be separated.
+
+## Shadow vs canary vs A/B
+
+| | Shadow | Canary | A/B test |
+| --- | --- | --- | --- |
+| Users see new version | No | Small share | Defined share |
+| Purpose | Safety and behaviour check | Safe rollout | Measure which is better |
+| Risk | None (if actions are disabled) | Small | Controlled |
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are standard release practices from service deployments. The LLM-specific part is what you monitor: quality and safety scores, not just errors and latency, and making sure shadow agents can't take real actions.
+:::
+
+## Common mistakes
+
+- **Shadow agents with real tool access.**
+- **Canaries without automatic rollback rules.**
+- **Hard-coded prompts,** so rollback needs a full deploy.
+- **Untagged traces,** so canary traffic can't be compared.
+
+## Related concepts
+
+- [A/B testing prompts and models](/concepts/production-monitoring/a-b-testing-prompts-and-models)
+- [Prompt management and versioning](/concepts/process-and-llmops/prompt-management-and-versioning)
+- [Monitoring dashboards and alerts](/concepts/production-monitoring/monitoring-dashboards-and-alerts)
+
+<Quiz questions={[
+  {
+    q: "What's the main safety rule for shadow-testing an agent?",
+    options: ["Use a bigger model", "The shadow version must not perform real actions", "Show both replies to customers"],
+    answer: 1,
+    explain: "Point shadow tools at fakes or read-only versions.",
+  },
+  {
+    q: "What makes rollback fast?",
+    options: ["Prompts and models in versioned config behind feature flags", "Hard-coded prompts", "Manual redeploys"],
+    answer: 0,
+    explain: "Rollback should be a config change.",
+  },
+]} />

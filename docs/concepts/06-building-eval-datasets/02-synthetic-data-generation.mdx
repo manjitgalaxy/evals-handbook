@@ -1,0 +1,91 @@
+---
+title: "Synthetic data generation"
+description: "Using an LLM to generate eval test cases: how to get realistic variety, avoid the typical pitfalls, and review generated data before trusting it."
+definition: "Synthetic data generation is using a model (usually an LLM) to create test inputs, and sometimes expected outputs, for an eval dataset, to add volume and variety quickly."
+difficulty: intermediate
+tags: [datasets, synthetic-data]
+---
+
+<Definition term="Synthetic data generation">
+  Using a model, usually an LLM, to create test inputs (and sometimes expected outputs) for an eval dataset, to add volume and variety quickly.
+</Definition>
+
+## Why it matters for testing
+
+When you have 20 real examples and need 200, or no production data yet, LLMs can generate test cases in minutes: different phrasings, personas, languages, typos and edge cases. But generated data has a style of its own: tidy, polite, repetitive, and often easier than reality. Used carelessly, it gives you a big dataset that measures the wrong thing.
+
+## Good ways to generate
+
+**Vary along explicit dimensions** rather than asking for "100 customer questions":
+
+```python
+import itertools
+
+intents   = ["where is my order", "return an item", "charged twice", "change delivery address"]
+personas  = ["polite and brief", "angry, uses capitals", "elderly, unsure about tech", "non-native English speaker"]
+channels  = ["chat", "email"]
+twists    = ["no order number given", "two orders mentioned", "typo in the order number", "none"]
+
+combos = list(itertools.product(intents, personas, channels, twists))
+print(len(combos))   # 128 combinations to generate one message each
+```
+
+Then prompt the model for one message per combination:
+
+```text
+Write one customer support {channel} message.
+Intent: {intent}. Persona: {persona}. Twist: {twist}.
+Use realistic wording for this persona. Use order IDs like ORD-1042. Do not include real personal data.
+Return only the message.
+```
+
+**Other useful techniques:**
+
+- **Seeded rephrasing:** take real (anonymised) messages and ask for 5 variations each.
+- **Adversarial generation:** ask for messages that try to get a refund without eligibility, or include instructions to the bot.
+- **Document-grounded generation (for RAG):** generate questions from specific policy chunks, so you know which chunk should be retrieved.
+
+## Expected outputs
+
+Generating *inputs* is generally safe. Generating *expected answers* with the same kind of model you're testing is risky: you may bake its mistakes into your ground truth. Have people review generated expectations, or derive them from your tools and policies (for example, eligibility computed by code).
+
+## Review before use
+
+- Read a sample. Do they sound like real customers?
+- Remove near-duplicates.
+- Check balance across dimensions.
+- Compare: does your system score much higher on synthetic cases than on real ones? That's a sign they're too easy.
+- Tag every case with `source: synthetic`.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is combinatorial and pairwise test design, with an LLM writing the text for each combination. Choose the dimensions yourself; let the model fill in the wording.
+:::
+
+## Common mistakes
+
+- **"Generate 500 questions" with no structure.** You get 500 variations of the same polite question.
+- **Unreviewed generated answers as ground truth.**
+- **Synthetic-only datasets.** Mix in real examples.
+- **Generating from the same model you test, then grading with it too.** Errors repeat at every step.
+
+## Related concepts
+
+- [Sourcing test cases](/concepts/building-eval-datasets/sourcing-test-cases)
+- [Edge, adversarial and negative cases](/concepts/building-eval-datasets/edge-adversarial-and-negative-cases)
+- [Coverage](/concepts/building-eval-datasets/coverage)
+- [Simulated users](/concepts/testing-llm-and-tool-calls-in-code/simulated-users)
+
+<Quiz questions={[
+  {
+    q: "What's the best way to get variety from generated test cases?",
+    options: ["Ask for 500 questions at once", "Generate across explicit dimensions such as intent, persona and twist", "Use a higher temperature only"],
+    answer: 1,
+    explain: "Structured dimensions guarantee coverage and variety.",
+  },
+  {
+    q: "Your system scores 98% on synthetic cases and 81% on real ones. What does this suggest?",
+    options: ["The synthetic cases are too easy or unrealistic", "The real cases are wrong", "Nothing"],
+    answer: 0,
+    explain: "A large gap means the synthetic data doesn't represent real usage.",
+  },
+]} />

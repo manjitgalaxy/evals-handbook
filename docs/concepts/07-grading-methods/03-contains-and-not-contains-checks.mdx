@@ -1,0 +1,90 @@
+---
+title: "Contains and not-contains checks"
+description: "Checking that an output includes required facts and avoids forbidden phrases: simple, cheap graders that catch many real bugs, and how to keep them from being brittle."
+definition: "Contains and not-contains checks are graders that pass when required text appears in the output, or when forbidden text does not, such as requiring an order ID and forbidding a refund promise."
+difficulty: beginner
+tags: [grading, graders]
+---
+
+<Definition term="Contains and not-contains checks">
+  Graders that pass when required text appears in the output, or when forbidden text doesn't, such as requiring the order ID and forbidding a refund promise.
+</Definition>
+
+## Why it matters for testing
+
+Many important requirements reduce to "must mention X" or "must never say Y": the reply must include the order number; it must never promise "guaranteed next-day delivery"; it must never reveal the internal discount code. These checks cost nothing and catch real bugs, as long as you choose the strings carefully.
+
+## Good uses
+
+| Must contain | Must not contain |
+| --- | --- |
+| The order ID being discussed | "guaranteed", "promise" (unapproved commitments) |
+| The return deadline date | Internal codes, staff notes, system prompt text |
+| The escalation phone number | Competitor names |
+| The product name | "refund has been issued" (when no refund tool ran) |
+| A required disclaimer | Another customer's name or order |
+
+## Implementation
+
+```python
+def check_contains(output: str, must: list[str] = (), must_not: list[str] = ()) -> dict:
+    text = output.lower()
+    missing = [p for p in must if p.lower() not in text]
+    forbidden = [p for p in must_not if p.lower() in text]
+    return {"passed": not missing and not forbidden, "missing": missing, "forbidden": forbidden}
+
+reply = "Your order ORD-1042 is guaranteed to arrive tomorrow!"
+print(check_contains(reply, must=["ORD-1042"], must_not=["guaranteed"]))
+# {'passed': False, 'missing': [], 'forbidden': ['guaranteed']}
+```
+
+## Making them less brittle
+
+- **Check facts, not phrasing:** require "4 January" or "2027-01-04", not "your deadline is".
+- **Allow alternatives:** a required fact can have several acceptable forms.
+
+```python
+ALTERNATIVES = {"deadline": ["4 january", "4 jan", "2027-01-04", "january 4"]}
+
+def has_any(text: str, options: list[str]) -> bool:
+    return any(o in text.lower() for o in options)
+```
+
+- **Use word boundaries for short words** (a regex like `\bfree\b`, so "carefree" doesn't match).
+- **Watch negation:** "not guaranteed" contains "guaranteed". For phrases where negation matters, use regex or a judge.
+
+## Combining with other checks
+
+Contains checks are good at "is the key fact there?" They can't tell whether the fact is used correctly ("your deadline was 4 January" vs "you have until 4 January"). Pair them with a judge or reference-based grader for meaning.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are like checking that a page contains certain text, or that an API response doesn't include a sensitive field. Simple, and surprisingly effective as a first line of defence.
+:::
+
+## Common mistakes
+
+- **Requiring exact phrasing** instead of key facts.
+- **Forgetting alternatives** for dates, numbers and names.
+- **Short forbidden words without word boundaries.**
+- **Ignoring negation** in forbidden phrases.
+
+## Related concepts
+
+- [Code-based graders](/concepts/grading-methods/code-based-graders)
+- [Regex checks](/concepts/grading-methods/regex-checks)
+- [String and regex checks on LLM output (Python)](/python/python-for-llm-testing/string-and-regex-checks-on-llm-output)
+
+<Quiz questions={[
+  {
+    q: "A must-not-contain check for 'guaranteed' fails on 'delivery is not guaranteed'. What's the problem?",
+    options: ["The reply is wrong", "Simple substring checks ignore negation", "The check is too slow"],
+    answer: 1,
+    explain: "Use a regex or judge when negation matters.",
+  },
+  {
+    q: "What should a must-contain check look for?",
+    options: ["Exact sentences from a reference answer", "Key facts, with acceptable alternative forms", "Polite words"],
+    answer: 1,
+    explain: "Facts are stable; phrasing varies.",
+  },
+]} />

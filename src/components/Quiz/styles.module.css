@@ -1,0 +1,117 @@
+.quiz {
+  margin: 2.5rem 0 1rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: var(--ifm-global-radius);
+  background: var(--site-panel-bg);
+}
+
+.title {
+  margin: 0 0 1rem;
+  font-size: 1.35rem;
+}
+
+.questions {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.question + .question {
+  margin-top: 1.5rem;
+}
+
+.prompt {
+  font-weight: 600;
+  margin-bottom: 0.6rem;
+}
+
+.options {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  text-align: left;
+  font: inherit;
+  color: var(--ifm-font-color-base);
+  background: var(--ifm-background-surface-color);
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: var(--ifm-global-radius);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.option:hover:not(:disabled) {
+  border-color: var(--ifm-color-primary);
+}
+
+.option:focus-visible {
+  outline: 3px solid var(--ifm-color-primary-lightest);
+  outline-offset: 2px;
+}
+
+.option:disabled {
+  cursor: default;
+}
+
+.marker {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: var(--ifm-color-emphasis-200);
+}
+
+.correct {
+  border-color: var(--site-ok);
+  background: var(--site-ok-bg);
+}
+
+.correct .marker {
+  background: var(--site-ok);
+  color: #fff;
+}
+
+.wrong {
+  border-color: var(--site-bad);
+  background: var(--site-bad-bg);
+}
+
+.wrong .marker {
+  background: var(--site-bad);
+  color: #fff;
+}
+
+.feedback {
+  margin: 0.6rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--ifm-global-radius);
+}
+
+.feedbackOk {
+  background: var(--site-ok-bg);
+}
+
+.feedbackBad {
+  background: var(--site-bad-bg);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--ifm-color-emphasis-200);
+  color: var(--ifm-color-emphasis-800);
+}

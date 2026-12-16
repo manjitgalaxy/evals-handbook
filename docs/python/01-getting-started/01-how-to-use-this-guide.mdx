@@ -1,0 +1,81 @@
+---
+title: "How to use this guide"
+description: "What Python you need for AI agent testing, how this track is organised, and a Java / JavaScript / Python cheat sheet for testers."
+definition: "A practical Python track for testers: just enough Python to write evals, call LLM APIs, validate agent output and run it all in pytest and CI."
+difficulty: beginner
+tags: [python, getting-started]
+---
+
+<Definition term="Python for AI testing">
+  You need working Python, not mastery: enough to write evals, call LLM APIs, validate agent output and run it all in pytest and CI.
+</Definition>
+
+## Why Python
+
+Almost every tool in AI testing is Python-first: the Anthropic and OpenAI SDKs, pytest, Pydantic, pandas, RAGAS, DeepEval, LangChain, LangGraph and most tracing SDKs. You can test AI systems from Java or JavaScript, but you will read and write Python examples constantly. Learning the subset in this track removes that barrier.
+
+## How this track works
+
+Each lesson covers one concept, shows it in an agent-testing example, and points out where it differs from Java or JavaScript. The examples follow one running scenario: **an online shop's support agent** that can look up orders, check whether an item can be returned, update an order and notify the customer.
+
+| Section | What you learn |
+| --- | --- |
+| **Getting started** | Install Python, virtual environments, pip, the REPL |
+| **Python basics** | Variables, strings, collections, control flow, functions, classes |
+| **Working with data** | Exceptions and retries, JSON / JSONL / CSV files, project structure, secrets |
+| **Python for LLM testing** | HTTP and LLM API calls, tool calls, Pydantic, pytest, regex checks, async, pandas |
+| **Projects** | A complete mini eval suite running in CI, and a 6-week plan |
+
+## Cheat sheet: Java, JavaScript and Python
+
+| Concept | Java | JavaScript | Python |
+| --- | --- | --- | --- |
+| Block scope | `{ }` braces | `{ }` braces | Indentation (4 spaces) |
+| Variable | `String name = "a";` | `let name = "a";` | `name = "a"` |
+| Null | `null` | `null` / `undefined` | `None` |
+| Booleans | `true` / `false` | `true` / `false` | `True` / `False` |
+| Logic | `&&` `\|\|` `!` | `&&` `\|\|` `!` | `and` `or` `not` |
+| List / array | `List<String>` | `[]` | `list` → `[]` |
+| Map / object | `Map<K,V>` | `{}` | `dict` → `{}` |
+| String template | `String.format()` | `` `Hi ${x}` `` | `f"Hi {x}"` |
+| Print | `System.out.println()` | `console.log()` | `print()` |
+| Package manager | Maven / Gradle | npm | pip |
+| Test runner | TestNG / JUnit | Jest / Mocha | pytest |
+| Async | `CompletableFuture` | `async` / `await` | `async` / `await` (asyncio) |
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Your testing skills transfer directly: test design, edge cases, data-driven tests, assertions, CI. What changes is the syntax, and the fact that LLM output varies between runs, so many checks become *scores and pass rates* instead of exact matches.
+:::
+
+## How to study
+
+- **Type every example yourself** rather than copying it. Your fingers learn the syntax faster than your eyes.
+- **Use the REPL** to try small things immediately (see [The Python REPL](/python/getting-started/the-python-repl)).
+- **Build something each week.** The [6-week learning plan](/python/projects/six-week-learning-plan) ends every week with a small project.
+
+## Common mistakes
+
+- **Trying to learn all of Python first.** You need a small subset. Learn it, then learn the rest when a real test needs it.
+- **Only reading.** Python's syntax looks easy until you type it. Run every example.
+- **Skipping virtual environments.** It works on day one and breaks on day ten. Set one up from the start.
+
+## Related lessons
+
+- [Setup: Python, venv and pip](/python/getting-started/setup-python-venv-and-pip)
+- [What is AI testing?](/concepts/start-here/what-is-ai-testing)
+- [Mini agent eval suite](/python/projects/mini-agent-eval-suite)
+
+<Quiz questions={[
+  {
+    q: "What replaces curly braces for code blocks in Python?",
+    options: ["Square brackets", "Indentation", "The keyword end"],
+    answer: 1,
+    explain: "Python uses indentation (4 spaces by convention) to mark blocks.",
+  },
+  {
+    q: "Which is Python's equivalent of null?",
+    options: ["null", "undefined", "None"],
+    answer: 2,
+    explain: "Python uses None, with a capital N.",
+  },
+]} />

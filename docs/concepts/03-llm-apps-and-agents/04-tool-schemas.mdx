@@ -1,0 +1,104 @@
+---
+title: "Tool schemas"
+description: "How tool definitions (name, description and JSON Schema input) guide the model, how bad schemas cause wrong tool calls, and how to test them."
+definition: "A tool schema is the definition you give the model for each tool: its name, a description of when to use it, and a JSON Schema describing its inputs."
+difficulty: intermediate
+tags: [agents, tool-calling, schemas]
+---
+
+<Definition term="Tool schema">
+  The definition you give the model for each tool: its name, a description of when to use it, and a JSON Schema for its inputs.
+</Definition>
+
+## Why it matters for testing
+
+The model chooses tools and fills in arguments based only on the schema. A vague description makes it call the wrong tool; a loose input schema lets it send arguments your code can't handle. Tool schemas are effectively part of the prompt, so changes to them need the same regression testing. They also form a contract between the model and your code, which you can test automatically.
+
+## Anatomy of a good schema
+
+```python
+check_return_eligibility = {
+    "name": "check_return_eligibility",
+    "description": (
+        "Check whether an item from a delivered order can be returned under the shop's policy. "
+        "Use this before telling a customer whether they can return something. "
+        "Do not use it to process the return."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "order_id": {"type": "string", "pattern": "^ORD-[0-9]+$",
+                         "description": "Order ID, e.g. ORD-2210"},
+            "sku": {"type": "string", "description": "Product SKU from the order, e.g. LAMP-7"},
+            "reason": {"type": "string", "enum": ["damaged", "wrong_item", "changed_mind", "other"]},
+        },
+        "required": ["order_id", "sku"],
+    },
+}
+```
+
+What makes it good:
+
+- **Clear name** that says what it does.
+- **Description** that says when to use it *and* when not to.
+- **Constrained inputs:** patterns, enums and required fields.
+- **Examples** of valid values in descriptions.
+
+## Schema problems that cause bugs
+
+| Problem | Symptom |
+| --- | --- |
+| Two tools with overlapping descriptions | Model picks the wrong one inconsistently |
+| No "when not to use" guidance | Tools called unnecessarily |
+| Free-text field where an enum fits | Values like "Damaged!!" that code can't handle |
+| Missing `required` | Calls without the order ID |
+| Ambiguous parameter names (`id`) | Customer ID sent where order ID was expected |
+| Schema and code disagree | Tool crashes on arguments the schema allowed |
+
+## Testing schemas
+
+1. **Contract tests:** every schema is valid JSON Schema, and the tool's code accepts every input the schema allows (and rejects what it doesn't). See [Contract tests for tool schemas](/concepts/testing-llm-and-tool-calls-in-code/contract-tests-for-tool-schemas).
+2. **Selection evals:** a dataset of requests labelled with the expected tool, including "no tool" cases and near-misses between similar tools.
+3. **Argument evals:** check extracted arguments against expected values.
+4. **Regression:** re-run selection evals when any description changes, including descriptions of *other* tools.
+
+```python
+from jsonschema import validate
+
+def test_tool_accepts_valid_example():
+    args = {"order_id": "ORD-2210", "sku": "LAMP-7", "reason": "damaged"}
+    validate(args, check_return_eligibility["input_schema"])     # schema accepts it
+    assert eligibility_tool(**args)["eligible"] in (True, False)  # code accepts it too
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A tool schema is an OpenAPI spec for an endpoint the model calls. You already know how to contract-test those. The new part: the description text changes the *caller's* behaviour, so wording edits need regression runs.
+:::
+
+## Common mistakes
+
+- **Changing a description without re-running evals.** It can shift which tool the model picks for many requests.
+- **Too many similar tools.** Merge or clearly separate them.
+- **Relying on the schema for security.** Patterns help, but authorisation checks belong in the tool's code.
+- **Schemas that drift from the code.** Generate schemas from code (for example from Pydantic models) where possible.
+
+## Related concepts
+
+- [Tool calling (function calling)](/concepts/llm-apps-and-agents/tool-calling-function-calling)
+- [Contract tests for tool schemas](/concepts/testing-llm-and-tool-calls-in-code/contract-tests-for-tool-schemas)
+- [Structured output and JSON mode](/concepts/llm-fundamentals/structured-output-and-json-mode)
+
+<Quiz questions={[
+  {
+    q: "The model keeps calling issue_refund when customers only ask whether they can return something. What should you check first?",
+    options: ["The tool descriptions: do they say when to use and not use each tool?", "The temperature", "The network"],
+    answer: 0,
+    explain: "Descriptions drive tool choice; overlapping or vague ones cause wrong picks.",
+  },
+  {
+    q: "Which schema feature stops values like 'Damaged!!' for a reason field?",
+    options: ["An enum", "A longer description", "A default value"],
+    answer: 0,
+    explain: "Enums limit a field to known values.",
+  },
+]} />

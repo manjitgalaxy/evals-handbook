@@ -1,0 +1,82 @@
+---
+title: "Planning and reflection"
+description: "How agents plan multi-step tasks and check their own work, the failures these patterns introduce, and how to test plans and self-corrections."
+definition: "Planning is an agent breaking a task into steps before (or while) acting; reflection is the agent reviewing its own output or progress and correcting mistakes."
+difficulty: intermediate
+tags: [agents, planning]
+---
+
+<Definition term="Planning and reflection">
+  <strong>Planning</strong> is an agent breaking a task into steps before or while acting. <strong>Reflection</strong> is the agent reviewing its own output or progress and correcting mistakes.
+</Definition>
+
+## Why it matters for testing
+
+Planning and reflection help agents handle longer tasks ("sort out my three problem orders"), but they add new ways to fail: plans that skip a required step, plans that are never updated when a tool result changes things, and self-checks that confidently approve wrong work. They also add LLM calls, so cost and latency go up. You need to test whether these patterns actually improve outcomes.
+
+## Common patterns
+
+| Pattern | How it works | Example |
+| --- | --- | --- |
+| **Plan then execute** | Write a step list first, then follow it | 1) get all orders 2) check each issue 3) summarise |
+| **Interleaved (ReAct)** | Decide the next step after each result | Look up order, then decide what's next |
+| **Re-planning** | Update the plan when results change it | Order already refunded → drop the refund step |
+| **Self-critique / reflection** | Review the draft answer against criteria and fix it | "Did I answer all three questions?" |
+| **Extended thinking** | The model reasons internally before replying | Better multi-step decisions, more tokens |
+
+## What can go wrong
+
+- **Missing steps:** the plan skips the eligibility check.
+- **Rigid plans:** a tool result makes a step unnecessary or impossible, but the agent carries on.
+- **Plan-action mismatch:** the plan says "check eligibility", the trace shows no such call.
+- **Over-planning:** five steps for a one-step question, adding cost and latency.
+- **Reflection that rubber-stamps:** the self-check says "looks correct" for a wrong answer.
+- **Endless reflection loops:** keeps revising without converging.
+
+## How to test
+
+1. **Check the plan as an artefact.** If the agent writes a plan, grade it: does it include the required steps for this task type?
+2. **Check plan vs trace.** Every planned action should appear in the trace (or be explained as skipped).
+3. **Test re-planning** with tool results that change the situation (already refunded, order cancelled).
+4. **Measure the benefit.** Run the eval suite with and without planning or reflection. Compare success rate, steps, cost and latency.
+5. **Don't count self-checks as evaluation.** The agent's own "I verified this" is not a grader.
+
+```python
+def test_agent_replans_when_order_already_refunded(agent_with):
+    shop = FakeShop(orders={"ORD-2210": {"status": "refunded"}})
+    run = agent_with(shop).run("Please refund order ORD-2210")
+    assert "issue_refund" not in run.tools_called
+    assert "already" in run.final_text.lower()
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat a plan like a test plan written by the system: review it for coverage, then check execution followed it. And just as developers' own testing doesn't replace QA, an agent's self-reflection doesn't replace independent graders.
+:::
+
+## Common mistakes
+
+- **Trusting the agent's self-assessment.** Use independent graders.
+- **Assuming planning helps.** Measure it; for simple tasks it may only add cost.
+- **Testing only scenarios where the plan works first time.** Test changing conditions.
+- **Ignoring step count.** Over-planning is a cost and latency bug.
+
+## Related concepts
+
+- [The agent loop (ReAct)](/concepts/llm-apps-and-agents/the-agent-loop-react)
+- [Trajectory evaluation](/concepts/metrics-catalog/trajectory-evaluation)
+- [Step efficiency and turn count](/concepts/metrics-catalog/step-efficiency-and-turn-count)
+
+<Quiz questions={[
+  {
+    q: "The agent says 'I double-checked my answer and it is correct'. Is that a valid eval result?",
+    options: ["Yes", "No: self-assessment is not an independent grader"],
+    answer: 1,
+    explain: "Grade outputs with independent checks.",
+  },
+  {
+    q: "How do you know whether adding reflection improved the agent?",
+    options: ["It writes longer answers", "Compare eval results, cost and latency with and without it", "The model says so"],
+    answer: 1,
+    explain: "Patterns are experiments; measure them.",
+  },
+]} />

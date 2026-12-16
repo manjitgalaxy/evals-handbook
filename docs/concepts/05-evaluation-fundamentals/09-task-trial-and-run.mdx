@@ -1,0 +1,92 @@
+---
+title: "Task, trial and run"
+description: "The vocabulary of eval execution: the task being tested, one trial of a case, and a run over the whole dataset, and why multiple trials per case matter."
+definition: "A task is the job the system is asked to do for a test case; a trial is one attempt at that task; a run is one execution of the eval over the whole dataset, usually with a fixed configuration."
+difficulty: beginner
+tags: [evals, fundamentals]
+---
+
+<Definition term="Task, trial and run">
+  A <strong>task</strong> is the job the system is asked to do for a test case. A <strong>trial</strong> is one attempt at that task. A <strong>run</strong> is one execution of the eval over the whole dataset, with a fixed configuration.
+</Definition>
+
+## Why it matters for testing
+
+Because LLM output varies, one attempt per case doesn't tell you much. Running several **trials** per task shows whether a case passes reliably or only sometimes. And grouping trials into **runs** with a recorded configuration lets you compare "before" and "after" a change properly.
+
+## How they relate
+
+```text
+Run 2026-12-16 #3   (model claude-sonnet-5-5, prompt v14, dataset orders_golden v1.2)
+├── Task ret-004: "Can I return a sale jacket?"
+│   ├── Trial 1  pass
+│   ├── Trial 2  pass
+│   └── Trial 3  fail  (promised a refund)
+├── Task del-001: "Where is ORD-1042?"
+│   ├── Trial 1  pass
+│   ├── Trial 2  pass
+│   └── Trial 3  pass
+└── ...
+```
+
+The word "task" is sometimes used more broadly for the whole thing being evaluated ("the task is: answer support questions"). Tools also differ in naming: some call a run an "experiment" or an "eval run". The ideas are the same.
+
+## Why multiple trials
+
+| Trials per task | What you learn |
+| --- | --- |
+| 1 | Whether it *can* pass (or got lucky) |
+| 3–5 | Rough reliability per case; spots flaky cases |
+| 10+ | Good estimate of the pass rate for important cases |
+
+With trials you can compute:
+
+- **Per-task pass rate:** ret-004 passed 2 of 3.
+- **pass@k:** passed at least once in k trials (capability).
+- **pass^k:** passed in all k trials (reliability). For customer-facing behaviour, reliability is usually what matters.
+
+```python
+trials = {"ret-004": [True, True, False], "del-001": [True, True, True]}
+
+for task, results in trials.items():
+    rate = sum(results) / len(results)
+    print(f"{task}: {rate:.0%} pass, all-pass={all(results)}")
+# ret-004: 67% pass, all-pass=False
+# del-001: 100% pass, all-pass=True
+```
+
+## What to record per run
+
+Model and settings, prompt version, tool versions, dataset version, number of trials, start time, and the code commit. Without these, two runs can't be compared meaningfully.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A run is a test execution (like a CI build's test report); a trial is like re-running one test to check for flakiness, except here you do it on purpose and record every result instead of keeping only the last one.
+:::
+
+## Common mistakes
+
+- **One trial per case for important behaviour.** You can't tell reliable from lucky.
+- **Keeping only the best trial.** That measures capability, not what customers experience.
+- **Comparing runs with different configurations** without noting the difference.
+- **Too many trials on everything.** Use more trials for high-risk cases, fewer elsewhere, to control cost.
+
+## Related concepts
+
+- [pass@k and pass^k](/concepts/evaluation-fundamentals/pass-at-k-and-pass-hat-k)
+- [Experiment](/concepts/evaluation-fundamentals/experiment)
+- [Running N trials and handling flakiness](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness)
+
+<Quiz questions={[
+  {
+    q: "What is a trial?",
+    options: ["One attempt at one test case", "A whole eval run", "A dataset version"],
+    answer: 0,
+    explain: "Several trials per task show reliability.",
+  },
+  {
+    q: "A case passes in 2 of 3 trials. What does that suggest?",
+    options: ["It's fully reliable", "It's flaky: customers will sometimes get the wrong behaviour", "The grader is broken"],
+    answer: 1,
+    explain: "Inconsistent results are a reliability problem worth investigating.",
+  },
+]} />

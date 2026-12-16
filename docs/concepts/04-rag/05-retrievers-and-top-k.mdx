@@ -1,0 +1,92 @@
+---
+title: "Retrievers and top-k"
+description: "How a retriever finds candidate chunks, how the top-k setting trades recall against noise, and how to test and tune retrieval."
+definition: "A retriever is the RAG component that takes a question and returns the most relevant chunks; top-k is how many chunks it returns."
+difficulty: intermediate
+tags: [rag, retrieval]
+---
+
+<Definition term="Retriever and top-k">
+  A <strong>retriever</strong> takes a question and returns the most relevant chunks. <strong>Top-k</strong> is how many chunks it returns.
+</Definition>
+
+## Why it matters for testing
+
+The retriever decides what the model gets to read. If the right chunk isn't among the top-k results, the model can't use it. If k is too large, the right chunk is buried among noise, costs go up and the model may get confused. Tuning and testing the retriever is often the biggest single improvement you can make to a RAG system.
+
+## How retrievers find chunks
+
+| Approach | How | Good at |
+| --- | --- | --- |
+| **Dense (vector) search** | Embedding similarity | Paraphrases ("send it back" ≈ "return") |
+| **Sparse (keyword) search, e.g. BM25** | Term matching | Exact terms, product codes |
+| **Hybrid** | Combine both | Most real-world questions |
+| **Metadata filtering** | Restrict by country, product, date | Narrowing the search space |
+| **Query rewriting** | LLM reformulates the question first | Vague or conversational questions |
+
+## The top-k trade-off
+
+```text
+k = 1   precise, but if the best chunk is ranked 2nd, the answer is lost
+k = 5   usually a good start
+k = 20  high recall, but noisy context, more tokens, "lost in the middle"
+```
+
+Many systems retrieve a larger set (say 20), then **rerank** and keep the best few (say 5) for the prompt.
+
+## How to test retrieval
+
+You need a set of questions labelled with the chunks that answer them. Then measure:
+
+- **Hit rate @k:** how often at least one relevant chunk is in the top k.
+- **Recall @k:** what share of all relevant chunks appear in the top k.
+- **MRR:** how high the first relevant chunk is ranked.
+- **Context precision:** how much of what was retrieved is actually relevant.
+
+```python
+def hit_rate_at_k(cases, retriever, k=5):
+    hits = 0
+    for case in cases:
+        ids = [c.id for c in retriever.search(case["question"], k=k)]
+        hits += any(i in case["relevant_ids"] for i in ids)
+    return hits / len(cases)
+
+for k in (1, 3, 5, 10):
+    print(k, hit_rate_at_k(cases, retriever, k))
+# 1 0.62 | 3 0.81 | 5 0.89 | 10 0.93  -> k=5 captures most of the gain
+```
+
+Also test conversational follow-ups ("and what about shoes?"), where the retriever needs the earlier turns to make sense of the question.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is search relevance testing. You probably know it from e-commerce search: for this query, are the right products on the first page? The same metrics and the same "golden queries" approach apply.
+:::
+
+## Common mistakes
+
+- **Tuning k by gut feel.** Plot hit rate against k on a real question set.
+- **Retrieving with the raw follow-up question.** "What about shoes?" retrieves nothing useful without context.
+- **No labelled retrieval set.** Without it you can only judge final answers.
+- **Ignoring identifier queries.** Pure vector search often misses exact codes.
+
+## Related concepts
+
+- [Rerankers](/concepts/rag/rerankers)
+- [Hybrid search](/concepts/rag/hybrid-search)
+- [Retrieval metrics: hit rate, MRR, nDCG, recall@k](/concepts/metrics-catalog/retrieval-metrics-hit-rate-mrr-ndcg-recall-at-k)
+- [Context precision and context recall](/concepts/metrics-catalog/context-precision-and-context-recall)
+
+<Quiz questions={[
+  {
+    q: "What's the risk of a very large top-k?",
+    options: ["Missing relevant chunks", "Noisy context, more tokens and important chunks buried", "Faster answers"],
+    answer: 1,
+    explain: "More isn't always better: noise and cost increase.",
+  },
+  {
+    q: "What does hit rate @5 measure?",
+    options: ["How often at least one relevant chunk is in the top 5", "Answer accuracy", "Latency"],
+    answer: 0,
+    explain: "It's the simplest retrieval metric.",
+  },
+]} />

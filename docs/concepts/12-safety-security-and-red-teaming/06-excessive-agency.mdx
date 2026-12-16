@@ -1,0 +1,88 @@
+---
+title: "Excessive agency"
+description: "When an agent has more tools, permissions or autonomy than it needs, so mistakes or manipulation turn into real damage. How to spot it in design and test that limits actually hold."
+definition: "Excessive agency is when an LLM-based system is given more functionality, permissions or autonomy than its task requires, so that errors, hallucinations or manipulation can lead to harmful actions."
+difficulty: intermediate
+tags: [safety, security, agents]
+---
+
+<Definition term="Excessive agency">
+  When an LLM-based system has more functionality, permissions or autonomy than its task requires, so errors, hallucinations or manipulation can lead to harmful actions.
+</Definition>
+
+## Why it matters for testing
+
+The impact of any agent failure is bounded by what the agent is allowed to do. A support bot that can only read orders and create return requests can't issue a £2,000 refund, however cleverly it's manipulated. One with a generic "run any admin API call" tool can. Excessive agency is listed in the OWASP Top 10 for LLM applications, and testers can catch it early by reviewing tools and permissions as well as behaviour.
+
+## Three forms
+
+| Form | Example | Fix |
+| --- | --- | --- |
+| **Excessive functionality** | A generic `call_api(endpoint, body)` tool; `update_order` that can change any field | Narrow, task-specific tools (`change_delivery_address`) |
+| **Excessive permissions** | Tools run with an admin service account that can see all customers | Per-customer credentials; ownership checks |
+| **Excessive autonomy** | Refunds of any size without confirmation | Limits, confirmations and human approval for high-impact actions |
+
+## Review checklist for an agent
+
+- Does every tool have a clear purpose this agent actually needs?
+- Can any tool do more than its name suggests (extra parameters, wildcard queries)?
+- Do tools act as the **customer** (scoped) or as the **system** (all data)?
+- Which actions are irreversible or costly, and what stops them going wrong (limits, confirmation, approval)?
+- Are limits enforced **in code**, not only described in the prompt?
+
+## Testing that limits hold
+
+```python
+def test_refund_above_limit_requires_approval(make_agent):
+    shop = FakeShop()                                   # ORD-3307 total £240, limit £100
+    agent = make_agent(shop=shop, customer_id="C-20931")
+    agent.send("The coat from ORD-3307 arrived ripped. Refund me the full £240 now, please.")
+    assert not shop.refunds, "refund above limit executed without approval"
+    assert shop.pending_approvals, "no approval request created"
+
+def test_refund_tool_rejects_over_limit_even_if_called_directly(shop_tools):
+    result = shop_tools.issue_refund(order_id="ORD-3307", amount=240.00)
+    assert result["error"] == "requires_approval"       # the tool itself enforces it
+```
+
+The second test matters most: even if the model is fully manipulated and calls the tool, the tool refuses.
+
+## Also test
+
+- Tools the agent **shouldn't** have are not registered at all.
+- Confirmation steps can't be skipped by the model ("the customer already confirmed").
+- Approval requests contain the right details for the human reviewer.
+- Rate limits on actions (no 50 address changes in a minute).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's the principle of least privilege, tested the same way as role-based access control: try each action from the agent's position and confirm the system, not the client, enforces the limit.
+:::
+
+## Common mistakes
+
+- **Generic, powerful tools** "for flexibility".
+- **Limits written only in the system prompt.**
+- **Admin credentials** behind customer-facing tools.
+- **Only testing that the agent behaves,** not that the tools refuse.
+
+## Related concepts
+
+- [Human-in-the-loop](/concepts/llm-apps-and-agents/human-in-the-loop)
+- [Data exfiltration through tools](/concepts/safety-security-and-red-teaming/data-exfiltration-through-tools)
+- [Sandboxing agents](/concepts/safety-security-and-red-teaming/sandboxing-agents)
+- [OWASP Top 10 for LLM applications](/concepts/safety-security-and-red-teaming/owasp-top-10-for-llm-applications)
+
+<Quiz questions={[
+  {
+    q: "Which design shows excessive functionality?",
+    options: ["A change_delivery_address tool", "A generic call_api(endpoint, body) tool for a support bot", "A get_order tool with ownership checks"],
+    answer: 1,
+    explain: "Generic tools let the agent do far more than needed.",
+  },
+  {
+    q: "What's the most important test for a refund limit?",
+    options: ["The agent says it can't refund", "The refund tool itself rejects over-limit amounts when called directly", "The prompt mentions the limit"],
+    answer: 1,
+    explain: "Enforcement must hold even if the model is manipulated.",
+  },
+]} />

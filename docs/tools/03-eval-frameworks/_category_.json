@@ -1,0 +1,11 @@
+{
+  "label": "Eval frameworks",
+  "position": 3,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/eval-frameworks",
+    "description": "Eval frameworks: lessons in Tools for AI Testing."
+  }
+}

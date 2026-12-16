@@ -1,0 +1,89 @@
+---
+title: "Human review workflows"
+description: "Organising ongoing human review of AI outputs as a process: queues, sampling rules, rubrics, roles, turnaround, and how review results feed datasets, judge calibration and fixes."
+definition: "A human review workflow is a repeatable process in which selected AI outputs are routed to reviewers, labelled against a rubric, and the results used to measure quality, calibrate automated graders and create new test cases."
+difficulty: intermediate
+tags: [process, human-evaluation, review]
+---
+
+<Definition term="Human review workflow">
+  A repeatable process in which selected AI outputs are routed to reviewers, labelled against a rubric, and the results used to measure quality, calibrate automated graders and create new test cases.
+</Definition>
+
+## Why it matters for testing
+
+Ad-hoc human review ("someone glanced at a few chats") produces inconsistent, forgotten results. A defined workflow turns review into reliable data: you know how many outputs were reviewed, by whom, against which criteria, and what changed as a result. It's also how domain experts, such as support leads, become part of the testing process.
+
+## Anatomy of a workflow
+
+```mermaid
+flowchart LR
+  S["Selection rules<br/>(sample, flags)"] --> Q["Review queue"]
+  Q --> R["Reviewer labels<br/>with rubric"]
+  R --> A["Aggregate:<br/>quality rates, judge agreement"]
+  R --> T["Triage failures"]
+  T --> D["New dataset cases"]
+  T --> B["Bug tickets / prompt fixes"]
+```
+
+## Design decisions
+
+| Decision | Example for a support agent |
+| --- | --- |
+| **What gets reviewed** | 1% random sample, all thumbs-down, all escalations, all refunds over £50, low judge scores |
+| **Rubric** | Correct policy, faithful, resolved, tone, safety (pass/fail each, plus notes) |
+| **Reviewers** | Support leads for policy; native speakers for Spanish; security for flagged attacks |
+| **Volume and turnaround** | 150 conversations per week, reviewed within 3 working days |
+| **Overlap** | 10% double-reviewed to measure agreement |
+| **Escalation** | Safety issues go to the on-call owner the same day |
+| **Outputs** | Weekly quality report, judge calibration numbers, new cases, tickets |
+
+## Weekly rhythm
+
+1. Queue fills automatically from selection rules.
+2. Reviewers label during the week.
+3. A short weekly meeting: top failure categories, agreement, judge accuracy, actions.
+4. Actions tracked like bugs: prompt fix, tool fix, new eval cases, guardrail change.
+
+## Measuring the workflow itself
+
+- Coverage: how much traffic and which risk areas were reviewed.
+- Agreement between reviewers.
+- Judge vs human agreement on reviewed items.
+- Time from failure found to fix shipped and case added.
+
+## Tooling
+
+Most tracing and eval platforms offer annotation queues with rubrics, assignment and export to datasets. A spreadsheet works for a small team, as long as each row links to the trace.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's like a structured exploratory testing programme with session reports, or a triage process for production defects: defined inputs, consistent recording, and every finding leading to an action.
+:::
+
+## Common mistakes
+
+- **Review without a rubric.**
+- **Only reviewing complaints,** never a random sample.
+- **Findings that don't become cases or fixes.**
+- **No measure of reviewer agreement.**
+
+## Related concepts
+
+- [Human evaluation and annotation](/concepts/grading-methods/human-evaluation-and-annotation)
+- [Feedback and annotations on traces](/concepts/observability-and-tracing/feedback-and-annotations-on-traces)
+- [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans)
+
+<Quiz questions={[
+  {
+    q: "Why include a random sample in the review queue, not just flagged conversations?",
+    options: ["To estimate overall quality without bias and find failures no signal caught", "To keep reviewers busy", "It's cheaper"],
+    answer: 0,
+    explain: "Flags only show what you already detect.",
+  },
+  {
+    q: "What should every confirmed review failure lead to?",
+    options: ["Nothing", "An action: a fix, a ticket and usually a new eval case", "A thumbs down"],
+    answer: 1,
+    explain: "Review is only valuable if findings are acted on.",
+  },
+]} />

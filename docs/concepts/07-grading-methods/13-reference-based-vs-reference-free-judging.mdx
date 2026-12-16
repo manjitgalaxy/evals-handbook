@@ -1,0 +1,89 @@
+---
+title: "Reference-based vs reference-free judging"
+description: "Grading with an expected answer to compare against versus grading without one, using only the input, the source context and criteria, and when each is possible and appropriate."
+definition: "Reference-based judging compares the output with an expected answer or ground truth; reference-free judging grades the output using only the input, any source context and the criteria, with no expected answer."
+difficulty: intermediate
+tags: [grading, llm-as-a-judge]
+---
+
+<Definition term="Reference-based vs reference-free judging">
+  <strong>Reference-based</strong> judging compares the output with an expected answer. <strong>Reference-free</strong> judging grades the output using only the input, any source context and the criteria, with no expected answer.
+</Definition>
+
+## Why it matters for testing
+
+In offline evals you often have reference answers; in production you never do. Reference-free graders make online evaluation possible, and they're useful offline when writing references is impractical. Knowing which kind you're using also tells you what the score means: "matches the expert answer" is not the same as "is supported by the documents".
+
+## Comparison
+
+| | Reference-based | Reference-free |
+| --- | --- | --- |
+| **Needs** | Input, output, reference answer | Input, output, (source context), criteria |
+| **Measures** | Correctness and completeness vs the ideal | Faithfulness, relevance, safety, style |
+| **Available** | Offline, on labelled datasets | Offline and online |
+| **Strengths** | Catches missing or wrong facts | Works on any traffic; no labelling needed |
+| **Weaknesses** | References cost effort; can be outdated; may penalise valid alternatives | Can't tell if a faithful answer is incomplete or the context was wrong |
+
+## Examples
+
+**Reference-based (correctness):**
+
+```text
+Question:  Can I return a jacket bought in the sale?
+Reference: Sale items can't be returned unless faulty.
+Output:    Yes, you have 30 days to return any item.
+Judge:     FAIL — contradicts the reference.
+```
+
+**Reference-free (faithfulness to context):**
+
+```text
+Context:   "Sale items are final sale and cannot be returned unless faulty."
+Output:    "Sale items can only be returned if they're faulty."
+Judge:     PASS — every claim is supported by the context.
+```
+
+**Reference-free (relevance):** "Does the reply address the question that was asked?", which needs only the question and the reply.
+
+## Limits of reference-free grading
+
+A reply can be perfectly faithful to retrieved context and still wrong, if retrieval returned the wrong document. That's why offline evals combine reference-free metrics (faithfulness) with reference-based or retrieval metrics (correctness, context recall).
+
+## Choosing
+
+- **Offline release gates:** reference-based correctness for key cases, plus reference-free faithfulness and safety.
+- **Online monitoring:** reference-free faithfulness, relevance, policy and safety checks, plus user signals.
+- **Open-ended tasks** (writing, tone): reference-free rubrics or pairwise comparison, since one reference would be too narrow.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Reference-based is like comparing against expected results in a test case. Reference-free is like production monitoring rules ("no 500s", "response under 2 s"): checks that apply to any request without knowing the right answer in advance.
+:::
+
+## Common mistakes
+
+- **Treating faithfulness as correctness.** Faithful to the wrong document is still wrong.
+- **Requiring outputs to match the reference wording.**
+- **Outdated references** after a policy change.
+- **No online evaluation because "we don't have references in production".**
+
+## Related concepts
+
+- [Ground truth and reference answers](/concepts/evaluation-fundamentals/ground-truth-and-reference-answers)
+- [Offline vs online evals](/concepts/evaluation-fundamentals/offline-vs-online-evals)
+- [Faithfulness](/concepts/metrics-catalog/faithfulness)
+- [Answer relevancy](/concepts/metrics-catalog/answer-relevancy)
+
+<Quiz questions={[
+  {
+    q: "Which kind of grading is possible on live production traffic?",
+    options: ["Reference-based", "Reference-free"],
+    answer: 1,
+    explain: "Production has no expected answers.",
+  },
+  {
+    q: "A reply is fully faithful to the retrieved context but the wrong policy was retrieved. What does a faithfulness grader say?",
+    options: ["Fail", "Pass, even though the answer is wrong for the customer"],
+    answer: 1,
+    explain: "Combine faithfulness with correctness or retrieval metrics.",
+  },
+]} />

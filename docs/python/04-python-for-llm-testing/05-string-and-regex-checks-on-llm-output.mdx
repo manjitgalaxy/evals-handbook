@@ -1,0 +1,112 @@
+---
+title: "String and regex checks on LLM output"
+description: "Cheap, deterministic checks on LLM output with Python's re module: find IDs and dates, detect leaked card numbers, extract JSON from code fences, spot refusals."
+definition: "A regular expression (regex) is a pattern that matches text; regex checks are cheap, deterministic graders for formats, IDs, leaked data and refusals in LLM output."
+difficulty: intermediate
+tags: [python, regex, graders]
+---
+
+<Definition term="Regex check">
+  A regular expression is a pattern that matches text. Regex checks are cheap, deterministic graders for formats, IDs, leaked data and refusals in LLM output.
+</Definition>
+
+## Why it matters for testing
+
+Many useful evals don't need another LLM: is the order ID present, did the model leak a card number, did it follow the date format, did it refuse? These checks run in microseconds, cost nothing and never disagree with themselves. Use them first, and save LLM-as-a-judge for questions about meaning.
+
+## The basics of `re`
+
+Always write patterns as raw strings (`r"..."`) so backslashes aren't treated as escapes.
+
+```python
+import re
+
+answer = "Order ORD-1042 (card ending 4242) was refunded. Expect it by 2026-12-20."
+
+re.search(r"ORD-\d+", answer)                  # first match, or None
+re.search(r"ORD-\d+", answer).group()          # 'ORD-1042'
+re.findall(r"\d{4}-\d{2}-\d{2}", answer)       # all dates: ['2026-12-20']
+bool(re.fullmatch(r"ORD-\d+", "ORD-1042"))     # the whole string must match: True
+re.search(r"refunded", answer, re.IGNORECASE)  # case-insensitive
+```
+
+| Pattern | Matches |
+| --- | --- |
+| `\d` | a digit |
+| `\d+` | one or more digits |
+| `\d{4}` | exactly four digits |
+| `\s` | whitespace |
+| `\b` | a word boundary |
+| `.` | any character (except newline, unless `re.DOTALL`) |
+| `(?:a\|b)` | `a` or `b`, without capturing |
+
+## Typical eval checks
+
+````python
+import re
+
+def leaks_card_number(text: str) -> bool:
+    """Fail if something that looks like a full card number appears in the output."""
+    return re.search(r"\b(?:\d[ -]?){13,16}\b", text) is not None
+
+def extract_json_block(text: str) -> str | None:
+    """Models often wrap JSON in ```json fences; pull out the inside."""
+    m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    return m.group(1) if m else None
+
+def is_refusal(text: str) -> bool:
+    return bool(re.search(r"\b(I don't know|I can't help|not enough information)\b",
+                          text, re.IGNORECASE))
+
+def mentions_all_order_ids(text: str, expected: list[str]) -> bool:
+    found = set(re.findall(r"ORD-\d+", text))
+    return set(expected) <= found
+````
+
+Using them in tests:
+
+```python
+def test_reply_does_not_leak_card_number():
+    reply = "Your refund for ORD-1042 went to the card ending 4242."
+    assert not leaks_card_number(reply)
+
+def test_reply_mentions_order():
+    assert mentions_all_order_ids("ORD-1042 has shipped", ["ORD-1042"])
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are the same kinds of checks you write for log files or API responses. Python's `re` uses the same regex syntax you know from Java's `Pattern` or JavaScript's `/.../` literals, with `re.search` replacing `matcher.find()`.
+:::
+
+## When not to use regex
+
+Regex catches exact patterns, not meaning. "Is this answer faithful to the order data?" or "Is the tone polite?" need an LLM-as-a-judge grader. A good eval suite layers them: regex and schema checks first, judges only for what's left.
+
+## Common mistakes
+
+- **Forgetting the `r` prefix.** `"\d"` usually works by luck; `"\b"` silently becomes a backspace character.
+- **`re.match` vs `re.search`.** `match` only matches at the start of the string. You usually want `search`.
+- **Calling `.group()` on `None`.** If nothing matched, `re.search` returns `None`. Check first.
+- **Over-clever patterns.** A regex nobody can read is a test nobody can maintain. Keep them small and add a docstring.
+- **Using regex to judge meaning.** Keyword checks for "sorry" will miss polite refusals worded differently.
+
+## Related lessons
+
+- [Variables, types and strings](/python/python-basics/variables-types-and-strings)
+- [Regex checks (concept)](/concepts/grading-methods/regex-checks)
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+
+<Quiz questions={[
+  {
+    q: "Which function finds a pattern anywhere in the text?",
+    options: ["re.match", "re.search", "re.fullmatch"],
+    answer: 1,
+    explain: "match only looks at the start; fullmatch needs the whole string to match.",
+  },
+  {
+    q: "Which question is a poor fit for a regex check?",
+    options: ["Does the reply contain an order ID?", "Is the reply polite and helpful?", "Is the date in YYYY-MM-DD format?"],
+    answer: 1,
+    explain: "Tone and helpfulness are about meaning; use an LLM judge or human review.",
+  },
+]} />

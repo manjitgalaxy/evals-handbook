@@ -1,0 +1,93 @@
+---
+title: "Error analysis"
+description: "The most valuable eval activity: reading failures, naming the failure modes, counting them, and fixing the biggest problems first."
+definition: "Error analysis is the process of reviewing failed (and some passed) outputs, describing what went wrong, grouping the problems into categories and counting them, so you know which issues matter most."
+difficulty: beginner
+tags: [evals, analysis, process]
+---
+
+<Definition term="Error analysis">
+  Reviewing failed (and some passed) outputs, describing what went wrong, grouping the problems into categories and counting them, so you know which issues matter most.
+</Definition>
+
+## Why it matters for testing
+
+A pass rate tells you *how much* is wrong; error analysis tells you *what* is wrong. Teams that skip it end up making random prompt tweaks. Teams that do it find that, say, 60% of failures come from one cause (date calculations, a missing policy, a vague tool description) and fix that first. It's also how you discover what new graders and test cases you need.
+
+## The process
+
+1. **Collect outputs:** failed cases from the eval, plus a sample of passed ones (graders make mistakes) and a sample of production traces.
+2. **Read each one and write a short note** describing the first thing that went wrong, in plain words. Don't use categories yet.
+3. **Group the notes into categories** once patterns appear ("wrong date maths", "ignored sale rule", "asked for the order number twice").
+4. **Count** how often each category occurs.
+5. **Prioritise** by frequency × impact.
+6. **Act:** fix the top category, add test cases and graders for it, and re-run.
+
+## Example
+
+```text
+Reviewed 40 failed cases from the returns eval:
+
+Category                                   Count   Impact
+Return deadline calculated wrongly           14     High    ← fix first: move date maths into the tool
+Sale-item rule ignored                        9     High
+Asked for info already given                  7     Medium
+Too long / rambling                           5     Low
+Grader error (answer was actually correct)    3     -       ← fix the grader
+Other                                         2
+```
+
+One fix (computing deadlines in code) addresses a third of all failures, something no amount of prompt-tweaking would have shown.
+
+## Tips
+
+- **Note the first error in each trace.** Later errors are often consequences of the first one.
+- **Use traces,** not just final outputs, to see where things went wrong.
+- **Involve domain experts:** they spot policy errors you'd miss.
+- **Keep the notes:** the categories become your [failure taxonomy](/concepts/building-eval-datasets/failure-taxonomy) and the basis of new graders.
+- **Repeat regularly,** especially after big changes and with fresh production data.
+
+```python
+import pandas as pd
+
+notes = pd.DataFrame([
+    {"case": "ret-012", "category": "deadline maths"},
+    {"case": "ret-019", "category": "sale rule ignored"},
+    {"case": "ret-021", "category": "deadline maths"},
+    {"case": "ret-030", "category": "asked twice"},
+])
+print(notes["category"].value_counts())
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is defect triage and root-cause analysis, applied to model outputs. The same instincts apply: cluster bugs, look for the common cause, and fix the cause rather than each symptom.
+:::
+
+## Common mistakes
+
+- **Jumping straight to fixes** without reading failures.
+- **Starting with predefined categories.** Let them come from the data.
+- **Only reviewing failures.** Passed cases reveal lenient graders.
+- **Fixing one case at a time with prompt rules.** Look for the shared cause.
+
+## Related concepts
+
+- [Failure taxonomy](/concepts/building-eval-datasets/failure-taxonomy)
+- [Debugging an agent from its trace](/concepts/observability-and-tracing/debugging-an-agent-from-its-trace)
+- [Eval-driven development](/concepts/evaluation-fundamentals/eval-driven-development)
+- [Where RAG fails](/concepts/rag/where-rag-fails)
+
+<Quiz questions={[
+  {
+    q: "What should you write first when reviewing a failed trace?",
+    options: ["A category from a fixed list", "A short plain-language note on the first thing that went wrong", "A new prompt"],
+    answer: 1,
+    explain: "Open notes first; categories emerge from them.",
+  },
+  {
+    q: "Why also review some passed cases?",
+    options: ["To find lenient or broken graders", "It's required", "To increase the pass rate"],
+    answer: 0,
+    explain: "Graders can pass wrong outputs.",
+  },
+]} />

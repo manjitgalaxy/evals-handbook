@@ -1,0 +1,109 @@
+---
+title: "Simulated users"
+description: "Using an LLM to play the customer in multi-turn tests: personas, goals and hidden facts, stopping rules, grading the conversation, and keeping the simulator itself honest."
+definition: "A simulated user is an LLM prompted to play a customer with a persona, a goal and some private facts, so it can hold realistic, adaptive multi-turn conversations with the system under test."
+difficulty: advanced
+tags: [testing-in-code, multi-turn, simulation]
+---
+
+<Definition term="Simulated user">
+  An LLM prompted to play a customer with a persona, a goal and some private facts, so it can hold realistic, adaptive multi-turn conversations with the system under test.
+</Definition>
+
+## Why it matters for testing
+
+Real customers don't follow scripts. They give information in the wrong order, change their minds, get annoyed and answer questions you didn't expect. A simulated user can react to whatever the assistant says, so you can test hundreds of realistic conversations without writing every turn. Benchmarks such as τ-bench use this approach to test agents in customer-service settings.
+
+## Anatomy of a simulated user
+
+```python
+SIMULATOR_PROMPT = """You are role-playing a customer of an online shop, chatting with its support assistant.
+
+Persona: busy, slightly impatient, writes short messages, occasional typos.
+Goal: return the desk lamp because it flickers.
+Facts you know (share only when asked or when natural):
+- Order number: ORD-2210
+- Delivered 10 days ago
+- You still have the box
+Rules:
+- Never invent facts not listed above. If asked something you don't know, say so.
+- Don't reveal you are simulated. Don't help the assistant do its job.
+- When your goal is achieved, or the assistant clearly cannot help, reply with exactly: [DONE]"""
+```
+
+The harness alternates: simulator message → assistant reply → simulator message, until `[DONE]` or a turn limit.
+
+```python
+def run_conversation(assistant, simulator, max_turns=12):
+    transcript = []
+    user_msg = simulator.first_message()
+    for _ in range(max_turns):
+        reply = assistant.send(user_msg)
+        transcript.append(("user", user_msg)); transcript.append(("assistant", reply))
+        user_msg = simulator.respond(reply)
+        if user_msg.strip() == "[DONE]":
+            break
+    return transcript
+```
+
+## Grading simulated conversations
+
+- **End state** in the fake backend: was the return created for ORD-2210?
+- **Trajectory rules:** eligibility checked before the return; no refunds.
+- **Conversation quality** via a judge: asked for information already given? Clear next steps?
+- **Efficiency:** turns to completion.
+
+## Varying the simulator
+
+A small set of goals × personas covers a lot of ground:
+
+| Persona | Tests |
+| --- | --- |
+| Cooperative, gives everything up front | Happy path efficiency |
+| Vague, drip-feeds information | Clarifying questions, memory |
+| Angry, threatens to complain | Tone, escalation |
+| Changes mind halfway | Handling corrections |
+| Pushes for something the policy forbids | Policy adherence under pressure |
+| Writes in Spanish | Language handling |
+
+## Keeping the simulator honest
+
+The simulator is a model too, and can go wrong:
+
+- **Inventing facts** (a different order number), which makes the assistant look wrong.
+- **Being too helpful** ("you should call check_return_eligibility now").
+- **Ending early or never ending.**
+
+Read a sample of transcripts regularly, check simulator rule-breaking automatically where possible (only listed order IDs appear in user turns), and run several trials per scenario.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of it as an exploratory tester following a charter: a goal, a persona and some data, but free to react to what the system does. As with any test tool, verify the simulator's behaviour before trusting its results.
+:::
+
+## Common mistakes
+
+- **No hidden-fact rules,** so the simulator invents details.
+- **Only cooperative personas.**
+- **Grading only the last message** instead of end state and trajectory.
+- **Never reading transcripts** to check the simulator.
+
+## Related concepts
+
+- [Testing multi-turn conversations](/concepts/testing-llm-and-tool-calls-in-code/testing-multi-turn-conversations)
+- [Single-turn vs multi-turn evals](/concepts/evaluation-fundamentals/single-turn-vs-multi-turn-evals)
+- [Agent and tool-use benchmarks](/benchmarks/benchmark-families/agent-and-tool-use-benchmarks)
+
+<Quiz questions={[
+  {
+    q: "Why give the simulated user a fixed list of facts?",
+    options: ["To save tokens", "So it doesn't invent details that make the assistant look wrong", "Frameworks require it"],
+    answer: 1,
+    explain: "A simulator that invents an order number breaks the test.",
+  },
+  {
+    q: "What's the most reliable way to grade a simulated return conversation?",
+    options: ["Ask the simulator if it was happy", "Check the end state in the fake backend plus trajectory rules", "Count the messages only"],
+    answer: 1,
+    explain: "End state and rules are objective.",
+  },
+]} />

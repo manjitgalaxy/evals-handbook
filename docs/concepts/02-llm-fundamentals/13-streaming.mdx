@@ -1,0 +1,81 @@
+---
+title: "Streaming"
+description: "How streamed LLM responses work, why products use them, and the bugs testers should look for: partial output, interrupted streams, tool calls mid-stream and measuring time to first token."
+definition: "Streaming means the model's reply is sent piece by piece as it is generated, instead of all at once at the end, so users see text appear immediately."
+difficulty: intermediate
+tags: [llm, streaming, latency]
+---
+
+<Definition term="Streaming">
+  Sending the model's reply piece by piece as it's generated, instead of all at once at the end, so users see text appear immediately.
+</Definition>
+
+## Why it matters for testing
+
+Chat interfaces almost always stream, because waiting several seconds for a full answer feels slow. Streaming adds its own failure modes: the stream can stop half-way, events can arrive in an unexpected order, guardrails may only see the full text after the user has already read part of it, and latency must be measured differently.
+
+## How it works
+
+Instead of one response, the API sends a series of events, such as "message started", many "text delta" events with a few tokens each, and "message stopped" with the stop reason and usage.
+
+```python
+with client.messages.stream(
+    model="claude-sonnet-5-5",
+    max_tokens=400,
+    messages=[{"role": "user", "content": "Where is my order ORD-1042?"}],
+) as stream:
+    for text in stream.text_stream:
+        print(text, end="", flush=True)      # shows text as it arrives
+    final = stream.get_final_message()       # full message, stop_reason and usage
+
+print(final.stop_reason)
+```
+
+Tool calls can be streamed too: the tool's arguments arrive in pieces and are only complete (valid JSON) at the end of that block.
+
+## What to test
+
+| Risk | Test |
+| --- | --- |
+| **Interrupted stream** | Simulate a dropped connection mid-reply. Does the UI show an error and allow a retry, or a half-sentence as if complete? |
+| **Same result as non-streamed** | The assembled streamed text and stop reason should match what your code stores and logs. |
+| **Partial tool arguments** | Code must not act on a tool call until its arguments are complete. |
+| **Output guardrails** | If a moderation or PII check runs on the full reply, what has the user already seen? |
+| **Latency** | Measure time to first token *and* total time. |
+| **Logging and tracing** | The trace should contain the full assembled output, not just the first chunk. |
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat streaming like any chunked or websocket protocol: test interruption, reconnection and ordering. In UI tests, wait for the "message complete" state, not just for some text to appear, or your assertions will run on half an answer.
+:::
+
+## Testing tip: assemble, then grade
+
+For evals, collect the full streamed output and grade it like a normal reply. Keep separate, smaller tests for streaming-specific behaviour (interruptions, partial tool calls, UI states). Mixing them makes eval code complicated for no benefit.
+
+## Common mistakes
+
+- **UI tests that assert while text is still streaming.** Wait for completion.
+- **Ignoring the final event.** The stop reason (for example `max_tokens`) arrives at the end of the stream.
+- **Acting on partial tool calls.** Wait for the complete block.
+- **Measuring only total latency.** Users notice time to first token most.
+
+## Related concepts
+
+- [Latency, TTFT and throughput](/concepts/llm-fundamentals/latency-ttft-and-throughput)
+- [Max tokens and stop sequences](/concepts/llm-fundamentals/max-tokens-and-stop-sequences)
+- [Input and output guardrails](/concepts/safety-security-and-red-teaming/input-and-output-guardrails)
+
+<Quiz questions={[
+  {
+    q: "When is a streamed tool call's argument JSON safe to parse?",
+    options: ["After the first chunk", "When that content block is complete", "Never"],
+    answer: 1,
+    explain: "Arguments arrive in pieces and are only valid JSON once complete.",
+  },
+  {
+    q: "A UI test reads the reply as soon as any text appears. What's the problem?",
+    options: ["It may assert on a partial answer", "It's too slow", "Streaming can't be tested"],
+    answer: 0,
+    explain: "Wait for the completion state before asserting.",
+  },
+]} />

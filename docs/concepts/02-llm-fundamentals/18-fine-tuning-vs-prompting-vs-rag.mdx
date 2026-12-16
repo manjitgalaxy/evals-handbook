@@ -1,0 +1,79 @@
+---
+title: "Fine-tuning vs prompting vs RAG"
+description: "The three main ways to adapt an LLM to a business: prompting, retrieval-augmented generation and fine-tuning, and what each one means for testing."
+definition: "Prompting changes the instructions, RAG adds relevant data to the prompt at request time, and fine-tuning further trains the model's weights on examples; each adapts a model to a task in a different way."
+difficulty: intermediate
+tags: [llm, rag, fine-tuning]
+---
+
+<Definition term="Prompting, RAG and fine-tuning">
+  <strong>Prompting</strong> changes the instructions. <strong>RAG</strong> adds relevant data to the prompt at request time. <strong>Fine-tuning</strong> further trains the model's weights on examples. Each adapts a model to your task differently.
+</Definition>
+
+## Why it matters for testing
+
+Which approach a team uses decides what can go wrong and where you test. A RAG system can fail at retrieval; a fine-tuned model can forget general skills or learn bad habits from training data; a prompted system can ignore instructions. Knowing the approach tells you where to focus.
+
+## Comparison
+
+| | Prompting | RAG | Fine-tuning |
+| --- | --- | --- | --- |
+| **What changes** | Instructions and examples in the prompt | Retrieved documents added per request | The model's weights |
+| **Best for** | Behaviour, tone, format, rules | Knowledge that changes or is large (policies, catalogue, FAQs) | Consistent style or format, narrow specialised tasks |
+| **Update speed** | Minutes | Update the documents; re-index | Retrain (hours to days) |
+| **Typical failures** | Rules ignored, prompt injection | Wrong or missing documents, unfaithful answers | Overfitting, forgetting, learned errors |
+| **What to test** | Each rule, edge cases, regressions on prompt changes | Retrieval quality + faithfulness separately | Held-out test set, general-skill regression, safety |
+
+Most real products start with prompting, add RAG for knowledge, and only fine-tune when the first two aren't enough. They're often combined.
+
+## Testing each approach
+
+**Prompting:** a test case for every rule in the prompt, run on every prompt change.
+
+**RAG:** test retrieval and generation separately: did the right policy chunk come back (context recall)? Is the answer faithful to it? Also test after re-indexing or document updates.
+
+**Fine-tuning:**
+
+- Evaluate on a **held-out** test set the model never saw during training, never on the training data.
+- Check for **contamination:** test cases that leaked into training data inflate scores.
+- Run **regression evals on general skills** and safety; fine-tuning can degrade them.
+- Compare against the base model with a good prompt: is fine-tuning actually better?
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+The held-out rule is like not testing with the same data you used to configure the system. If the fine-tuned model has memorised the answers, your eval measures memory, not skill.
+:::
+
+## Example: "the bot doesn't know our new returns policy"
+
+- With **RAG**, update the policy document and re-index; test retrieval for returns questions and run the returns eval slice.
+- With **prompting**, update the policy text in the system prompt; run the full regression suite (other behaviour may shift).
+- With **fine-tuning**, you'd need to retrain, which is slow and the main reason knowledge usually belongs in RAG, not in the weights.
+
+## Common mistakes
+
+- **Testing a fine-tuned model on its training examples.** Scores look great and mean nothing.
+- **Testing RAG end-to-end only.** You can't tell retrieval failures from generation failures.
+- **Assuming fine-tuning adds reliable knowledge.** It's better for style and format than for facts.
+- **Not re-running evals after document updates.** RAG behaviour changes when the data changes.
+
+## Related concepts
+
+- [RAG pipeline overview](/concepts/rag/rag-pipeline-overview)
+- [Prompts and message roles](/concepts/llm-fundamentals/prompts-and-message-roles)
+- [Data contamination and leakage](/concepts/building-eval-datasets/data-contamination-and-leakage)
+- [Where RAG fails](/concepts/rag/where-rag-fails)
+
+<Quiz questions={[
+  {
+    q: "Product prices change daily. Which approach suits this knowledge best?",
+    options: ["Fine-tuning", "RAG or tools that fetch current data", "A longer system prompt written once"],
+    answer: 1,
+    explain: "Changing knowledge belongs in data fetched at request time.",
+  },
+  {
+    q: "What must you never use to evaluate a fine-tuned model?",
+    options: ["A held-out test set", "Its own training examples", "Human review"],
+    answer: 1,
+    explain: "Training examples measure memorisation, not real performance.",
+  },
+]} />

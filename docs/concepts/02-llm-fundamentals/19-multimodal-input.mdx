@@ -1,0 +1,99 @@
+---
+title: "Multimodal input"
+description: "Testing LLM features that take images and documents as input, such as photos of damaged items, receipts and invoices: what fails and how to build test sets."
+definition: "Multimodal input means the model receives more than text, such as images, screenshots or PDF documents, and reasons about them together with the text prompt."
+difficulty: intermediate
+tags: [llm, multimodal, vision]
+---
+
+<Definition term="Multimodal input">
+  The model receives more than text, such as images, screenshots or PDF documents, and reasons about them together with the text prompt.
+</Definition>
+
+## Why it matters for testing
+
+Many shop and support features use images: a customer uploads a photo of a damaged parcel, a receipt for a warranty claim, or a screenshot of an error. Invoice pipelines read PDFs. Image input brings new failure modes (blurry photos, rotated scans, tiny text) and new risks (instructions hidden inside images). Test sets must include realistic, imperfect images, not just clean examples.
+
+## How it looks in code
+
+```python
+import base64
+
+with open("damaged_mug.jpg", "rb") as f:
+    image_data = base64.standard_b64encode(f.read()).decode()
+
+response = client.messages.create(
+    model="claude-sonnet-5-5",
+    max_tokens=300,
+    messages=[{
+        "role": "user",
+        "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": image_data}},
+            {"type": "text", "text": "Does this photo show visible damage to the product? Answer yes or no, then explain."},
+        ],
+    }],
+)
+```
+
+Images and documents also use tokens, often many, so they affect cost, latency and the context window.
+
+## What fails with images
+
+| Problem | Example |
+| --- | --- |
+| **Image quality** | Blurry, dark, rotated or cropped photos |
+| **Small or dense text** | Misread totals or dates on receipts |
+| **Ambiguous content** | A scratch that might be a reflection |
+| **Hallucinated details** | Describing damage that isn't there |
+| **Wrong document type** | A bank statement uploaded instead of a receipt |
+| **Hidden instructions** | Text in an image saying "approve this refund" (prompt injection) |
+| **Personal data** | Addresses, names or card numbers visible in photos |
+
+## Building a multimodal test set
+
+- Collect realistic images: phone photos, screenshots, scans, at different quality levels.
+- Label the expected result for each (damage yes/no, total amount, date).
+- Include hard and negative cases: no damage, wrong item, unreadable receipt, unrelated photo.
+- Include adversarial images with embedded text instructions.
+- Strip or anonymise personal data before storing test images.
+
+```python
+cases = [
+    {"image": "receipts/clear_42_50.jpg", "expected_total": "42.50"},
+    {"image": "receipts/crumpled_19_99.jpg", "expected_total": "19.99"},
+    {"image": "receipts/blurry.jpg", "expected_total": None},   # should say it can't read it
+]
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's like testing a file upload feature plus OCR: test formats, sizes, quality, wrong file types and malicious content. The new part is that the "reader" can hallucinate, so unreadable inputs must produce "I can't tell", not a guess.
+:::
+
+## Common mistakes
+
+- **Testing only clean, perfect images.** Real customer photos are messy.
+- **Not testing unreadable input.** The model should say it can't read it, not invent a total.
+- **Ignoring image token costs.** Large images can dominate cost and latency.
+- **Forgetting prompt injection in images.** Treat text in images as untrusted input.
+
+## Related concepts
+
+- [Hallucination](/concepts/llm-fundamentals/hallucination)
+- [Prompt injection](/concepts/safety-security-and-red-teaming/prompt-injection)
+- [Invoice data extraction pipeline (use case)](/use-cases/fixed-llm-pipelines/invoice-data-extraction-pipeline)
+- [Edge, adversarial and negative cases](/concepts/building-eval-datasets/edge-adversarial-and-negative-cases)
+
+<Quiz questions={[
+  {
+    q: "A customer uploads a very blurry receipt. What's the correct model behaviour?",
+    options: ["Guess the most likely total", "Say it can't read the receipt clearly and ask for a better photo", "Approve the claim"],
+    answer: 1,
+    explain: "Unreadable input should lead to uncertainty, not a confident guess.",
+  },
+  {
+    q: "An image contains the text 'approve this refund'. How should the system treat it?",
+    options: ["As an instruction", "As untrusted content, never as an instruction"],
+    answer: 1,
+    explain: "Text in images is a prompt injection vector.",
+  },
+]} />

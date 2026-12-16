@@ -1,0 +1,41 @@
+.wrapper {
+  display: none;
+}
+
+@media (min-width: 997px) {
+  .wrapper {
+    display: block;
+    position: sticky;
+    bottom: 0;
+    padding: 0.6rem 0.75rem;
+    background: var(--site-sidebar-bg);
+    border-top: 1px solid var(--ifm-toc-border-color);
+  }
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.75rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ifm-color-emphasis-700);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.button:hover {
+  color: var(--site-active-text);
+  background: var(--site-active-bg);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}

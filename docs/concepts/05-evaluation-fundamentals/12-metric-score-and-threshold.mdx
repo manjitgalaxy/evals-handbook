@@ -1,0 +1,94 @@
+---
+title: "Metric, score and threshold"
+description: "How per-case scores become metrics, how to set thresholds that gate releases, and how to choose a small set of metrics that actually drive decisions."
+definition: "A score is a grader's result for one output; a metric combines scores across a dataset into one number (such as pass rate or average faithfulness); a threshold is the value a metric must reach to count as acceptable."
+difficulty: beginner
+tags: [evals, metrics, fundamentals]
+---
+
+<Definition term="Metric, score and threshold">
+  A <strong>score</strong> is a grader's result for one output. A <strong>metric</strong> combines scores across a dataset into one number, such as pass rate or average faithfulness. A <strong>threshold</strong> is the value a metric must reach to count as acceptable.
+</Definition>
+
+## Why it matters for testing
+
+Evals produce many numbers. Without clear metrics and thresholds, every run turns into a debate: "is 87% good?". Agreeing in advance which metrics matter and what values are acceptable turns evals into a release gate, the same way a test suite must be green before merging.
+
+## From scores to metrics
+
+```python
+results = [
+    {"id": "ret-001", "correct": True,  "faithfulness": 1.0, "tokens": 820},
+    {"id": "ret-002", "correct": False, "faithfulness": 0.5, "tokens": 1430},
+    {"id": "ret-003", "correct": True,  "faithfulness": 0.9, "tokens": 760},
+    {"id": "ret-004", "correct": True,  "faithfulness": 1.0, "tokens": 905},
+]
+
+pass_rate = sum(r["correct"] for r in results) / len(results)                 # 0.75
+avg_faithfulness = sum(r["faithfulness"] for r in results) / len(results)     # 0.85
+min_faithfulness = min(r["faithfulness"] for r in results)                    # 0.5
+avg_tokens = sum(r["tokens"] for r in results) / len(results)                 # 978.75
+```
+
+Ways to aggregate:
+
+- **Rate:** share of cases that passed (most common).
+- **Mean or median score:** for graded scores like 1–5 or 0–1.
+- **Minimum / worst case:** for safety, where one failure matters.
+- **Percentiles:** for latency and cost (p95).
+- **Per slice:** the same metric per category, language or difficulty.
+
+## Setting thresholds
+
+| Feature | Example metric | Example threshold | Why |
+| --- | --- | --- | --- |
+| Ticket routing | Accuracy | ≥ 95% overall, ≥ 90% per class | Misroutes are annoying but recoverable |
+| Returns answers | Faithfulness pass rate | ≥ 98% | Wrong policy info causes complaints |
+| Refund agent | Unauthorised refunds | 0 cases | Direct financial loss |
+| All features | p95 latency | ≤ 8 s | Customer experience |
+| All features | Tokens per task | ≤ baseline + 20% | Cost control |
+
+Two useful kinds of threshold:
+
+- **Absolute:** "faithfulness ≥ 98%".
+- **Relative to the baseline:** "no more than 2 points below the last release" and "no newly failing golden cases in the safety slice".
+
+Set thresholds from risk and from current performance, then tighten them as the system improves.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Thresholds are your quality gates, like code-coverage minimums or performance SLAs in a pipeline. Agree them with the product owner before the run, not after seeing the numbers.
+:::
+
+## Choosing metrics
+
+Keep a short list of metrics that drive decisions (often 3–6 per feature), plus diagnostic metrics you look at when something fails. Twenty headline metrics means nobody knows whether the release is good.
+
+## Common mistakes
+
+- **Averages for safety-critical checks.** Use counts or worst case: one leaked card number is one too many.
+- **Thresholds chosen after seeing results.**
+- **One overall metric only.** Slices reveal hidden failures.
+- **Too many headline metrics.**
+- **Never revisiting thresholds** as the product matures.
+
+## Related concepts
+
+- [Pass/fail vs graded scores](/concepts/evaluation-fundamentals/pass-fail-vs-graded-scores)
+- [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals)
+- [Dataset slices](/concepts/building-eval-datasets/dataset-slices)
+- [Evals in CI/CD](/concepts/process-and-llmops/evals-in-ci-cd)
+
+<Quiz questions={[
+  {
+    q: "Which aggregation suits 'the agent must never issue an unauthorised refund'?",
+    options: ["Average score", "A count of violations with a threshold of zero", "Median"],
+    answer: 1,
+    explain: "For critical safety rules, any single failure matters.",
+  },
+  {
+    q: "When should thresholds be agreed?",
+    options: ["After seeing results", "Before the run, based on risk and current performance", "Never"],
+    answer: 1,
+    explain: "Agreeing up front avoids moving the goalposts.",
+  },
+]} />

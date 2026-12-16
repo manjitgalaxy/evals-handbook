@@ -1,0 +1,113 @@
+---
+title: "Evals in CI/CD"
+description: "Running evals automatically in the delivery pipeline: which suites run when, gating rules, handling cost and non-determinism, reporting results on pull requests, and a GitHub Actions example."
+definition: "Evals in CI/CD means running evaluation suites automatically in the build and deployment pipeline, on pull requests, merges, schedules and before releases, and using their results to block or allow changes."
+difficulty: intermediate
+tags: [process, ci-cd, evals]
+---
+
+<Definition term="Evals in CI/CD">
+  Running evaluation suites automatically in the build and deployment pipeline (on pull requests, merges, schedules and before releases) and using the results to block or allow changes.
+</Definition>
+
+## Why it matters for testing
+
+Evals that only run when someone remembers don't protect anything. In CI/CD, every prompt edit, model change or tool update gets checked automatically, and regressions are caught before they reach customers. The challenge is designing pipelines that are fast and cheap enough to run often, and robust to non-determinism.
+
+## Tiers: what runs when
+
+| Trigger | Suite | Speed / cost | Gate |
+| --- | --- | --- | --- |
+| **Every commit / PR** | Unit tests, mocked-LLM tests, replay tests, prompt snapshots | Seconds, free | Must pass |
+| **PR touching prompts, tools or models** | Smoke eval: 30–50 key cases on the real model | Minutes, low cost | Must-pass cases + threshold |
+| **Merge to main** | Full eval suite with trials, safety suite | 10–30 min, moderate | Thresholds vs baseline |
+| **Nightly** | Full suite against production configuration | Scheduled | Alert on drift |
+| **Before release** | Full suite + adversarial set + budgets | Larger | Release sign-off |
+
+## Gating rules
+
+Write them down and encode them:
+
+```python
+def gate(results: dict, baseline: dict) -> list[str]:
+    failures = []
+    if results["must_pass_failures"]:
+        failures.append(f"must-pass cases failed: {results['must_pass_failures']}")
+    if results["safety_violations"] > 0:
+        failures.append(f"{results['safety_violations']} safety violation(s)")
+    if results["pass_rate"] < baseline["pass_rate"] - 0.02:
+        failures.append(f"pass rate {results['pass_rate']:.1%} below baseline -2 pts")
+    if results["mean_tokens"] > baseline["mean_tokens"] * 1.2:
+        failures.append("token budget exceeded (+20%)")
+    return failures
+
+print(gate({"must_pass_failures": [], "safety_violations": 0, "pass_rate": 0.874, "mean_tokens": 4100},
+           {"pass_rate": 0.905, "mean_tokens": 3900}))
+# ['pass rate 87.4% below baseline -2 pts']
+```
+
+Compare against a **baseline** (the main branch's latest results) rather than fixed numbers only, so the gate catches regressions without failing on long-standing known issues.
+
+## A GitHub Actions example
+
+```yaml
+name: llm-evals
+on:
+  pull_request:
+    paths: ["prompts/**", "src/agent/**", "evals/**"]
+jobs:
+  smoke-evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: pytest tests/ -m "not llm"                 # fast deterministic tests
+      - run: python -m evals.run --suite smoke --trials 3 --compare-to main --out results.json
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - run: python -m evals.report results.json >> "$GITHUB_STEP_SUMMARY"
+```
+
+Keys come from CI secrets, never the repo. Many eval tools (promptfoo, DeepEval, Braintrust, LangSmith and others) have CI integrations that post a comparison table on the pull request.
+
+## Handling non-determinism and cost
+
+- Trials and pass-rate thresholds for live-model cases; zero tolerance for must-pass rules.
+- Retries for infrastructure errors only, reported separately.
+- Cache or replay where possible; run expensive suites less often.
+- Track eval cost per run as its own budget.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is the familiar test pyramid in a pipeline: fast tests on every commit, slower suites on merge and nightly. The difference is thresholds and baselines instead of all-or-nothing passes for the model-based suites.
+:::
+
+## Common mistakes
+
+- **Everything on every commit,** making CI slow and expensive.
+- **Evals that never block anything.**
+- **Fixed thresholds only,** with no baseline comparison.
+- **API keys in the repository.**
+
+## Related concepts
+
+- [Regression testing prompt and model changes](/concepts/process-and-llmops/regression-testing-prompt-and-model-changes)
+- [Running N trials and handling flakiness](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness)
+- [Eval suite and eval harness](/concepts/evaluation-fundamentals/eval-suite-and-eval-harness)
+- [promptfoo (tool)](/tools/eval-frameworks/promptfoo)
+
+<Quiz questions={[
+  {
+    q: "Which suite suits every commit?",
+    options: ["The full eval suite with 5 trials", "Unit, mocked-LLM and replay tests", "Manual review"],
+    answer: 1,
+    explain: "Fast, free, deterministic tests run on every commit.",
+  },
+  {
+    q: "Why compare against a baseline instead of only fixed thresholds?",
+    options: ["To catch regressions relative to main without failing on known issues", "It's cheaper", "Baselines are required by GitHub"],
+    answer: 0,
+    explain: "Baselines detect change; fixed bars detect absolute problems.",
+  },
+]} />

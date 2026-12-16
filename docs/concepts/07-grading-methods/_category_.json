@@ -1,0 +1,11 @@
+{
+  "label": "Grading methods",
+  "position": 7,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/grading-methods",
+    "description": "Grading methods: lessons in AI, LLM and Agent Testing Concepts."
+  }
+}

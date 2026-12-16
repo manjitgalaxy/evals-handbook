@@ -1,0 +1,81 @@
+---
+title: "The eval lifecycle"
+description: "How evaluation fits into the whole life of an LLM feature: defining success, building the first dataset, iterating, gating releases, monitoring production and feeding failures back."
+definition: "The eval lifecycle is the continuous cycle of defining what good looks like, building datasets and graders, iterating on the system against them, gating releases, monitoring production and feeding real failures back into the datasets."
+difficulty: beginner
+tags: [process, llmops, evals]
+---
+
+<Definition term="The eval lifecycle">
+  The continuous cycle of defining what good looks like, building datasets and graders, iterating on the system against them, gating releases, monitoring production, and feeding real failures back into the datasets.
+</Definition>
+
+## Why it matters for testing
+
+Evals aren't a one-off activity before launch. The teams that ship reliable LLM features treat evaluation as a loop that runs for the life of the product, much like a regression suite that grows with every bug. Seeing the whole cycle helps you plan where testing effort goes at each stage and who owns what.
+
+## The cycle
+
+```mermaid
+flowchart LR
+  D["1. Define success<br/>criteria and risks"] --> B["2. Build dataset<br/>and graders"]
+  B --> I["3. Iterate<br/>prompts, tools, models"]
+  I --> G["4. Gate release<br/>evals in CI"]
+  G --> M["5. Monitor<br/>online evals, feedback"]
+  M --> F["6. Feed back<br/>failures become cases"]
+  F --> B
+```
+
+## Each stage in practice
+
+| Stage | Key activities | Outputs |
+| --- | --- | --- |
+| **1. Define** | Agree tasks, quality dimensions, safety rules, budgets with product and domain experts | Criteria, rubrics, thresholds |
+| **2. Build** | Collect and write cases, label ground truth, write code graders and judges, calibrate judges | Versioned dataset, grader library |
+| **3. Iterate** | Run experiments, error analysis, fix the biggest failure categories | Improved system, experiment history |
+| **4. Gate** | Run evals in CI on every change; block regressions | Release decisions with evidence |
+| **5. Monitor** | Online evals, dashboards, alerts, feedback review | Production quality data |
+| **6. Feed back** | Turn incidents and flagged traces into cases; refresh for drift | New dataset version |
+
+## What changes over time
+
+- **Early:** small dataset (20–50 cases), lots of manual review, fast iteration.
+- **Pre-launch:** a few hundred cases, calibrated judges, safety and adversarial sets, CI gates.
+- **In production:** online evals, regular dataset growth from real traffic, periodic recalibration, scheduled runs to catch drift.
+
+## Ownership
+
+A healthy lifecycle needs named owners: someone who owns the dataset (adding and retiring cases), the graders (calibration), the thresholds (sign-off with product), and the feedback loop (reviewing flagged traces each week). Testers often own or co-own several of these.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's the familiar test lifecycle (plan, design, execute, report, maintain) running continuously. The new parts are judge calibration and the much tighter loop between production data and the test suite.
+:::
+
+## Common mistakes
+
+- **Evals only before launch.**
+- **No owner** for datasets and thresholds.
+- **A dataset that never grows** after release.
+- **Skipping "define success"** and jumping straight to tooling.
+
+## Related concepts
+
+- [Eval-driven development](/concepts/evaluation-fundamentals/eval-driven-development)
+- [Evals in CI/CD](/concepts/process-and-llmops/evals-in-ci-cd)
+- [Turning traces into dataset items](/concepts/observability-and-tracing/turning-traces-into-dataset-items)
+- [LLMOps](/concepts/process-and-llmops/llmops)
+
+<Quiz questions={[
+  {
+    q: "Where do new eval cases come from once a feature is in production?",
+    options: ["Nowhere: the dataset is fixed at launch", "Incidents, flagged traces and drift monitoring feed back into the dataset", "Only from the model provider"],
+    answer: 1,
+    explain: "The loop keeps the dataset representative.",
+  },
+  {
+    q: "What's the first stage of the eval lifecycle?",
+    options: ["Choosing a tool", "Defining success criteria and risks", "Writing prompts"],
+    answer: 1,
+    explain: "Know what good looks like before measuring it.",
+  },
+]} />

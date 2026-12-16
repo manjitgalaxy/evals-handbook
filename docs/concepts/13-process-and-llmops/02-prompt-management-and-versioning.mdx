@@ -1,0 +1,97 @@
+---
+title: "Prompt management and versioning"
+description: "Treating prompts as versioned, reviewed, tested artefacts: storing them in code or a prompt registry, linking versions to eval results and traces, and safe rollout and rollback."
+definition: "Prompt management is storing, versioning, reviewing and deploying prompts (and their model settings) as controlled artefacts, so every change is tracked, tested and can be linked to eval results and production traces."
+difficulty: intermediate
+tags: [process, llmops, prompts]
+---
+
+<Definition term="Prompt management and versioning">
+  Storing, versioning, reviewing and deploying prompts (and their model settings) as controlled artefacts, so every change is tracked, tested and linked to eval results and production traces.
+</Definition>
+
+## Why it matters for testing
+
+A prompt is code that changes behaviour. A one-word edit can alter tool choices, tone and safety. If prompts live in a shared document or get edited directly in production, nobody can answer "what changed?" when quality drops. Versioned prompts make changes reviewable, testable and reversible, and let you compare behaviour between versions.
+
+## Two common approaches
+
+| | Prompts in code (git) | Prompt registry / platform |
+| --- | --- | --- |
+| **Where** | Files in the repo | Managed service (many tracing and eval platforms include one) |
+| **Versioning** | Git history | Platform versions and labels |
+| **Review** | Pull requests | Platform workflow, sometimes with approvals |
+| **Who can edit** | Developers | Also product and domain experts |
+| **Deployment** | With the app | Fetched at runtime by label (`production`, `staging`) |
+| **Risk** | Slower to change | Changes can bypass CI if not gated |
+
+Both work. What matters: every version is identifiable, tested before going live, and recorded on traces.
+
+## What to version together
+
+A "prompt version" should include everything that affects the model's behaviour:
+
+```yaml
+name: support-system
+version: 16
+model: claude-sonnet-5-5
+temperature: 0.2
+max_tokens: 800
+tools: [get_order, check_return_eligibility, create_return, escalate_to_human]
+template: |
+  You are the support assistant for an online shop.
+  Policy: 30-day returns; sale items are final sale unless faulty.
+  ...
+changelog: "Clearer instruction to state the next step at the end of each reply."
+```
+
+Changing the model or a tool description is a behaviour change too, even if the template text didn't move.
+
+## Linking versions to evidence
+
+- **Eval runs** record the prompt version they tested.
+- **Traces** carry the prompt version as metadata.
+- **Releases** list which prompt versions went live.
+
+Then "faithfulness dropped on Tuesday" leads straight to "prompt v16 went live Tuesday; its eval run showed a 1-point drop we accepted; here are the failing traces".
+
+## Safe changes
+
+1. Edit in a branch or draft version.
+2. Run the eval suite; compare with the current production version.
+3. Review the diff and the eval comparison together.
+4. Release via label or flag (optionally canary).
+5. Keep the previous version one click (or one config change) away.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Prompts are configuration that behaves like code. Apply the same rules as for code: version control, review, automated tests before deployment, and quick rollback.
+:::
+
+## Common mistakes
+
+- **Editing prompts directly in production.**
+- **Versioning the text but not the model and parameters.**
+- **No prompt version on traces.**
+- **Registry changes that skip CI evals.**
+
+## Related concepts
+
+- [Regression testing prompt and model changes](/concepts/process-and-llmops/regression-testing-prompt-and-model-changes)
+- [Snapshot testing](/concepts/testing-llm-and-tool-calls-in-code/snapshot-testing)
+- [Canary and shadow deployments](/concepts/production-monitoring/canary-and-shadow-deployments)
+- [Span attributes and metadata](/concepts/observability-and-tracing/span-attributes-and-metadata)
+
+<Quiz questions={[
+  {
+    q: "Which change counts as a new prompt version?",
+    options: ["Only changes to the template text", "Any change to template, model, parameters or tool definitions", "Only model changes"],
+    answer: 1,
+    explain: "All of these affect behaviour.",
+  },
+  {
+    q: "Why record the prompt version on every trace?",
+    options: ["To link production behaviour to the exact version that produced it", "To use more storage", "Platforms require it"],
+    answer: 0,
+    explain: "Version metadata makes regressions traceable.",
+  },
+]} />

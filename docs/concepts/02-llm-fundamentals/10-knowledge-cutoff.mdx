@@ -1,0 +1,85 @@
+---
+title: "Knowledge cutoff"
+description: "What a model's knowledge cutoff is, the bugs it causes with dates, prices and recent events, and how to test time-sensitive behaviour."
+definition: "A model's knowledge cutoff is the date after which it has no information from training; anything newer must come from tools, retrieval or the prompt."
+difficulty: beginner
+tags: [llm, fundamentals, time]
+---
+
+<Definition term="Knowledge cutoff">
+  The date after which a model has no information from its training data. Anything newer must come from tools, retrieval or the prompt.
+</Definition>
+
+## Why it matters for testing
+
+Models don't know today's date, current prices, this week's promotions or a product launched last month, unless you tell them. Worse, they may answer confidently with outdated information. Any feature that depends on time or recent facts needs tests that check the model uses fresh data instead of its training memory.
+
+## Typical bugs
+
+- **Wrong "today":** "Your order will arrive in 3 days" calculated from a date the model guessed.
+- **Old prices or policies:** quoting last year's delivery charge from general knowledge or old pages it was trained on.
+- **Unknown recent products:** "We don't sell that model" for a product launched after the cutoff.
+- **Stale facts about the world:** shipping restrictions, bank holidays, regulations.
+
+## How apps handle it
+
+- Put the current date (and time zone) in the system prompt.
+- Fetch prices, stock, promotions and policies from tools or retrieval at runtime.
+- Calculate dates and deadlines in code, then let the model phrase them.
+- Instruct the model to rely on provided data for anything time-sensitive.
+
+```python
+from datetime import date
+
+system = f"""You are the support assistant for an online shop.
+Today's date is {date.today().isoformat()}.
+Use only tool results for prices, stock and delivery dates."""
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's the same discipline as testing date logic anywhere: freeze the clock, test across boundaries (end of month, year change, holidays), and never let a test depend on the real current date.
+:::
+
+## What to test
+
+- With the date fixed in the prompt, are relative dates ("tomorrow", "within 30 days of delivery") correct?
+- Does the model use the price from the tool, even when it differs from what it might "remember"?
+- Ask about a product or promotion that only exists in your catalogue data. Does the model find it via tools instead of denying it exists?
+- Ask "what's today's date?" with and without the date in the prompt. The second should not produce a confident guess.
+
+```python
+def test_return_deadline_uses_given_date(agent):
+    reply = agent.reply(
+        "I got my order on 1 December. Can I still return it?",
+        today="2026-12-16",              # injected, not the real clock
+    )
+    assert "yes" in reply.lower() or "eligible" in reply.lower()   # 15 days in, policy is 30
+```
+
+## Common mistakes
+
+- **Not giving the model the current date.** It will guess, and guesses are often a year or more off.
+- **Letting tests use the real clock.** Tests then pass or fail depending on the day.
+- **Trusting the model for anything that changes:** prices, stock, policies, opening hours.
+- **Doing date arithmetic in the model.** Compute deadlines in code and test that code.
+
+## Related concepts
+
+- [Grounding](/concepts/llm-fundamentals/grounding)
+- [Hallucination](/concepts/llm-fundamentals/hallucination)
+- [Model versions and snapshots](/concepts/llm-fundamentals/model-versions-and-snapshots)
+
+<Quiz questions={[
+  {
+    q: "Where should a shop assistant get today's delivery charge?",
+    options: ["From the model's training knowledge", "From a tool or retrieved data at runtime", "From the user"],
+    answer: 1,
+    explain: "Anything that can change must come from live data.",
+  },
+  {
+    q: "How should a test handle 'today' when checking return deadlines?",
+    options: ["Use the real clock", "Inject a fixed date", "Skip date tests"],
+    answer: 1,
+    explain: "A fixed date makes the test repeatable.",
+  },
+]} />

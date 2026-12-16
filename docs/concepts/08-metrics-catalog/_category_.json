@@ -1,0 +1,11 @@
+{
+  "label": "Metrics catalog",
+  "position": 8,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/metrics-catalog",
+    "description": "Metrics catalog: lessons in AI, LLM and Agent Testing Concepts."
+  }
+}

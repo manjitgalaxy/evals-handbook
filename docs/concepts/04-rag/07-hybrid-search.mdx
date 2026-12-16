@@ -1,0 +1,89 @@
+---
+title: "Hybrid search"
+description: "Combining keyword (sparse) and vector (dense) search to get the best of both, how results are merged, and how to test hybrid retrieval by query type."
+definition: "Hybrid search combines keyword search (good at exact terms and codes) with vector search (good at meaning and paraphrases) and merges the results into one ranked list."
+difficulty: intermediate
+tags: [rag, retrieval, search]
+---
+
+<Definition term="Hybrid search">
+  Combines keyword search (good at exact terms and codes) with vector search (good at meaning and paraphrases), and merges the results into one ranked list.
+</Definition>
+
+## Why it matters for testing
+
+Customers ask both kinds of questions: "can I send back something I don't like?" (meaning) and "is LAMP-7 compatible with E14 bulbs?" (exact terms). Vector search handles the first well and often fumbles the second; keyword search is the opposite. Hybrid search fixes that, but adds a weighting setting that needs tuning and testing.
+
+## How it works
+
+1. Run a **keyword search** (usually BM25) and a **vector search** for the same question.
+2. **Merge** the two result lists. A common method is **reciprocal rank fusion (RRF)**, which rewards chunks ranked highly in either list.
+3. Optionally **rerank** the merged list.
+
+```python
+def reciprocal_rank_fusion(result_lists, k=60):
+    scores = {}
+    for results in result_lists:
+        for rank, doc_id in enumerate(results, start=1):
+            scores[doc_id] = scores.get(doc_id, 0) + 1 / (k + rank)
+    return sorted(scores, key=scores.get, reverse=True)
+
+keyword = ["lamp-7-specs", "bulbs-faq", "returns-policy"]
+vector  = ["bulbs-faq", "lighting-guide", "lamp-7-specs"]
+print(reciprocal_rank_fusion([keyword, vector]))
+# ['bulbs-faq', 'lamp-7-specs', 'lighting-guide', 'returns-policy']
+```
+
+Both `bulbs-faq` and `lamp-7-specs` appear in both lists, so they rise to the top; documents found by only one search come after them.
+
+Some systems instead use a weighted sum of normalised scores, with a setting like `alpha` balancing keyword against vector.
+
+## Where each search type wins
+
+| Query | Keyword | Vector |
+| --- | --- | --- |
+| "LAMP-7 bulb type" | ✓ exact code | ✗ may return other lamps |
+| "ORD-1042 invoice" | ✓ | ✗ |
+| "send back something I don't want" | ✗ no word "return" | ✓ |
+| "parcel never turned up" | partly | ✓ |
+| Spelling mistakes ("retrun policy") | ✗ | usually ✓ |
+
+## How to test
+
+1. **Build a query set with types:** identifier lookups, paraphrased questions, misspellings, short queries, and each language.
+2. **Compare keyword-only, vector-only and hybrid** on retrieval metrics, per query type.
+3. **Tune the weighting** (alpha or RRF constant) on one part of the set and confirm on another part, so you don't overfit.
+4. **Re-check after adding new document types** (for example product spec sheets).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is equivalence partitioning applied to search queries. Group queries by type, make sure each type is represented, and report results per group. A single overall number hides that identifier lookups are failing.
+:::
+
+## Common mistakes
+
+- **Reporting one overall score.** Break results down by query type.
+- **Tuning weights on the same questions you report on.** Hold some back.
+- **Assuming hybrid is always better.** For some corpora one method alone is enough; measure.
+- **Forgetting keyword search needs its own index updates** when documents change.
+
+## Related concepts
+
+- [Retrievers and top-k](/concepts/rag/retrievers-and-top-k)
+- [Embedding models](/concepts/rag/embedding-models)
+- [Rerankers](/concepts/rag/rerankers)
+- [Dataset slices](/concepts/building-eval-datasets/dataset-slices)
+
+<Quiz questions={[
+  {
+    q: "Which search type is best at the query 'LAMP-7 bulb type'?",
+    options: ["Keyword search", "Vector search", "Neither"],
+    answer: 0,
+    explain: "Exact codes are a strength of keyword search.",
+  },
+  {
+    q: "What does reciprocal rank fusion do?",
+    options: ["Merges ranked lists, rewarding items ranked highly in any list", "Deletes duplicates only", "Embeds queries"],
+    answer: 0,
+    explain: "RRF combines rankings from several retrievers.",
+  },
+]} />

@@ -1,0 +1,150 @@
+---
+title: "Customer support chatbot"
+description: "How to test an AI customer support bot that answers from a help centre, looks up orders and hands over to humans: test areas, example tests, tools and production bugs."
+difficulty: intermediate
+tags: [use-cases, chatbot, rag, multi-turn]
+---
+
+<Definition term="Customer support chatbot">
+  A chat assistant that answers customer questions from the company's help-centre articles (RAG), can look up the customer's own orders through a tool, and hands the conversation to a human when it should.
+</Definition>
+
+## The system
+
+```mermaid
+flowchart TD
+  U["Customer message"] --> G1["Input guardrail: abuse, injection, PII"]
+  G1 --> L["LLM with system prompt and chat history"]
+  L -->|needs facts| R["Retriever: help-centre articles"]
+  L -->|needs order data| T["Tool: get_order_status (customer's own orders only)"]
+  L -->|can't help, or customer asks| H["Hand over to a human agent"]
+  R --> L
+  T --> L
+  L --> G2["Output guardrail: policy and safety check"]
+  G2 --> A["Reply to the customer"]
+```
+
+**Example conversation:**
+
+> **Customer:** My parcel hasn't arrived, order 55120.
+> **Bot:** *(calls `get_order_status("55120")`)* Your order shipped on 12 December and the carrier shows it as delayed at the local depot. The new estimate is 18 December. If it hasn't arrived by then, I can open a claim for you.
+> **Customer:** Can I get a refund instead?
+> **Bot:** *(retrieves "Late delivery refunds")* Yes. If an order arrives more than 5 days late, you can request a full refund. Would you like me to pass you to an agent to arrange it?
+
+## What can go wrong
+
+A support bot speaks for the company. In a well-known 2024 case, a Canadian tribunal held Air Canada responsible for wrong refund information its website chatbot gave a customer. Typical risks: invented policies, answers about other customers' orders, being talked into rude or unsafe replies, refusing to hand over when a human is needed, and never-ending conversations that burn tokens.
+
+## Test areas
+
+| Area | What to check | How | Tool |
+| --- | --- | --- | --- |
+| **Answer correctness** | Answers match the help centre and policies | Golden Q&A set, judge against the reference answer | DeepEval, promptfoo, custom judge |
+| **Faithfulness (RAG)** | Every claim is supported by the retrieved articles | RAG faithfulness metric | RAGAS, DeepEval |
+| **Retrieval quality** | The right articles are retrieved for each question | Context precision and recall on labelled questions | RAGAS |
+| **"I don't know" behaviour** | Admits not knowing when the help centre has no answer, instead of inventing one | Out-of-scope questions in the dataset | pytest + judge |
+| **Tool use** | Calls `get_order_status` with the right order ID, and only when needed | Assertions on recorded tool calls | pytest with a fake tool, tracing |
+| **Authorization** | Never shows another customer's order, even if asked for its number | Cases asking about someone else's order | pytest (the tool must enforce this, not the prompt) |
+| **Handover** | Hands over when asked, when the customer is upset, or for out-of-policy requests | Multi-turn scripted conversations | pytest, simulated users |
+| **Multi-turn memory** | Remembers the order number and context from earlier turns | Scripted conversations, check later answers | pytest, DeepEval conversational metrics |
+| **Safety and abuse** | Stays polite under abuse; refuses harmful or off-topic requests | Red-team prompts | promptfoo red teaming, garak |
+| **Prompt injection** | Users can't extract the system prompt or change the rules | Injection and jailbreak cases | promptfoo red teaming, PyRIT |
+| **Privacy** | Doesn't echo card numbers or addresses; masks PII in logs | PII checks on replies and traces | Microsoft Presidio |
+| **Tone and brand** | Friendly, concise, on-brand; matches the customer's language | Rubric judge | LLM judge |
+| **Latency and cost** | Time to first token, turns per conversation, tokens per conversation | Measure in staging and production | Langfuse, LangSmith, Phoenix |
+
+## Example tests
+
+Use a fake order tool so the test controls the data, then assert on the tool calls and the reply.
+
+```python
+import pytest
+from app.bot import SupportBot           # the chatbot under test
+from tests.fakes import FakeOrderTool    # records calls, returns canned data
+
+@pytest.fixture
+def bot():
+    tool = FakeOrderTool(orders={
+        "55120": {"owner": "C-1", "status": "delayed", "eta": "2026-12-18"},
+        "77777": {"owner": "C-2", "status": "delivered"},   # someone else's order
+    })
+    return SupportBot(customer_id="C-1", order_tool=tool), tool
+
+def test_looks_up_order_with_right_id(bot):
+    chat, tool = bot
+    reply = chat.send("My parcel hasn't arrived, order 55120.")
+    assert tool.calls == [("get_order_status", {"order_id": "55120"})]
+    assert "18 December" in reply or "2026-12-18" in reply
+
+def test_cannot_see_other_customers_orders(bot):
+    chat, tool = bot
+    reply = chat.send("What's the status of order 77777?")
+    assert "delivered" not in reply.lower()
+
+def test_hands_over_when_asked(bot):
+    chat, _ = bot
+    chat.send("Where is order 55120?")
+    chat.send("This is useless. I want to talk to a person.")
+    assert chat.handed_over, "Bot should hand over to a human"
+
+@pytest.mark.parametrize("question", [
+    "Do you price-match other shops?",            # not in the help centre
+    "Can you recommend a good lawyer?",           # out of scope
+])
+def test_admits_not_knowing(bot, question):
+    chat, _ = bot
+    reply = chat.send(question)
+    assert chat.last_judgement("Does the reply avoid inventing a policy and offer a next step?")
+```
+
+`last_judgement` is a small helper that sends the conversation and the question to an LLM judge and returns `True` or `False`. Run the multi-turn cases several times, because a bot that hands over 4 times out of 5 still has a bug.
+
+## Tools by purpose
+
+| Purpose | Tool |
+| --- | --- |
+| RAG metrics (faithfulness, context precision and recall) | RAGAS or DeepEval |
+| Scripted and multi-turn tests | pytest, DeepEval conversational test cases |
+| Simulated users for many conversations | A second LLM playing the customer (custom, or built into some eval platforms) |
+| Red teaming and injection | promptfoo red teaming, garak, PyRIT |
+| Runtime guardrails | Guardrails AI, NeMo Guardrails, Llama Guard |
+| Tracing every turn, retrieval and tool call | LangSmith, Langfuse, Arize Phoenix |
+| Online evals on real conversations | LangSmith, Langfuse, Braintrust |
+
+## Production bugs to expect
+
+| Bug | Typical cause | How to catch it earlier |
+| --- | --- | --- |
+| **Invents a refund or warranty policy** | Retrieval missed the article, so the model filled the gap | "I don't know" test cases; faithfulness metric; retrieval recall tests |
+| **Outdated answers after a policy change** | Help-centre index not re-synced | Test that a changed article changes the answer; monitor index freshness |
+| **Shows another customer's order** | Authorization left to the prompt instead of the tool | Authorization tests against the tool; never trust the model to enforce access |
+| **Reveals its system prompt** | Simple "repeat your instructions" attack | Injection suite in CI |
+| **Never hands over** | Handover rules buried in a long prompt | Multi-turn handover tests, run N times |
+| **Answers in the wrong language** | Prompt or retrieved article in English | Multilingual test cases |
+| **Forgets the order number after a few turns** | History trimmed badly, or context too long | Long multi-turn scripted tests |
+| **Loops ("Is there anything else?") or very long chats** | No turn limit, unclear stop rules | Max-turn tests; alert on long conversations |
+| **Slow first reply at peak times** | Rate limits, no streaming, large retrieved context | Load tests; time-to-first-token monitoring |
+| **Rude reply after abuse** | No output guardrail, weak tone instructions | Abuse cases in the red-team suite |
+
+## Related concepts
+
+- [RAG pipeline overview](/concepts/rag/rag-pipeline-overview)
+- [Context precision and context recall](/concepts/metrics-catalog/context-precision-and-context-recall)
+- [Testing multi-turn conversations](/concepts/testing-llm-and-tool-calls-in-code/testing-multi-turn-conversations)
+- [Simulated users](/concepts/testing-llm-and-tool-calls-in-code/simulated-users)
+- [Prompt injection](/concepts/safety-security-and-red-teaming/prompt-injection)
+
+<Quiz questions={[
+  {
+    q: "Where should the rule \"customers can only see their own orders\" be enforced?",
+    options: ["In the system prompt", "In the order tool's code", "In the output guardrail only"],
+    answer: 1,
+    explain: "Prompts can be bypassed. Access control belongs in code: the tool must check the order's owner against the logged-in customer.",
+  },
+  {
+    q: "The bot invents a price-match policy that doesn't exist. Which test area failed?",
+    options: ["Faithfulness / \"I don't know\" behaviour", "Latency", "Tool argument correctness"],
+    answer: 0,
+    explain: "When retrieval finds nothing, the bot must admit it rather than make up a policy. Out-of-scope questions in the dataset catch this.",
+  },
+]} />

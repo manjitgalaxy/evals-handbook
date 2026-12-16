@@ -1,0 +1,99 @@
+---
+title: "Exact match"
+description: "The simplest grader: compare the output with the expected value. When it works well (labels, IDs, structured fields), how to normalise first, and when it's the wrong tool."
+definition: "Exact match is a grader that passes only when the output, usually after normalisation such as trimming and lowercasing, is identical to the expected value."
+difficulty: beginner
+tags: [grading, graders]
+---
+
+<Definition term="Exact match">
+  A grader that passes only when the output, usually after normalisation such as trimming and lowercasing, is identical to the expected value.
+</Definition>
+
+## Why it matters for testing
+
+Exact match is the most reliable grader there is, when the task has one right answer. Classifiers, extraction fields, IDs, yes/no decisions and structured outputs are all good fits. Used on free text, though, it fails almost every correct answer. Knowing which is which saves a lot of noise.
+
+## Good fits
+
+- Ticket category: `"returns"`.
+- Extracted fields: `order_id = "ORD-2210"`, `currency = "GBP"`.
+- Decisions: `"approve" / "reject" / "needs_human"`.
+- Tool name: `"check_return_eligibility"`.
+- Multiple-choice answers in benchmarks: `"B"`.
+
+## Normalise before comparing
+
+Small, meaningless differences shouldn't fail a case:
+
+```python
+import re
+
+def normalise(text: str) -> str:
+    text = text.strip().lower()
+    text = re.sub(r"\s+", " ", text)          # collapse whitespace
+    return text.rstrip(".")                   # ignore a trailing full stop
+
+def exact_match(output: str, expected: str) -> bool:
+    return normalise(output) == normalise(expected)
+
+print(exact_match("  Returns.", "returns"))   # True
+print(exact_match("refund", "returns"))       # False
+```
+
+Choose normalisation carefully: lowercasing is fine for categories, but not for case-sensitive IDs.
+
+## Structured outputs: compare field by field
+
+For JSON, compare each field, so a failure says exactly which one was wrong:
+
+```python
+expected = {"order_id": "ORD-2210", "reason": "damaged", "decision": "approve"}
+actual   = {"order_id": "ORD-2210", "reason": "changed_mind", "decision": "approve"}
+
+mismatches = {k: (expected[k], actual.get(k)) for k in expected if actual.get(k) != expected[k]}
+print(mismatches)   # {'reason': ('damaged', 'changed_mind')}
+field_accuracy = 1 - len(mismatches) / len(expected)   # 0.67
+```
+
+Reporting accuracy per field ("reason is right 82% of the time, order_id 99%") points straight at what to fix.
+
+## When exact match is wrong
+
+- **Free-text answers:** "You have until 4 January" vs "The deadline is 4 Jan": both correct.
+- **Numbers with formatting:** "£42.50" vs "42.5 GBP": use numeric tolerance instead.
+- **Lists where order doesn't matter:** compare as sets.
+- **Multiple valid answers:** accept a list of alternatives, or use another grader.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is `assertEquals`. The same advice applies: compare structured values, not rendered strings, and normalise formatting differences you don't care about.
+:::
+
+## Common mistakes
+
+- **Exact match on sentences.**
+- **No normalisation,** so "Returns" fails against "returns".
+- **Over-normalising,** for example lowercasing IDs that are case-sensitive.
+- **Comparing whole JSON strings** instead of parsed fields.
+
+## Related concepts
+
+- [Code-based graders](/concepts/grading-methods/code-based-graders)
+- [Numeric tolerance](/concepts/grading-methods/numeric-tolerance)
+- [Accuracy, precision, recall and F1](/concepts/metrics-catalog/accuracy-precision-recall-and-f1)
+- [Routers and classifiers](/concepts/llm-apps-and-agents/routers-and-classifiers)
+
+<Quiz questions={[
+  {
+    q: "Which output is a good fit for exact match?",
+    options: ["A ticket category label", "A two-paragraph customer reply", "A product description"],
+    answer: 0,
+    explain: "One right label: exact match works perfectly.",
+  },
+  {
+    q: "Why compare JSON outputs field by field?",
+    options: ["It's faster", "A failure shows exactly which field was wrong", "JSON can't be compared as text"],
+    answer: 1,
+    explain: "Per-field results are far more actionable.",
+  },
+]} />

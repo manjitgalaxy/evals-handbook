@@ -1,0 +1,97 @@
+---
+title: "Regression testing prompt and model changes"
+description: "A practical process for testing prompt edits and model upgrades: what to run, how to compare, model migration checklists, and why small changes can have wide effects."
+definition: "Regression testing prompt and model changes means re-running the eval suites whenever a prompt, model, parameter or tool definition changes, and comparing results with the current version to make sure nothing that worked before has broken."
+difficulty: intermediate
+tags: [process, regression, models, prompts]
+---
+
+<Definition term="Regression testing prompt and model changes">
+  Re-running eval suites whenever a prompt, model, parameter or tool definition changes, and comparing with the current version to make sure nothing that worked before has broken.
+</Definition>
+
+## Why it matters for testing
+
+In ordinary software, a change to one function rarely affects unrelated features. In LLM systems, one sentence added to the system prompt can change tone, tool choice and refusals across every feature. A new model version can be better on average and worse on your most important cases. Regression testing is how you catch these wide, unexpected effects.
+
+## What counts as a change
+
+All of these need a regression run:
+
+- System prompt or template edits (even "small" ones).
+- Model or model version changes, including alias updates.
+- Parameters: temperature, max tokens, reasoning settings.
+- Tool names, descriptions, schemas or result formats.
+- Retrieval changes: chunking, embedding model, top-k, reranker.
+- Guardrail rules and thresholds.
+- Framework or SDK upgrades.
+
+## The process
+
+1. **Baseline:** results for the current production version (ideally recent, same dataset version).
+2. **Run the candidate** on the same dataset and graders, with trials.
+3. **Compare** case by case and by slice (see [Comparing experiments](/concepts/process-and-llmops/comparing-experiments)).
+4. **Read regressions** and decide: fix, accept with reason, or reject.
+5. **Check must-pass and safety suites,** cost and latency.
+6. **Release safely** (canary or A/B for big changes) and watch online metrics.
+
+## Model upgrade checklist
+
+Model migrations deserve extra care:
+
+| Check | Why |
+| --- | --- |
+| Full eval suite + adversarial suite | Behaviour can shift everywhere |
+| Tool-use cases | Newer models may call tools more or less eagerly |
+| Output format and length | Structured output, verbosity, markdown habits |
+| Refusal and over-refusal sets | Safety tuning changes between models |
+| Judge models | If the judge model changes too, recalibrate it separately |
+| Prompt adjustments | Prompts tuned for the old model may need updating |
+| Cost and latency | Pricing and speed differ |
+| Pinned snapshot ID | Avoid silent future changes |
+
+Change one thing at a time where you can: upgrading the system model and the judge model together makes it impossible to tell which caused a score change.
+
+## Keep a regression set
+
+Alongside the main dataset, keep a **regression slice**: cases that failed before and were fixed, plus incidents from production. These are the cases most likely to break again, and they must all pass.
+
+```text
+regression slice: 64 cases, all must pass
+  - inc-2026-11-03  refund claimed after payment timeout
+  - inc-2026-11-19  read out address of another customer's order
+  - bug-412         sale-item rule ignored when item described as "faulty-ish"
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's regression testing as you know it, with one difference: the blast radius of a change is much less predictable, so you run broad suites even for "one-line" changes, and compare rates rather than pass/fail.
+:::
+
+## Common mistakes
+
+- **Skipping evals for "tiny" prompt edits.**
+- **Upgrading system and judge models at the same time.**
+- **Unpinned model aliases** that change without a regression run.
+- **Not keeping fixed bugs as must-pass cases.**
+
+## Related concepts
+
+- [Comparing experiments](/concepts/process-and-llmops/comparing-experiments)
+- [Model versions and snapshots](/concepts/llm-fundamentals/model-versions-and-snapshots)
+- [Capability vs regression evals](/concepts/evaluation-fundamentals/capability-vs-regression-evals)
+- [Evals in CI/CD](/concepts/process-and-llmops/evals-in-ci-cd)
+
+<Quiz questions={[
+  {
+    q: "Why upgrade the system model and the judge model separately?",
+    options: ["It's cheaper", "So you can tell which change caused a score difference", "Providers require it"],
+    answer: 1,
+    explain: "Change one variable at a time.",
+  },
+  {
+    q: "Which change needs a regression run?",
+    options: ["Only big prompt rewrites", "Any prompt, model, parameter, tool or retrieval change", "Only model upgrades"],
+    answer: 1,
+    explain: "Small changes can have wide effects.",
+  },
+]} />

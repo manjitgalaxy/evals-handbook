@@ -1,0 +1,88 @@
+---
+title: "Embeddings and vector similarity"
+description: "What embeddings are, how cosine similarity measures closeness of meaning, and where testers meet them: retrieval, semantic graders and duplicate detection."
+definition: "An embedding is a list of numbers (a vector) that represents the meaning of a piece of text; texts with similar meanings have vectors that are close together, which is measured with vector similarity such as cosine similarity."
+difficulty: intermediate
+tags: [llm, embeddings, retrieval]
+---
+
+<Definition term="Embedding">
+  A list of numbers (a vector) that represents the meaning of a piece of text. Texts with similar meanings get vectors that are close together, measured with a similarity score such as cosine similarity.
+</Definition>
+
+## Why it matters for testing
+
+Embeddings power a lot of what you'll test and use: RAG retrieval ("find the policy section closest to this question"), semantic search on product catalogues, intent routing, duplicate detection, and **semantic similarity graders** that compare a model's answer to a reference answer by meaning instead of exact words.
+
+## The idea
+
+An embedding model turns text into, say, 1,024 numbers. You never read these numbers; you compare them.
+
+```text
+"Where is my parcel?"         -> [0.12, -0.40, 0.88, ...]
+"Has my order shipped yet?"   -> [0.10, -0.38, 0.85, ...]   close: similar meaning
+"How do I reset my password?" -> [-0.70, 0.22, 0.05, ...]   far: different meaning
+```
+
+**Cosine similarity** compares the direction of two vectors, giving a value up to 1.0 (identical direction). Higher means more similar in meaning.
+
+```python
+import math
+
+def cosine(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    return dot / (math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b)))
+
+print(round(cosine([0.12, -0.40, 0.88], [0.10, -0.38, 0.85]), 3))   # 1.0 (very close)
+print(round(cosine([0.12, -0.40, 0.88], [-0.70, 0.22, 0.05]), 3))   # negative: unrelated
+```
+
+In real projects you get embeddings from an embedding model's API and use a library or vector database for the maths.
+
+## Where testers meet embeddings
+
+| Use | What to test |
+| --- | --- |
+| **RAG retrieval** | Does the right chunk come back in the top results? |
+| **Semantic graders** | Is the answer close in meaning to the reference answer? |
+| **Intent routing** | Are messages routed to the right handler? |
+| **Clustering production traffic** | Which kinds of questions are common, and which fail? |
+
+## Limitations to know
+
+- **Similar is not the same as correct.** "Returns are accepted within 30 days" and "Returns are accepted within 60 days" are extremely similar as embeddings but mean different things for a customer.
+- **Scores aren't comparable across models.** A threshold of 0.8 that works for one embedding model means something else for another.
+- **Negation and numbers are weak spots.** "Eligible" and "not eligible" can score as very similar.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat similarity scores like fuzzy matching with a threshold. Calibrate the threshold on examples you've labelled by hand, and never use similarity alone for facts like amounts, dates or yes/no decisions.
+:::
+
+## Common mistakes
+
+- **Using a semantic similarity threshold to check facts.** Combine it with exact checks for numbers and key terms.
+- **Picking a threshold without calibration.** Test it on known good and bad answers first.
+- **Changing the embedding model without re-indexing and re-testing.** Old and new vectors aren't comparable.
+- **Forgetting multilingual input.** Check retrieval quality for every language your customers use.
+
+## Related concepts
+
+- [Embedding models](/concepts/rag/embedding-models)
+- [Vector databases](/concepts/rag/vector-databases)
+- [Semantic similarity and BERTScore](/concepts/grading-methods/semantic-similarity-and-bertscore)
+- [Retrievers and top-k](/concepts/rag/retrievers-and-top-k)
+
+<Quiz questions={[
+  {
+    q: "Two answers say '30 days' and '60 days' and have a cosine similarity of 0.97. What does that tell you?",
+    options: ["Both are correct", "They're similar in wording and topic, but similarity can't tell you which fact is right", "The embedding model is broken"],
+    answer: 1,
+    explain: "Similarity measures closeness of meaning, not correctness of specific facts.",
+  },
+  {
+    q: "Where are embeddings used in a RAG system?",
+    options: ["To find document chunks that match the question", "To set temperature", "To count tokens"],
+    answer: 0,
+    explain: "Retrieval compares the question's embedding with chunk embeddings.",
+  },
+]} />

@@ -1,0 +1,95 @@
+---
+title: "Latency, TTFT and throughput"
+description: "How to measure the speed of LLM features: time to first token, total latency, tokens per second, percentiles, and why agents multiply latency."
+definition: "Latency is how long a request takes; time to first token (TTFT) is how long until the first output appears; throughput is how much work is done per unit of time, such as tokens per second or requests per minute."
+difficulty: intermediate
+tags: [llm, performance, latency]
+---
+
+<Definition term="Latency, TTFT and throughput">
+  <strong>Latency</strong> is how long a request takes. <strong>Time to first token (TTFT)</strong> is how long until the first output appears. <strong>Throughput</strong> is how much work gets done per unit of time, such as tokens per second or requests per minute.
+</Definition>
+
+## Why it matters for testing
+
+LLM calls take seconds, not milliseconds, and agents make several calls plus tool calls per request. A support bot that takes 25 seconds to answer "where is my order?" is broken from the customer's point of view, even if the answer is perfect. Speed is a quality metric you should test and track alongside correctness.
+
+## The measurements
+
+| Metric | What it measures | Why it matters |
+| --- | --- | --- |
+| **TTFT** | Request sent → first token received | What users feel in a streaming chat |
+| **Total latency** | Request sent → last token received | What pipelines and APIs wait for |
+| **Output tokens per second** | Generation speed once started | Long answers take longer |
+| **End-to-end agent latency** | User message → final answer, including all LLM and tool calls | The real customer wait |
+| **Throughput** | Requests handled per minute | Capacity under load |
+
+Roughly, total latency ≈ TTFT + (output tokens ÷ tokens per second). So long outputs and long inputs both cost time.
+
+## Why agents are slow
+
+```text
+User question
+ ├─ LLM call 1: decide to call get_order        1.4 s
+ ├─ get_order tool                               0.3 s
+ ├─ LLM call 2: decide to call check_eligibility 1.2 s
+ ├─ check_return_eligibility tool                0.4 s
+ └─ LLM call 3: write the answer                 2.1 s
+                                         total ≈ 5.4 s
+```
+
+Each extra step adds an LLM round trip. A trace shows exactly where the time goes.
+
+## Measure percentiles, not averages
+
+LLM latency has a long tail. An average of 3 s can hide that 5% of customers wait 20 s. Report **p50, p95 and p99**.
+
+```python
+import statistics
+
+latencies = [2.1, 2.4, 1.9, 3.0, 2.2, 14.8, 2.6, 2.3, 2.0, 2.5]
+p50 = statistics.median(latencies)
+p95 = statistics.quantiles(latencies, n=20, method="inclusive")[18]   # 95th percentile
+print(f"p50={p50:.1f}s p95={p95:.1f}s")    # p50=2.3s p95=9.5s: one slow call dominates the tail
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Everything you know from performance testing applies: percentiles, load tests, budgets per endpoint, and comparing against the previous release. The new part is that output length (and therefore prompt changes) affects latency.
+:::
+
+## What to test
+
+- p95 end-to-end latency per scenario against a budget (for example under 8 s for order lookups).
+- Latency before and after prompt or model changes; a "better" prompt that doubles output length also slows things down.
+- Number of LLM calls per task: an agent that suddenly takes 7 steps instead of 3 is slower and costlier.
+- Behaviour under load and with rate limits.
+- Timeouts: what does the user see when a call takes too long?
+
+## Common mistakes
+
+- **Reporting only averages.** Use percentiles.
+- **Measuring single LLM calls instead of the full agent run.** Customers wait for the whole thing.
+- **Testing latency on a quiet machine only.** Real traffic and rate limits change the picture.
+- **Ignoring output length.** Verbose answers are slow answers.
+
+## Related concepts
+
+- [Streaming](/concepts/llm-fundamentals/streaming)
+- [Operational metrics: latency, tokens, cost](/concepts/metrics-catalog/operational-metrics-latency-tokens-cost)
+- [Step efficiency and turn count](/concepts/metrics-catalog/step-efficiency-and-turn-count)
+- [Cost and latency budgets](/concepts/production-monitoring/cost-and-latency-budgets)
+
+<Quiz questions={[
+  {
+    q: "Which metric best reflects how fast a streaming chat feels to users?",
+    options: ["Time to first token", "Requests per minute", "Total input tokens"],
+    answer: 0,
+    explain: "Users see the reply start at the first token.",
+  },
+  {
+    q: "Why report p95 latency instead of only the average?",
+    options: ["It's easier to compute", "Averages hide the slow tail that some customers experience", "Averages are always wrong"],
+    answer: 1,
+    explain: "LLM latency distributions have long tails.",
+  },
+]} />

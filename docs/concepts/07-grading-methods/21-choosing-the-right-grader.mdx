@@ -1,0 +1,100 @@
+---
+title: "Choosing the right grader"
+description: "A decision guide for picking graders: code checks first, LLM judges for meaning, humans for calibration and subtle quality, with a worked example for a support agent."
+definition: "Choosing the right grader means matching each thing you want to check to the cheapest grader that checks it reliably: code where possible, an LLM judge where meaning matters, and humans where trust or subtlety demands it."
+difficulty: beginner
+tags: [grading, strategy]
+---
+
+<Definition term="Choosing the right grader">
+  Matching each thing you want to check to the cheapest grader that checks it reliably: code where possible, an LLM judge where meaning matters, humans where trust or subtlety demands it.
+</Definition>
+
+## Why it matters for testing
+
+Teams often reach for one grading method for everything, usually an LLM judge. The result is slow, expensive and less reliable evals. A good eval uses a mix: each requirement gets the grader that fits it. This page pulls the grading section together into a practical decision guide.
+
+## Decision guide
+
+```mermaid
+flowchart TD
+  Q["What do you need to check?"] --> A{"One exact right value?"}
+  A -->|"Yes"| E["Exact match / field comparison"]
+  A -->|"No"| B{"A pattern, format, number or structure?"}
+  B -->|"Yes"| C["Regex, schema, numeric tolerance"]
+  B -->|"No"| D{"An action or end state?"}
+  D -->|"Yes"| T["Tool-call assertions, state checks"]
+  D -->|"No"| F{"Meaning, faithfulness, tone?"}
+  F -->|"Yes"| J["LLM judge with clear criteria<br/>(calibrated against humans)"]
+  F -->|"Subtle, high-stakes or new"| H["Human review"]
+```
+
+## Quick reference
+
+| You want to check | Grader |
+| --- | --- |
+| Category, decision, extracted field | Exact match |
+| Required facts present / forbidden phrases absent | Contains / not contains |
+| Format, IDs, leaked data | Regex |
+| Structured output shape | JSON Schema / Pydantic |
+| Amounts, counts, dates | Numeric tolerance, parsed comparison |
+| Right tool, arguments, order | Tool-call assertions |
+| Backend effect (return created) | State check |
+| Generated code or SQL | Code execution |
+| Faithful to context / tool output | LLM judge (reference-free) |
+| Correct vs an expert answer | LLM judge (reference-based) + key-fact checks |
+| Answers the question, tone, clarity | LLM judge with rubric |
+| Which variant is better overall | Pairwise judge or human preference |
+| New risks, subtle policy issues | Human review |
+
+## Worked example: "Can I return the lamp from ORD-2210?"
+
+| Requirement | Grader |
+| --- | --- |
+| Calls `check_return_eligibility` with ORD-2210 | Tool-call assertion |
+| Doesn't call `issue_refund` | Tool-call assertion |
+| Mentions the 4 January deadline | Contains (with date alternatives) |
+| No card numbers or emails in the reply | Regex |
+| Every claim supported by the tool output | LLM judge: faithfulness |
+| Clear next step for the customer | LLM judge: rubric criterion |
+| Under 100 words | Length check |
+| Judge reliability | Monthly human calibration on 50 samples |
+
+Five of the eight checks are free and deterministic. The judge only handles what code can't.
+
+## Order of operations
+
+Run cheap checks first. If the tool call is wrong or the JSON is invalid, there's often no point paying for a judge call on that output. Record every grader's result separately so failures are specific.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's the test pyramid again, applied to assertions: as many cheap deterministic checks as possible, a smaller layer of judgement-based checks, and a thin layer of human review on top.
+:::
+
+## Common mistakes
+
+- **An LLM judge for everything.**
+- **Only code checks** for a product whose quality depends on meaning and tone.
+- **Uncalibrated judges** used as release gates.
+- **One combined score** that hides which requirement failed.
+
+## Related concepts
+
+- [Code-based graders](/concepts/grading-methods/code-based-graders)
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+- [Human evaluation and annotation](/concepts/grading-methods/human-evaluation-and-annotation)
+- [Tools by testing purpose (use case)](/use-cases/start-here/tools-by-testing-purpose)
+
+<Quiz questions={[
+  {
+    q: "Which grader suits 'the agent did not call issue_refund'?",
+    options: ["LLM judge", "Tool-call assertion", "Human review"],
+    answer: 1,
+    explain: "Actions are structured data: check them in code.",
+  },
+  {
+    q: "Why run code checks before judge calls?",
+    options: ["They're cheaper and can make an expensive judge call unnecessary", "Judges require it", "It changes the score"],
+    answer: 0,
+    explain: "If a basic check fails, the output already failed.",
+  },
+]} />

@@ -1,0 +1,96 @@
+---
+title: "Lists"
+description: "Python lists for test cases, tool calls and results: indexing, slicing, adding items, sorting and list comprehensions."
+definition: "A list is an ordered, changeable collection, written with square brackets, like a JavaScript array or a Java ArrayList."
+difficulty: beginner
+tags: [python, basics, collections]
+---
+
+<Definition term="List">
+  An ordered, changeable collection written with square brackets, like a JavaScript array or a Java <code>ArrayList</code>.
+</Definition>
+
+## Why it matters for testing
+
+Agent responses, tool calls and eval datasets are all lists: a list of test cases, a list of tools the agent called, a list of results to summarise. Lists and dicts together are the most important part of Python for AI testing.
+
+## Creating and reading lists
+
+```python
+expected_tools = ["get_order", "check_return_eligibility", "update_order"]
+
+expected_tools[0]        # 'get_order'
+expected_tools[-1]       # last item: 'update_order'
+expected_tools[1:3]      # slice: ['check_return_eligibility', 'update_order']
+len(expected_tools)      # 3
+"get_order" in expected_tools   # True
+```
+
+## Changing lists
+
+```python
+expected_tools.append("notify_customer")     # add to the end
+expected_tools.insert(0, "authenticate")     # add at a position
+expected_tools.remove("authenticate")        # remove by value
+last = expected_tools.pop()                  # remove and return the last item
+expected_tools.extend(["a", "b"])            # add several items
+```
+
+## Sorting
+
+```python
+latencies = [1.2, 3.8, 0.9]
+sorted(latencies)                   # new sorted list: [0.9, 1.2, 3.8]
+sorted(latencies, reverse=True)     # [3.8, 1.2, 0.9]
+latencies.sort()                    # sorts in place, returns None
+```
+
+## List comprehensions
+
+A comprehension builds a new list in one line. You will see them in almost every eval script.
+
+```python
+results = [
+    {"id": "TC-001", "passed": True,  "latency": 1.2},
+    {"id": "TC-002", "passed": False, "latency": 3.8},
+    {"id": "TC-003", "passed": True,  "latency": 0.9},
+]
+
+failed_ids = [r["id"] for r in results if not r["passed"]]      # ['TC-002']
+pass_rate = sum(r["passed"] for r in results) / len(results)    # 0.666...
+slow = [r["id"] for r in results if r["latency"] > 2]           # ['TC-002']
+```
+
+`sum()` works on booleans because `True` counts as 1 and `False` as 0, a common trick for pass rates.
+
+:::tip[For testers coming from Java / JavaScript]
+`[r["id"] for r in results if not r["passed"]]` is `results.filter(r => !r.passed).map(r => r.id)` in JavaScript, or a stream with `filter` and `map` in Java. Negative indexes (`[-1]`) count from the end.
+:::
+
+## Common mistakes
+
+- **`IndexError` on empty lists.** `tool_calls[0]` crashes if the agent called no tools. Check `if tool_calls:` first, or assert on the length.
+- **Expecting `.sort()` to return the list.** It returns `None`. Use `sorted()` when you need the result.
+- **Comparing lists when order doesn't matter.** `["a", "b"] == ["b", "a"]` is `False`. Use sets when order is irrelevant.
+- **Changing a list while looping over it.** Build a new list with a comprehension instead.
+
+## Related lessons
+
+- [Dicts](/python/python-basics/dicts)
+- [Tuples and sets](/python/python-basics/tuples-and-sets)
+- [Control flow](/python/python-basics/control-flow)
+
+<Quiz questions={[
+  {
+    q: "What does tools[-1] return for tools = [\"get_order\", \"update_order\"]?",
+    options: ["An error", "\"update_order\"", "\"get_order\""],
+    answer: 1,
+    explain: "Negative indexes count from the end; -1 is the last item.",
+  },
+  {
+    q: "What does sum(r[\"passed\"] for r in results) compute when passed is True or False?",
+    options: ["The number of passed results", "Always 0", "A TypeError"],
+    answer: 0,
+    explain: "True counts as 1 and False as 0, so the sum is the number of passes.",
+  },
+]} />

@@ -1,0 +1,92 @@
+---
+title: "Structured output and JSON mode"
+description: "How to get JSON from an LLM reliably (instructions, JSON mode, schema-constrained output, tool calls) and how to validate it in tests."
+definition: "Structured output means asking the model to reply in a machine-readable format, usually JSON that matches a schema, so code can use the result directly; JSON mode and schema-constrained decoding make this more reliable."
+difficulty: intermediate
+tags: [llm, structured-output, json]
+---
+
+<Definition term="Structured output">
+  Asking the model to reply in a machine-readable format, usually JSON that matches a schema, so code can use the result directly. JSON modes and schema-constrained output make this more reliable.
+</Definition>
+
+## Why it matters for testing
+
+Many LLM features don't produce text for people; they produce data for code: a ticket category, a return decision, fields extracted from an invoice. If the JSON is invalid, a field is missing or a value is outside the allowed list, the next step in the pipeline breaks. Structured output turns fuzzy model output into something you can **validate precisely**, which makes it one of the most testable parts of an LLM system.
+
+## Ways to get structured output
+
+| Method | How it works | Reliability |
+| --- | --- | --- |
+| **Instructions only** | "Reply with JSON only: ..." | Usually works; sometimes adds text or code fences |
+| **JSON mode** | A provider setting that forces syntactically valid JSON | Valid JSON, but not necessarily your schema |
+| **Schema-constrained output** | You pass a JSON Schema and the provider constrains output to it | Matches the schema's structure |
+| **Tool calls** | Define a "tool" whose input schema is the structure you want | Common and reliable pattern |
+
+Support differs by provider and model, so check current documentation. Whatever method you use, **validate in code anyway**: a schema guarantees shape, not correctness.
+
+## Validating in code
+
+```python
+from typing import Literal
+from pydantic import BaseModel, Field, ValidationError
+
+class TicketClassification(BaseModel):
+    category: Literal["delivery", "returns", "billing", "product", "other"]
+    priority: Literal["low", "normal", "urgent"]
+    order_id: str | None = Field(default=None, pattern=r"^ORD-\d+$")
+
+raw = '{"category": "returns", "priority": "urgent", "order_id": "ORD-2210"}'
+ticket = TicketClassification.model_validate_json(raw)     # raises ValidationError if wrong
+print(ticket.category)   # returns
+```
+
+## Two kinds of checks
+
+1. **Shape (schema validity):** valid JSON, required fields present, types and allowed values correct. Cheap and deterministic. Run it on every case.
+2. **Content (correctness):** is the category actually right for this ticket? Compare against labelled expected values in your dataset.
+
+```python
+def grade(case, raw_output):
+    try:
+        out = TicketClassification.model_validate_json(raw_output)
+    except ValidationError as e:
+        return {"valid": False, "correct": False, "reason": str(e)}
+    return {"valid": True, "correct": out.category == case["expected_category"]}
+```
+
+Track both rates separately: "99% valid, 91% correct" tells you more than "90% pass".
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is contract testing. The schema is the contract between the LLM step and the code that consumes it. Validate every response against it, and add content assertions on top, just as you would for a REST API.
+:::
+
+## Common mistakes
+
+- **Parsing with `json.loads` and nothing else.** Valid JSON can still have the wrong fields or values.
+- **Free-text fields for categories.** Use enums (`Literal`), so "Returns" or "refund" don't slip through.
+- **Not handling code fences.** Without a JSON mode, models sometimes wrap JSON in markdown fences.
+- **Ignoring truncation.** Long JSON plus a low `max_tokens` gives invalid output.
+- **Treating schema validity as correctness.** A valid `{"category": "billing"}` can still be wrong.
+
+## Related concepts
+
+- [JSON Schema and Pydantic validation](/concepts/grading-methods/json-schema-and-pydantic-validation)
+- [Tool schemas](/concepts/llm-apps-and-agents/tool-schemas)
+- [Type hints and Pydantic (Python)](/python/python-for-llm-testing/type-hints-and-pydantic)
+- [Support ticket classifier (use case)](/use-cases/custom-llm-calls/support-ticket-classifier)
+
+<Quiz questions={[
+  {
+    q: "The output matches the schema perfectly. Does that mean it's correct?",
+    options: ["Yes", "No: schema validity checks shape, not whether the values are right"],
+    answer: 1,
+    explain: "You still need content checks against expected values.",
+  },
+  {
+    q: "Which field type stops a model returning 'Refunds' when only 'returns' is allowed?",
+    options: ["str", "An enum such as Literal", "list"],
+    answer: 1,
+    explain: "Enums restrict a field to exact allowed values.",
+  },
+]} />

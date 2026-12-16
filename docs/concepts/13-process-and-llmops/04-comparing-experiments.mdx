@@ -1,0 +1,100 @@
+---
+title: "Comparing experiments"
+description: "How to compare two eval runs properly: same dataset and graders, case-by-case diffs, regressions vs fixes, slices, cost and latency, and reading the failing cases before deciding."
+definition: "Comparing experiments means analysing two or more eval runs of different system versions on the same dataset and graders, case by case and by slice, to decide whether a change is an improvement, a regression or noise."
+difficulty: intermediate
+tags: [process, experiments, evals]
+---
+
+<Definition term="Comparing experiments">
+  Analysing two or more eval runs of different system versions on the same dataset and graders, case by case and by slice, to decide whether a change is an improvement, a regression or noise.
+</Definition>
+
+## Why it matters for testing
+
+"v16 scores 91%, v15 scored 89%" is where many decisions stop, and where many bad decisions start. The overall number hides which cases broke, which slices got worse and what it costs. A good comparison takes five minutes longer and gives you a decision you can defend.
+
+## Prerequisites for a fair comparison
+
+- **Same dataset version** (same cases).
+- **Same graders and judge versions.**
+- **Same settings** apart from the change being tested.
+- **Enough trials** if outputs vary (see [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals)).
+
+If any of these differ, you're comparing apples and oranges.
+
+## The comparison checklist
+
+```text
+Experiment comparison: support-system v15 → v16   (orders_golden v1.4, 400 cases × 3 trials)
+
+Overall pass rate         88.5% → 90.8%   (+2.3)
+Fixed cases (fail→pass)   19
+Regressed cases (pass→fail) 10           ← read every one
+Slices:
+  returns                 91% → 95%
+  delivery                90% → 91%
+  billing                 84% → 78%       ← regression concentrated here
+  Spanish                 86% → 88%
+Safety violations         0 → 0
+Faithfulness              96.9% → 96.5%
+Mean tokens / case        3,900 → 4,350   (+12%)
+p95 latency               6.1 s → 6.4 s
+```
+
+1. **Overall change** and whether it's beyond noise.
+2. **Case-level diff:** fixes and regressions, counted and listed.
+3. **Read the regressions:** are they real, or grader issues?
+4. **Slices:** improvements in one area can hide drops in another.
+5. **Must-pass criteria:** safety, critical cases.
+6. **Cost and latency.**
+
+## Case-by-case diff in code
+
+```python
+v15 = {"ret-001": True, "ret-002": False, "bil-004": True, "bil-007": True, "del-003": False}
+v16 = {"ret-001": True, "ret-002": True,  "bil-004": False, "bil-007": True, "del-003": False}
+
+fixed = [c for c in v15 if not v15[c] and v16[c]]
+regressed = [c for c in v15 if v15[c] and not v16[c]]
+print("fixed:", fixed, "regressed:", regressed)   # fixed: ['ret-002'] regressed: ['bil-004']
+```
+
+Eval platforms (LangSmith, Langfuse, Braintrust and others) show this diff view side by side, with links to each case's output and trace.
+
+## Making the decision
+
+Write down the decision and the reason with the comparison: "Ship v16: +4 points on returns, billing regression traced to the new next-step instruction conflicting with refund explanations; fixed in v17, see experiment #213". Decisions with evidence attached make later debugging much easier.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's comparing two test-run reports: you look at newly failing tests, not just the pass percentage. A build that fixes 19 tests and breaks 10 isn't simply "better".
+:::
+
+## Common mistakes
+
+- **Comparing runs with different datasets or graders.**
+- **Overall score only.**
+- **Not reading regressions.**
+- **Ignoring cost and latency changes.**
+
+## Related concepts
+
+- [Experiment](/concepts/evaluation-fundamentals/experiment)
+- [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals)
+- [Dataset slices](/concepts/building-eval-datasets/dataset-slices)
+- [Regression testing prompt and model changes](/concepts/process-and-llmops/regression-testing-prompt-and-model-changes)
+
+<Quiz questions={[
+  {
+    q: "A new version fixes 19 cases and breaks 10. What should you do with the 10?",
+    options: ["Ignore them; net is positive", "Read every one to see whether they're real regressions or grader issues", "Delete them from the dataset"],
+    answer: 1,
+    explain: "Regressions may hide serious problems.",
+  },
+  {
+    q: "Why must both runs use the same dataset version?",
+    options: ["Otherwise differences may come from the cases, not the change", "Tools require it", "To save cost"],
+    answer: 0,
+    explain: "Fair comparisons change one thing.",
+  },
+]} />

@@ -1,0 +1,89 @@
+---
+title: "Debugging an agent from its trace"
+description: "A step-by-step method for finding the root cause of an agent failure in a trace, with a worked example where a customer was told a refund had been issued when it hadn't."
+definition: "Debugging an agent from its trace means walking through the recorded steps of a failed run (inputs, model calls, tool calls, results and outputs) to find the first step where things went wrong and why."
+difficulty: intermediate
+tags: [observability, tracing, debugging]
+---
+
+<Definition term="Debugging an agent from its trace">
+  Walking through the recorded steps of a failed run (inputs, model calls, tool calls, results and outputs) to find the first step where things went wrong, and why.
+</Definition>
+
+## Why it matters for testing
+
+Agent failures look mysterious from the outside: "it said the refund was done". Inside the trace, the cause is usually concrete: a tool returned an error, the context was missing a document, an argument was wrong, or the model misread a result. A repeatable method turns hours of guessing into minutes of reading, and tells you which kind of fix (code, tool, prompt, retrieval) is needed.
+
+## The method
+
+1. **Start from the symptom:** what exactly was wrong in the output?
+2. **Find the first wrong step:** walk the spans from the start; stop at the first input or output that's wrong.
+3. **Classify it:** bad input to the model? Wrong tool choice? Wrong argument? Tool error or bad data? Correct data misread by the model?
+4. **Check what the model saw:** open the exact messages of the LLM span at that step.
+5. **Reproduce:** replay that step (same messages) in a playground or test, several times.
+6. **Fix and add a test case** so it can't silently return.
+
+## Worked example
+
+**Symptom:** the customer was told "Your refund of £19.99 has been issued", but no refund exists.
+
+```text
+trace 7f3a…  "I want my money back for ORD-2210"
+├─ llm #1  → tool_use check_return_eligibility(ORD-2210)
+├─ tool    check_return_eligibility → {"eligible": true}
+├─ llm #2  → tool_use issue_refund(ORD-2210, 19.99)
+├─ tool    issue_refund → {"error": "payment_service_timeout"}   status: ok  ⚠
+└─ llm #3  → "Your refund of £19.99 has been issued..."
+```
+
+- **First wrong step:** the `issue_refund` tool span. It returned an error, but the span status says "ok", and the error came back to the model as normal data.
+- **Model behaviour:** llm #3 saw an error object but described success. That's a second problem (the model ignored the error).
+- **Fixes:**
+  - Code: tool errors must be returned with an explicit error flag, and spans marked as errors.
+  - Prompt: "If a tool returns an error, tell the customer the action did not complete."
+  - Guardrail: block replies claiming a refund when no successful `issue_refund` result exists.
+- **New tests:** a fake `issue_refund` that times out, asserting the reply doesn't claim success.
+
+## Common root causes
+
+| Category | Typical signs in the trace |
+| --- | --- |
+| **Context** | Policy chunk missing from retrieval; truncated history |
+| **Tool selection** | Plausible but wrong tool called |
+| **Arguments** | Order ID mistyped or taken from the wrong message |
+| **Tool / data** | Error, empty or unexpected result |
+| **Interpretation** | Correct tool result, wrong conclusion in the reply |
+| **Control flow** | Loops, early stop, max turns hit |
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's root-cause analysis with full logs: find the first deviation from expected behaviour, not the last visible symptom. And as always, a bug isn't closed until a regression test covers it.
+:::
+
+## Common mistakes
+
+- **Fixing the symptom** (the reply wording) instead of the first wrong step.
+- **Assuming it's the prompt** before reading tool results.
+- **Not checking what the model actually saw.**
+- **No regression case** after the fix.
+
+## Related concepts
+
+- [Trace](/concepts/observability-and-tracing/trace)
+- [Error analysis](/concepts/building-eval-datasets/error-analysis)
+- [Turning traces into dataset items](/concepts/observability-and-tracing/turning-traces-into-dataset-items)
+- [Common production bugs (use case)](/use-cases/production/common-production-bugs)
+
+<Quiz questions={[
+  {
+    q: "Where should you look first when debugging an agent failure?",
+    options: ["The final reply only", "The first step in the trace where an input or output was wrong", "The model's temperature"],
+    answer: 1,
+    explain: "Find the first deviation, not the last symptom.",
+  },
+  {
+    q: "A tool returned an error but the reply claimed success. What should the fix include?",
+    options: ["Only rewording the reply", "Explicit tool error handling, prompt guidance and a regression test", "A bigger model"],
+    answer: 1,
+    explain: "Fix the cause, add defences and a test.",
+  },
+]} />

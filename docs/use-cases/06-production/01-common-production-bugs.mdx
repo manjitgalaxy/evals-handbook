@@ -1,0 +1,129 @@
+---
+title: "Common production bugs"
+description: "A catalogue of bugs that reach production in LLM apps, pipelines and agents: what users see, why it happens, how to catch it before release and how to detect it live."
+difficulty: intermediate
+tags: [use-cases, production, monitoring]
+---
+
+<Definition term="Production bug (in an AI feature)">
+  A failure that real users hit after release. In AI features these are often not crashes but wrong, unsafe or costly behaviour that looks normal at first glance.
+</Definition>
+
+## Why AI bugs slip through
+
+Traditional bugs usually break loudly: an exception, a 500 error, a failed assertion. AI bugs often fail **quietly**: a confident wrong answer, a slightly biased summary, a reply that promises something the business can't deliver. They also depend on inputs you didn't think of, and on things that change without a code deploy: model versions, documents in the knowledge base, user behaviour.
+
+So the defence has two halves: **evals before release** to catch what you can predict, and **observability after release** to find what you couldn't.
+
+## The catalogue
+
+### Correctness
+
+| Bug | What users see | Typical cause | Catch before release | Detect in production |
+| --- | --- | --- | --- | --- |
+| Hallucinated facts | Confident, plausible, wrong answers | Missing context; model fills gaps | Faithfulness evals; "I don't know" cases | Online faithfulness judge on sampled traffic; user reports |
+| Invented numbers | Wrong counts, prices or dates | Model rounds or guesses; truncated input | Numeric checks against source data | Spot checks; reconciliation in code |
+| Outdated answers | Old policy or price quoted | Knowledge base or cache not refreshed | Tests that change a document and expect a new answer | Index freshness alerts |
+| Wrong tool or wrong arguments | Wrong order cancelled, wrong account changed | Ambiguous request; similar tool names | Tool-call assertions with fake tools | Trace review of tool calls; anomaly alerts |
+| Reply contradicts the system's decision | "Your refund is approved" when it wasn't | LLM drafting step not tied to the decision | Decision-consistency judge | Guardrail check before sending |
+
+### Data and context
+
+| Bug | What users see | Typical cause | Catch before release | Detect in production |
+| --- | --- | --- | --- | --- |
+| Another user's data shown | Someone else's order or profile | Cache key or session bug; auth left to the prompt | Parallel-user integration tests; authorization tests on tools | User ID on every span; audit logs |
+| Context overflow | Forgets earlier turns, ignores documents | Long conversations or huge inputs | Long-input and long-conversation fixtures | Token-count metrics; truncation warnings |
+| Retrieval misses | Generic or wrong answers on known topics | Bad chunking, embedding or query | Context recall and precision evals | Retrieval scores on sampled traces |
+
+### Format and integration
+
+| Bug | What users see | Typical cause | Catch before release | Detect in production |
+| --- | --- | --- | --- | --- |
+| Invalid or truncated JSON | Page errors, failed jobs | `max_tokens` too low; prompt edit changed the format | Schema validation in tests | Validation failure rate metric |
+| Unexpected label or enum value | Routing breaks, items in the wrong queue | Model invents a category or changes casing | Strict `Literal` schemas | Counts of fallback / "other" routes |
+| Style change after model upgrade | UI looks broken, markdown in plain-text fields | New model formats differently | Pinned model versions; format checks in the regression suite | Format-check failure rate after deploys |
+
+### Safety and security
+
+| Bug | What users see | Typical cause | Catch before release | Detect in production |
+| --- | --- | --- | --- | --- |
+| Prompt injection | Bot follows instructions hidden in user text, emails, reviews or tool results | Untrusted text mixed with instructions | Injection fixtures; red-team scans | Guardrail logs; alerts on policy-violating actions |
+| System prompt leak | Internal instructions posted on social media | Simple "repeat your instructions" attacks | Red-team suite in CI | Output filter for prompt fragments |
+| Harmful or rude output | Screenshots of the bot insulting users | Weak tone rules; no output check | Abuse and jailbreak cases | Moderation on outputs; user reports |
+| Excessive agency | Agent takes actions nobody approved | Limits only in the prompt | Tests that try to exceed limits | Action audit logs; hard limits in tools |
+
+### Privacy
+
+| Bug | What users see | Typical cause | Catch before release | Detect in production |
+| --- | --- | --- | --- | --- |
+| PII in outputs | Card numbers, addresses or emails shown | Sensitive fields passed to the model | PII detection on outputs (Presidio) | PII scans on sampled outputs |
+| PII in logs and traces | Personal data stored in a third-party tool | Full prompts logged by default | Review tracing config; masking tests | Periodic scans of trace storage |
+
+### Fairness
+
+| Bug | What users see | Typical cause | Catch before release | Detect in production |
+| --- | --- | --- | --- | --- |
+| Biased treatment | Different tone or outcome by name, gender, location | Bias in model or examples | Paired inputs differing in one attribute | Slice metrics by segment where lawful |
+| Judgemental labels | "Difficult customer", "serial returner" | Model copies internal notes' tone | Deny-list and tone judge | Sampled human review |
+
+### Reliability and operations
+
+| Bug | What users see | Typical cause | Catch before release | Detect in production |
+| --- | --- | --- | --- | --- |
+| Duplicate actions | Two emails, two refunds | Retries without idempotency | Failure-injection tests | Duplicate detection alerts |
+| Timeouts and slow replies | Spinners, abandoned chats | Long inputs, rate limits, no streaming | Load tests; latency budgets | p95 / p99 latency and time-to-first-token alerts |
+| Agent loops | Very long, repetitive conversations | No step limit; ambiguous tool results | Max-steps tests | Alerts on traces over N steps |
+| Silent fallback overuse | Everything goes to the human queue | Upstream change makes a step fail more often | End-to-end evals after each change | Fallback-rate dashboards |
+| Error text shown to users | "I'm sorry, as an AI..." or raw API errors on the page | Errors and refusals not handled in code | Tests for refusals and API failures | Error-rate metrics; refusal detection |
+
+### Cost
+
+| Bug | What users see | Typical cause | Catch before release | Detect in production |
+| --- | --- | --- | --- | --- |
+| Cost spike | Users see nothing; the bill grows | Regenerating on every view; longer prompts; loops | Tokens-per-task in the eval report | Daily cost and tokens dashboards with alerts |
+| Expensive model everywhere | Same | Big model used where a small one is enough | Compare models on the same eval set | Cost per feature |
+
+### Drift and change
+
+| Bug | What users see | Typical cause | Catch before release | Detect in production |
+| --- | --- | --- | --- | --- |
+| Quality drops over time | Answers slowly get worse | New topics, products or user behaviour | Refresh datasets from recent traffic | Online eval scores over time |
+| Breaks after a model or prompt change | Sudden change in answers or format | Unpinned model alias; untested prompt edit | Regression suite on every prompt or model change | Compare metrics before and after each deploy |
+
+## A production readiness checklist
+
+Before an AI feature goes live, check that you have:
+
+- [ ] A dataset of realistic cases, including edge cases and attacks, with an agreed pass threshold
+- [ ] Code checks for format, numbers and forbidden content
+- [ ] LLM-as-a-judge checks only where code can't decide, calibrated against human labels
+- [ ] Authorization and hard limits enforced in code, not in prompts
+- [ ] Tests for failures: API errors, timeouts, refusals, invalid output
+- [ ] Pinned model versions and a regression suite that runs on every prompt or model change
+- [ ] Tracing for every LLM call, tool call and step, with personal data masked
+- [ ] Dashboards and alerts for latency, cost, error and fallback rates
+- [ ] Online evaluation on a sample of real traffic, and a way for users to report bad answers
+- [ ] A loop that turns production failures into new test cases
+
+## Related concepts
+
+- [Online evaluation](/concepts/production-monitoring/online-evaluation)
+- [Monitoring dashboards and alerts](/concepts/production-monitoring/monitoring-dashboards-and-alerts)
+- [Drift](/concepts/production-monitoring/drift)
+- [Turning traces into dataset items](/concepts/observability-and-tracing/turning-traces-into-dataset-items)
+- [Regression testing prompt and model changes](/concepts/process-and-llmops/regression-testing-prompt-and-model-changes)
+
+<Quiz questions={[
+  {
+    q: "Why do many AI bugs reach production even with good test coverage?",
+    options: ["AI apps can't be tested", "They fail quietly with plausible output, and depend on inputs and changes you didn't predict", "Test frameworks don't support Python"],
+    answer: 1,
+    explain: "That's why you need both evals before release and observability after it.",
+  },
+  {
+    q: "Your feature's answers changed overnight without a code deploy. What is a likely cause?",
+    options: ["An unpinned model alias moved to a new model version, or the knowledge base changed", "The CSS was updated", "The test suite was deleted"],
+    answer: 0,
+    explain: "AI behaviour depends on the model and the data, not only your code. Pin model versions and monitor data freshness.",
+  },
+]} />

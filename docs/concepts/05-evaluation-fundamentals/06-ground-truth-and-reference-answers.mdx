@@ -1,0 +1,79 @@
+---
+title: "Ground truth and reference answers"
+description: "Exact expected values, reference answers and criteria: the different kinds of 'right answer' in evals, and how to choose and write them."
+definition: "Ground truth is the known correct result for a test case; for open-ended tasks it is often a reference answer (one good example of a correct response) or a list of criteria rather than one exact value."
+difficulty: beginner
+tags: [evals, datasets, grading]
+---
+
+<Definition term="Ground truth and reference answers">
+  <strong>Ground truth</strong> is the known correct result for a test case. For open-ended tasks it's often a <strong>reference answer</strong> (one good example of a correct response) or a list of criteria, rather than one exact value.
+</Definition>
+
+## Why it matters for testing
+
+How you define "correct" decides which graders you can use. A ticket category has one right label: exact match works. A customer reply has many right versions: you need a reference answer plus a judge, or a list of facts that must appear. Choosing the right kind of ground truth makes grading cheaper and more reliable.
+
+## Kinds of ground truth
+
+| Kind | Example | Graded with |
+| --- | --- | --- |
+| **Exact value** | `category = "returns"` | Exact match |
+| **Structured expected output** | `{"order_id": "ORD-2210", "reason": "damaged"}` | Field-by-field comparison |
+| **Expected actions** | Calls `check_return_eligibility(ORD-2210)` | Tool-call assertions |
+| **Required / forbidden facts** | Must mention "4 January"; must not promise a refund | Contains checks, judge |
+| **Reference answer** | A model answer written by an expert | Semantic similarity, LLM judge |
+| **Criteria / rubric** | "Apologises, explains the next step, under 80 words" | LLM judge, human review |
+| **Expected end state** | Order status becomes "return_requested" | Backend check |
+| **No ground truth** | Open conversation quality | Reference-free judging, human preference |
+
+Agents are often best graded on **end state** and **actions**, because many different conversations can reach the right result.
+
+## Writing reference answers
+
+- Write the answer an excellent support agent would give, using only the data available to the system.
+- Keep it concise; graders compare meaning, and padding adds noise.
+- List the **key facts** separately too, so you can check them individually.
+- Don't make it the only acceptable wording; tell judges to accept equivalent answers.
+
+```json
+{
+  "input": "Can I return a jacket I bought in the sale?",
+  "reference_answer": "Sale items can't be returned unless they're faulty. If the jacket is faulty, I can start a return for you.",
+  "key_facts": ["sale items not returnable", "exception for faulty items"]
+}
+```
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Exact values are your familiar `assertEquals`. Reference answers are more like an "approved example" in a visual test: the output doesn't have to be identical, but it has to match in what matters. Key facts are the checklist of what matters.
+:::
+
+## Common mistakes
+
+- **Using a reference answer where an exact value works.** Exact checks are cheaper and more reliable.
+- **Using the model's own output as ground truth** without expert review.
+- **Requiring exact wording** of a reference answer.
+- **Reference answers that include facts the system couldn't know** (not in its tools or documents).
+- **Forgetting end state for agents.** A nice reply means nothing if the return wasn't created.
+
+## Related concepts
+
+- [Test case (sample)](/concepts/evaluation-fundamentals/test-case-sample)
+- [Reference-based vs reference-free judging](/concepts/grading-methods/reference-based-vs-reference-free-judging)
+- [Exact match](/concepts/grading-methods/exact-match)
+- [Rubrics and criteria](/concepts/grading-methods/rubrics-and-criteria)
+
+<Quiz questions={[
+  {
+    q: "Which ground truth suits a ticket classifier?",
+    options: ["A reference essay", "The exact expected label", "No ground truth"],
+    answer: 1,
+    explain: "One right label: exact match is simplest and most reliable.",
+  },
+  {
+    q: "What is often the best ground truth for an agent that processes returns?",
+    options: ["Exact reply wording", "Expected actions and end state, such as the return record being created", "Reply length"],
+    answer: 1,
+    explain: "Many conversations can be correct; the outcome is what must match.",
+  },
+]} />

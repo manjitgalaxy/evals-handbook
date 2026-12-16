@@ -1,0 +1,88 @@
+---
+title: "Prompt caching"
+description: "How prompt caching reuses a repeated prompt prefix to cut cost and latency, what can break it, and how to test that it is working."
+definition: "Prompt caching lets the provider reuse the processed form of a repeated prompt prefix (such as a long system prompt and tool definitions) across calls, reducing cost and latency for the cached part."
+difficulty: intermediate
+tags: [llm, cost, performance]
+---
+
+<Definition term="Prompt caching">
+  The provider reuses the already-processed form of a repeated prompt prefix (such as a long system prompt and tool definitions) across calls, so that part costs less and is faster.
+</Definition>
+
+## Why it matters for testing
+
+Agents send the same large prefix (system prompt, tool definitions, policy documents) on every call. Caching it can cut cost and time to first token significantly. But caching is fragile: one changing character early in the prompt, like a timestamp, makes every call a cache miss. Testers can verify caching works and catch changes that silently break it.
+
+## How it works
+
+Caching works on a **prefix**: the beginning of the prompt must be exactly the same as a previous call for it to be reused.
+
+```text
+Call 1: [system prompt][tools][policy doc] | [conversation...]   -> written to cache
+Call 2: [system prompt][tools][policy doc] | [different conversation] -> prefix read from cache
+```
+
+Providers differ in the details. Some cache automatically; with the Anthropic API you mark where the cacheable prefix ends with a `cache_control` setting. Caches expire after a short time without use, and there's usually a minimum prefix length. Check current documentation for exact rules and prices.
+
+The API reports cache usage, which is what you test:
+
+```python
+usage = response.usage
+print(usage.cache_creation_input_tokens, usage.cache_read_input_tokens, usage.input_tokens)
+```
+
+## What breaks caching
+
+- A timestamp, request ID or customer name near the **start** of the system prompt.
+- Tool definitions in a different order on each call.
+- Small edits to the prompt template (expected after a deploy, but should then stabilise).
+- Long gaps between calls, so the cache expires.
+
+A good layout puts stable content first and variable content last: static instructions → tools → reference docs → customer-specific data → conversation.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+It's like testing an HTTP cache: check hit rates, check that cache keys don't include values that change every request, and confirm that responses are the same with and without the cache.
+:::
+
+## What to test
+
+- **Hit rate:** in a multi-turn test conversation, calls after the first should report cache reads.
+- **Regression:** a test that fails if cache reads drop to zero after a prompt change.
+- **Correctness:** caching should not change answers. The same eval with caching on and off should give similar scores.
+- **Prompt layout:** dynamic values (date, customer name) are placed after the cached prefix.
+
+```python
+def test_second_turn_reads_from_cache(agent):
+    first = agent.call("Where is ORD-1042?")
+    second = agent.call("And ORD-2210?")
+    assert second.usage.cache_read_input_tokens > 0, "Prompt prefix was not cached"
+```
+
+## Common mistakes
+
+- **Putting the current time at the top of the system prompt.** Every call becomes a miss.
+- **Assuming caching works because it's enabled.** Check the usage numbers.
+- **Forgetting the minimum prefix length or expiry.** Short prompts or rare calls may never hit the cache.
+- **Not re-checking after prompt refactors.**
+
+## Related concepts
+
+- [Tokens, cost and rate limits](/concepts/llm-fundamentals/tokens-cost-and-rate-limits)
+- [Latency, TTFT and throughput](/concepts/llm-fundamentals/latency-ttft-and-throughput)
+- [Context window](/concepts/llm-fundamentals/context-window)
+
+<Quiz questions={[
+  {
+    q: "Which change is most likely to break prompt caching?",
+    options: ["Adding a timestamp at the start of the system prompt", "Changing the user's question", "Adding a new turn at the end"],
+    answer: 0,
+    explain: "Caching reuses an identical prefix; changing the start invalidates it.",
+  },
+  {
+    q: "How can a test confirm caching works?",
+    options: ["Check usage fields for cache reads on later calls", "Measure the reply length", "Set temperature to 0"],
+    answer: 0,
+    explain: "The API reports cached input tokens.",
+  },
+]} />

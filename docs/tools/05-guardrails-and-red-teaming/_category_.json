@@ -1,0 +1,11 @@
+{
+  "label": "Guardrails and red teaming",
+  "position": 5,
+  "collapsible": true,
+  "collapsed": true,
+  "link": {
+    "type": "generated-index",
+    "slug": "/guardrails-and-red-teaming",
+    "description": "Guardrails and red teaming: lessons in Tools for AI Testing."
+  }
+}
