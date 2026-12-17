@@ -14,6 +14,7 @@ npm start          # dev server on http://localhost:3000, hot reload
 npm run build      # production build: fails on broken links and MDX errors; run before every PR
 npm run serve      # preview ./build
 npm run outline    # regenerate folders and placeholders from scripts/outline.mjs
+npm run social     # social-media carousels and captions into social/out/ (see social/README.md)
 ```
 
 `prestart` and `prebuild` run `scripts/scaffold.mjs` and `scripts/build-assets.mjs` automatically (`prebuild` also renders the link-preview images, about 30 s).
@@ -26,12 +27,13 @@ npm run outline    # regenerate folders and placeholders from scripts/outline.mj
 | `scripts/outline.mjs` | The course outline: single source of truth for sections and lesson titles |
 | `scripts/scaffold.mjs` | Creates folders, `_category_.json` and placeholder lessons from the outline; never overwrites a written lesson |
 | `scripts/build-assets.mjs` | From the catalog: `src/data/terms.json` (definitions for link tooltips) and, with `--images`, a 1200×630 preview image per lesson plus the site card (Satori + resvg, Inter font) |
+| `scripts/social-cards.mjs`, `social/` | Concept-card carousels (1080×1350 PNGs + PDF) and draft captions built from lessons; `social/series.json` is the posting series |
 | `templates/lesson-template.mdx` | Starting point for a new lesson |
 | `src/components/` | `Definition` and `Quiz` (available in every `.mdx` file via `src/theme/MDXComponents.js`, which also wraps tables in a scroll box and gives links to other lessons a definition tooltip via `TermLink`), `Progress` ("Mark as done", stored in `localStorage`), plus `CommunityCards` and icons used by pages |
 | `src/theme/` | Small swizzled overrides: sidebar and doc root, `DocItem/Metadata` (per-lesson preview image), `DocItem/Footer` (Mark as done), `DocSidebarItem/Link` (done ticks) |
 | `docusaurus.config.js` | Site settings; GitHub, Discord and site URL constants are at the top |
 
-Generated, not committed: `src/data/catalog.json`, `src/data/terms.json`, `static/img/og/`, `static/img/social-card.png`, `docs/*/index.mdx`, `build/`, `.docusaurus/`.
+Generated, not committed: `src/data/catalog.json`, `src/data/terms.json`, `static/img/og/`, `static/img/social-card.png`, `social/out/`, `docs/*/index.mdx`, `build/`, `.docusaurus/`.
 
 ## How URLs work
 

@@ -13,7 +13,8 @@
     "clear": "docusaurus clear",
     "serve": "docusaurus serve",
     "write-translations": "docusaurus write-translations",
-    "write-heading-ids": "docusaurus write-heading-ids"
+    "write-heading-ids": "docusaurus write-heading-ids",
+    "social": "node scripts/social-cards.mjs"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",
@@ -33,6 +34,7 @@
     "@docusaurus/types": "3.10.2",
     "@fontsource/inter": "^5.3.2",
     "@resvg/resvg-js": "^2.6.2",
+    "pdf-lib": "^1.17.1",
     "satori": "^0.67.0"
   },
   "browserslist": {

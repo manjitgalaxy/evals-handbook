@@ -25,3 +25,4 @@ yarn-error.log*
 /src/data/terms.json
 /static/img/social-card.png
 /static/img/og/
+/social/out/

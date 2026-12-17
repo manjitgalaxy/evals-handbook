@@ -62,6 +62,7 @@ npm run outline    # sync folders and placeholders with scripts/outline.mjs
 | `docs/<subject>/` | The lessons, one `.mdx` file each. Subjects: `python`, `concepts` (AI Testing), `use-cases`, `tools`, `benchmarks`. |
 | `scripts/outline.mjs` | **The course outline**: subjects, sections and lesson titles. Edit it to add, rename or reorder lessons. |
 | `scripts/scaffold.mjs` | Turns the outline into folders, sidebar categories and placeholder lessons. Never overwrites a written lesson. Runs automatically before `start` and `build`. |
+| `scripts/social-cards.mjs`, `social/` | Social-media carousels and draft captions built from the lessons (`npm run social`; see `social/README.md`). |
 | `scripts/build-assets.mjs` | Builds the definition list used by link tooltips and, during `build`, the link-preview images (one per lesson). |
 | `templates/lesson-template.mdx` | Copy this when writing a lesson. |
 | `src/components/` | `Definition`, `Quiz` and other components, usable in any lesson without an import. |

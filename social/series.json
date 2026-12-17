@@ -1,0 +1,102 @@
+{
+  "title": "AI testing for software testers: a 12-week series",
+  "postsPerWeek": ["Mon", "Wed", "Fri"],
+  "weeks": [
+    {
+      "theme": "Why AI testing is different",
+      "lessons": [
+        "/concepts/start-here/what-is-ai-testing",
+        "/concepts/start-here/how-ai-testing-differs-from-traditional-testing",
+        "/concepts/llm-fundamentals/determinism-and-non-determinism"
+      ]
+    },
+    {
+      "theme": "What an eval is made of",
+      "lessons": [
+        "/concepts/evaluation-fundamentals/eval",
+        "/concepts/evaluation-fundamentals/golden-dataset",
+        "/concepts/evaluation-fundamentals/grader-scorer-and-evaluator"
+      ]
+    },
+    {
+      "theme": "Measuring results",
+      "lessons": [
+        "/concepts/evaluation-fundamentals/metric-score-and-threshold",
+        "/concepts/evaluation-fundamentals/pass-at-k-and-pass-hat-k",
+        "/concepts/evaluation-fundamentals/offline-vs-online-evals"
+      ]
+    },
+    {
+      "theme": "Grading without exact answers",
+      "lessons": [
+        "/concepts/grading-methods/code-based-graders",
+        "/concepts/grading-methods/llm-as-a-judge",
+        "/concepts/grading-methods/judge-biases"
+      ]
+    },
+    {
+      "theme": "Trusting your graders",
+      "lessons": [
+        "/concepts/grading-methods/calibrating-a-judge-against-humans",
+        "/concepts/grading-methods/rubrics-and-criteria",
+        "/concepts/grading-methods/json-schema-and-pydantic-validation"
+      ]
+    },
+    {
+      "theme": "Agents and tool calls",
+      "lessons": [
+        "/concepts/llm-apps-and-agents/the-agent-loop-react",
+        "/concepts/llm-apps-and-agents/tool-calling-function-calling",
+        "/concepts/testing-llm-and-tool-calls-in-code/asserting-tool-calls-and-arguments"
+      ]
+    },
+    {
+      "theme": "Testing LLM code like a pro",
+      "lessons": [
+        "/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm",
+        "/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness",
+        "/concepts/testing-llm-and-tool-calls-in-code/why-temperature-0-is-not-determinism"
+      ]
+    },
+    {
+      "theme": "Testing RAG",
+      "lessons": [
+        "/concepts/rag/where-rag-fails",
+        "/concepts/metrics-catalog/faithfulness",
+        "/concepts/metrics-catalog/context-precision-and-context-recall"
+      ]
+    },
+    {
+      "theme": "Seeing inside with traces",
+      "lessons": [
+        "/concepts/observability-and-tracing/trace",
+        "/concepts/observability-and-tracing/span",
+        "/concepts/observability-and-tracing/debugging-an-agent-from-its-trace"
+      ]
+    },
+    {
+      "theme": "Safety and security",
+      "lessons": [
+        "/concepts/safety-security-and-red-teaming/prompt-injection",
+        "/concepts/safety-security-and-red-teaming/excessive-agency",
+        "/concepts/safety-security-and-red-teaming/red-teaming"
+      ]
+    },
+    {
+      "theme": "Shipping changes safely",
+      "lessons": [
+        "/concepts/process-and-llmops/evals-in-ci-cd",
+        "/concepts/process-and-llmops/regression-testing-prompt-and-model-changes",
+        "/concepts/production-monitoring/online-evaluation"
+      ]
+    },
+    {
+      "theme": "Benchmarks and building your toolkit",
+      "lessons": [
+        "/concepts/evaluation-fundamentals/benchmark-vs-eval",
+        "/benchmarks/benchmark-basics/contamination-and-saturation",
+        "/tools/overview/choosing-a-tool"
+      ]
+    }
+  ]
+}
