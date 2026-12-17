@@ -1,4 +1,4 @@
-# Contributing to AI Testing Concepts
+# Contributing to Evals Handbook
 
 Thank you for helping! This course gets better every time someone fixes a mistake, explains a concept more clearly, or writes a lesson that was missing.
 

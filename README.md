@@ -1,4 +1,4 @@
-# AI Testing Concepts
+# Evals Handbook
 
 **A free, open-source course on testing AI: LLM apps, RAG pipelines and AI agents.** Written for software testers and QA engineers, starting from zero.
 

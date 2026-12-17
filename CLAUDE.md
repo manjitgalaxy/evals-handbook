@@ -4,7 +4,7 @@ Guidance for Claude Code (and any AI assistant) working in this repository. Huma
 
 ## What this project is
 
-**Evals Handbook** (site title "AI Testing Concepts") is a free, open-source course on testing LLM apps, RAG pipelines and AI agents, written for software testers with no machine-learning background. It is a static [Docusaurus 3](https://docusaurus.io/) site (React 19 + MDX) deployed to Cloudflare Pages.
+**Evals Handbook** is a free, open-source course on testing LLM apps, RAG pipelines and AI agents, written for software testers with no machine-learning background. It is a static [Docusaurus 3](https://docusaurus.io/) site (React 19 + MDX) deployed to Cloudflare Pages.
 
 ## Commands
 

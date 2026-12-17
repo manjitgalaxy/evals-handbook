@@ -22,8 +22,8 @@ We want this to be a welcoming place to learn, for beginners and experts alike.
 
 If you experience or witness unacceptable behaviour, report it to the maintainers:
 
-- **Email:** `TODO: add a contact email before launch`
-- **Discord:** send a direct message to a moderator
+- **Discord:** send a direct message to the project maintainer on the project's Discord server (the invite link is on the site's Community page). Please don't report in public channels.
+- **If you can't use Discord:** open a GitHub issue that only asks a maintainer to contact you privately; don't include any details of the report in the issue.
 
 Reports are handled confidentially. Maintainers will review every report and respond in a way they judge appropriate, following the enforcement guidelines of the Contributor Covenant: from a private warning up to a permanent ban.
 

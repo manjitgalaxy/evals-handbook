@@ -5,7 +5,7 @@
 import {themes as prismThemes} from 'prism-react-renderer';
 
 // ---- Things to change before launch -------------------------------------
-const SITE_NAME = 'AI Testing Concepts';
+const SITE_NAME = 'Evals Handbook';
 const SITE_URL = 'https://evals-handbook.pages.dev'; // Cloudflare Pages URL; replace with a custom domain if you add one
 
 // Community links. Leave a value empty ('') and every button/link that uses it stays hidden

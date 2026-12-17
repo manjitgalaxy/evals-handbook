@@ -22,7 +22,7 @@ export default function Community() {
   const conduct = file('CODE_OF_CONDUCT.md');
 
   return (
-    <Layout title="Community" description="Join the AI Testing Concepts community on Discord and help improve the course on GitHub.">
+    <Layout title="Community" description="Join the Evals Handbook community on Discord and help improve the course on GitHub.">
       <header className={styles.header}>
         <div className="container">
           <Heading as="h1">Learn together, build it together</Heading>
