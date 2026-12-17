@@ -8,7 +8,7 @@ Short, one-concept-per-page lessons in the style of w3schools: evals, benchmarks
 
 **Website:** [evals-handbook.pages.dev](https://evals-handbook.pages.dev) · **Repository:** [github.com/manjitgalaxy/evals-handbook](https://github.com/manjitgalaxy/evals-handbook)
 
-<!-- Add once the server exists: [Discord](https://discord.gg/...) -->
+**Community:** [Join the Discord server](https://discord.gg/fWUmwDQy9)
 
 ---
 
