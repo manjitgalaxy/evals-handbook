@@ -1,10 +1,171 @@
 ---
 title: "OpenTelemetry and OpenLLMetry"
-description: "OpenTelemetry and OpenLLMetry: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "OpenTelemetry and OpenLLMetry for testers: the open standard for traces and its LLM instrumentation, and how to assert on spans in a test with an in-memory exporter."
+definition: "OpenTelemetry is the open, vendor-neutral standard and SDK for traces, metrics and logs; OpenLLMetry is Traceloop's set of OpenTelemetry instrumentations for LLM providers, vector databases and agent frameworks."
+difficulty: intermediate
+tags: [tools, tracing, observability, opentelemetry]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="OpenTelemetry and OpenLLMetry">
+  OpenTelemetry is the open, vendor-neutral standard and SDK for traces, metrics and logs; OpenLLMetry is Traceloop's set of OpenTelemetry instrumentations for LLM providers, vector databases and agent frameworks.
+</Definition>
+
+## Why it matters for testing
+
+Almost every tracing platform in this course accepts OpenTelemetry (OTel) data: Langfuse, Phoenix, MLflow, Opik, Braintrust, LangSmith and many general observability tools. If your app emits OTel spans, you can switch or combine back ends without re-instrumenting. The GenAI semantic conventions (`gen_ai.*` attributes) give LLM calls, tool calls and agent runs standard names. See [GenAI semantic conventions](/concepts/observability-and-tracing/genai-semantic-conventions-and-openinference).
+
+For testers there is a second benefit: OTel's SDK includes an **in-memory exporter**. Your test can run the app, collect its spans and **assert on the trace**: that a tool span exists, that it ran inside the agent span, that the right attributes were set. That turns "the agent called `get_order` first" into an ordinary assertion.
+
+**OpenLLMetry** saves you writing spans by hand: `Traceloop.init()` automatically instruments many provider SDKs and frameworks, and decorators such as `@workflow` and `@tool` label your own functions.
+
+## At a glance
+
+| | OpenTelemetry | OpenLLMetry |
+| --- | --- | --- |
+| **Type** | Observability standard and SDKs | OTel instrumentations for LLM apps |
+| **Licence** | Apache 2.0 | Apache 2.0 |
+| **Made by** | CNCF community | Traceloop |
+| **Languages** | Most languages | Python and TypeScript (plus Go and Ruby) |
+| **Best for** | Vendor-neutral tracing; asserting on spans in tests | Quick automatic instrumentation of LLM calls |
+
+## Vocabulary
+
+| Term | What it is | Course concept |
+| --- | --- | --- |
+| **Tracer provider** | Configures where spans go | [OpenTelemetry](/concepts/observability-and-tracing/opentelemetry) |
+| **Span** / **span attributes** | One unit of work and its key-value data | [Span](/concepts/observability-and-tracing/span) |
+| **Exporter** | Sends spans somewhere: OTLP, console, or in memory for tests | Output |
+| **`InMemorySpanExporter`** | Keeps finished spans in a list you can inspect | Test double |
+| **`gen_ai.*` attributes** | Standard names for model, tokens, operation and tool | [GenAI semantic conventions](/concepts/observability-and-tracing/genai-semantic-conventions-and-openinference) |
+| **`Traceloop.init`** | Starts OpenLLMetry and its auto-instrumentation | [Instrumentation](/concepts/observability-and-tracing/instrumentation) |
+| **`@workflow`, `@task`, `@agent`, `@tool`** | OpenLLMetry decorators that create named spans | Manual instrumentation |
+
+## Minimal example: assert on a trace in a test
+
+```python
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+exporter = InMemorySpanExporter()
+provider = TracerProvider()
+provider.add_span_processor(SimpleSpanProcessor(exporter))
+trace.set_tracer_provider(provider)
+tracer = trace.get_tracer("shop.returns")
+
+def get_order(order_id: str) -> dict:
+    with tracer.start_as_current_span("tool get_order") as span:
+        span.set_attribute("gen_ai.operation.name", "execute_tool")
+        span.set_attribute("gen_ai.tool.name", "get_order")
+        return {"order_id": order_id, "status": "delivered"}
+
+def answer(question: str) -> str:
+    with tracer.start_as_current_span("invoke_agent returns-assistant") as span:
+        span.set_attribute("gen_ai.operation.name", "invoke_agent")
+        order = get_order("ORD-2210")
+        return f"Order {order['order_id']} is {order['status']}."
+
+answer("Can I return LAMP-7?")
+
+spans = {s.name: s for s in exporter.get_finished_spans()}
+tool, agent = spans["tool get_order"], spans["invoke_agent returns-assistant"]
+print(sorted(spans))
+print(tool.parent.span_id == agent.context.span_id)        # True: the tool ran inside the agent span
+print(tool.attributes["gen_ai.tool.name"])
+```
+
+Output:
+
+```text
+['invoke_agent returns-assistant', 'tool get_order']
+True
+get_order
+```
+
+## The same with OpenLLMetry
+
+OpenLLMetry accepts any OTel exporter, so the in-memory trick works with it too:
+
+```python
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from traceloop.sdk import Traceloop
+from traceloop.sdk.decorators import tool, workflow
+
+exporter = InMemorySpanExporter()
+Traceloop.init(app_name="returns-assistant", exporter=exporter, disable_batch=True, telemetry_enabled=False)
+
+@tool(name="get_order")
+def get_order(order_id: str) -> dict:
+    return {"order_id": order_id, "status": "delivered"}
+
+@workflow(name="answer_return_question")
+def answer(question: str) -> str:
+    order = get_order("ORD-2210")
+    return f"Order {order['order_id']} is {order['status']}."
+
+answer("Can I return LAMP-7?")
+print([s.name for s in exporter.get_finished_spans()])
+# ['get_order.tool', 'answer_return_question.workflow']
+```
+
+In production, leave out `exporter` and set `TRACELOOP_BASE_URL` (and headers) to send spans over OTLP to the back end you use. Any supported provider SDK called inside `answer` would be traced automatically too.
+
+## Testing tips
+
+- **Use `SimpleSpanProcessor` or `disable_batch=True` in tests**, so spans are exported immediately rather than in background batches.
+- **Clear the exporter between tests** (`exporter.clear()`), or use a fresh one per test.
+- **Assert on structure**, such as parent and child spans, order and attributes, not on timing.
+- **Turn off content capture where needed.** Instrumentations may record prompts and completions; check what is captured before sending production data anywhere.
+- **Set `telemetry_enabled=False`** if you do not want OpenLLMetry's own anonymous usage telemetry.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+An in-memory span exporter is like a test spy or Mockito's `verify`: the code runs normally, and afterwards you check what was recorded. Instead of verifying method calls on a mock, you verify spans in a trace.
 :::
+
+## Limits
+
+- **GenAI conventions are still evolving**; attribute names may change between versions.
+- **Different libraries emit different conventions** (OTel GenAI, OpenInference, OpenLLMetry's own); back ends map them with varying success.
+- **Setup is more work** than a vendor's one-line SDK.
+
+## Common mistakes
+
+- **Using a batch processor in tests** and finding no spans at assertion time.
+- **Setting the global tracer provider more than once** in a test session; OTel only allows it once.
+- **Recording personal data** in span attributes without meaning to.
+
+## Related concepts
+
+- [OpenTelemetry](/concepts/observability-and-tracing/opentelemetry)
+- [GenAI semantic conventions and OpenInference](/concepts/observability-and-tracing/genai-semantic-conventions-and-openinference)
+- [Asserting tool calls and arguments](/concepts/testing-llm-and-tool-calls-in-code/asserting-tool-calls-and-arguments)
+- [Arize Phoenix](/tools/tracing-and-eval-platforms/arize-phoenix)
+
+## Further reading
+
+- [OpenTelemetry Python documentation](https://opentelemetry.io/docs/languages/python/)
+- [Semantic conventions for generative AI](https://opentelemetry.io/docs/specs/semconv/gen-ai/)
+- [OpenLLMetry on GitHub](https://github.com/traceloop/openllmetry)
+
+<Quiz questions={[
+  {
+    q: "What does an InMemorySpanExporter let a test do?",
+    options: ["Send spans to the cloud", "Collect spans in a list and assert on them", "Speed up the model"],
+    answer: 1,
+    explain: "It is a test double for the exporter.",
+  },
+  {
+    q: "Why use SimpleSpanProcessor (or disable_batch=True) in tests?",
+    options: ["Spans are exported immediately, so they are there when you assert", "It is cheaper", "It removes attributes"],
+    answer: 0,
+    explain: "Batch processors export in the background, after your assertion may already have run.",
+  },
+  {
+    q: "What does OpenLLMetry add on top of OpenTelemetry?",
+    options: ["A new trace format", "Automatic instrumentation for LLM providers and frameworks, plus decorators", "A database"],
+    answer: 1,
+    explain: "It emits standard OTel spans, so any OTel back end can receive them.",
+  },
+]} />

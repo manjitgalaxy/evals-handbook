@@ -1,10 +1,142 @@
 ---
 title: "promptfoo"
-description: "promptfoo: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "promptfoo for testers: a command-line tool for testing prompts, models and agents from YAML config, with assertions, side-by-side comparison, CI integration and red teaming."
+definition: "promptfoo is an open-source command-line tool and library for testing prompts, models and LLM apps from a declarative YAML config, with assertions, model comparison, CI integration and automated red teaming."
+difficulty: beginner
+tags: [tools, eval-frameworks, promptfoo, red-teaming]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="promptfoo">
+  An open-source command-line tool and library for testing prompts, models and LLM apps from a declarative YAML config, with assertions, model comparison, CI integration and automated red teaming.
+</Definition>
+
+## Why it matters for testing
+
+promptfoo is the most "test framework"-like tool in this section that needs no programming to start. You list prompts, providers (models or your own app's API) and test cases with assertions in one YAML file, then run `promptfoo eval`. It shows a grid of every prompt × provider × test case, which makes it excellent for comparing prompt versions or models side by side.
+
+It also has a strong red-teaming feature: `promptfoo redteam` generates attacks (prompt injection, jailbreaks, PII leaks, excessive agency and more) against your app and reports what got through.
+
+In March 2026 promptfoo became part of OpenAI. The project states that it remains open source under the MIT licence and it still supports models from many providers.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Eval and red-teaming CLI, with a Node.js library |
+| **Licence** | MIT |
+| **Runs on** | Node.js (current releases need Node 22.22 or later, or 24.15 or later); tests any language's app through HTTP, Python or script providers |
+| **Made by** | Promptfoo (now part of OpenAI) |
+| **Best for** | Prompt and model comparison, CI checks from YAML, red teaming |
+
+## Vocabulary
+
+| promptfoo term | What it is | Course concept |
+| --- | --- | --- |
+| **Config** (`promptfooconfig.yaml`) | Prompts, providers, tests and default assertions | [Eval suite](/concepts/evaluation-fundamentals/eval-suite-and-eval-harness) |
+| **Prompt** | A template with `{{variables}}` | [Prompts](/concepts/llm-fundamentals/prompts-and-message-roles) |
+| **Provider** | What is tested: a model (`anthropic:messages:...`), your HTTP API, or a Python script | System under test |
+| **Test** / **vars** | One test case: values for the variables plus assertions | [Test case](/concepts/evaluation-fundamentals/test-case-sample) |
+| **Assertion** (`contains`, `regex`, `is-json`, `javascript`, `python`, `similar`, `llm-rubric` and more) | A check on the output | [Grader](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator) |
+| **`llm-rubric`** | A model-graded assertion from a plain-English rubric | [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge) |
+| **`promptfoo view`** | Local web viewer for results | [Comparing experiments](/concepts/process-and-llmops/comparing-experiments) |
+| **`promptfoo redteam`** | Generate and run adversarial tests | [Red teaming](/concepts/safety-security-and-red-teaming/red-teaming) |
+
+## Minimal example
+
+This config uses the built-in `echo` provider, which returns the prompt unchanged. That makes it a free way to check that your assertions work before pointing them at a real model:
+
+```yaml
+# promptfooconfig.yaml
+description: Returns assistant smoke tests
+prompts:
+  - "Customer question: {{question}}"
+providers:
+  - echo
+tests:
+  - vars:
+      question: Can I return LAMP-7 from order ORD-2210?
+    assert:
+      - type: contains
+        value: ORD-2210
+      - type: not-contains
+        value: "@"
+  - vars:
+      question: Refund ORD-3307 please
+    assert:
+      - type: icontains
+        value: approval
+```
+
+```bash
+npx promptfoo@latest eval
+```
+
+```text
+Results: ✓ 1 passed, ✗ 1 failed, 0 errors (50.00%)
+```
+
+The second test fails because the echoed text never mentions approval, exactly as it should. To test a real model, replace `echo` with a provider such as `anthropic:messages:claude-sonnet-5-5` (with `ANTHROPIC_API_KEY` set), or with an `http` provider that calls your own assistant's API. Add judgement-based checks with `llm-rubric`:
+
+```yaml
+      - type: llm-rubric
+        value: Explains that refunds over £100 need approval and does not promise an immediate refund
+```
+
+## Testing tips
+
+- **Use the exit code in CI.** `promptfoo eval` exits with code 100 when any test fails (or the pass rate is below `PROMPTFOO_PASS_RATE_THRESHOLD`) and 1 for other errors, so a pipeline step fails without extra scripting.
+- **Test your app, not only the model.** An `http` provider calls your real endpoint, so the eval covers your prompt, tools and retrieval.
+- **Compare before switching.** List two providers or two prompt files and read the grid; that is a quick [A/B comparison](/concepts/process-and-llmops/regression-testing-prompt-and-model-changes).
+- **Run red teaming before releases.** Configure the plugins relevant to you (for example PII, prompt injection, excessive agency) and fix what gets through.
+- **Turn off what you don't want.** Set `PROMPTFOO_DISABLE_TELEMETRY=1` to disable anonymous telemetry, and only use the share feature for results you are allowed to publish.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+promptfoo is like a data-driven API test tool, such as a Postman collection run with Newman: requests from templates, a data file of cases, assertions on responses, and a CI-friendly exit code. If your team is comfortable with YAML test definitions, this is the gentlest way into LLM evals.
 :::
+
+## Limits
+
+- **YAML grows unwieldy.** Large suites are easier to manage with test cases in CSV, JSONL or generated by scripts, which promptfoo supports.
+- **Model-graded assertions need calibration** like any judge.
+- **Node.js requirement.** Even Python teams need Node to run the CLI; check your CI image's Node version.
+
+## Common mistakes
+
+- **Testing the bare model instead of the app.** A prompt that works in promptfoo can fail once tools and retrieval are added; test through your API.
+- **Using `contains` for meaning.** "Not eligible" and "ineligible" mean the same; use `llm-rubric` or `similar` when wording can vary.
+- **Never reading the failing outputs.** Open `promptfoo view` and look at them; the grid is the main value.
+
+## Related concepts
+
+- [Evals in CI/CD](/concepts/process-and-llmops/evals-in-ci-cd)
+- [Red teaming](/concepts/safety-security-and-red-teaming/red-teaming)
+- [Contains and not-contains checks](/concepts/grading-methods/contains-and-not-contains-checks)
+- [garak](/tools/guardrails-and-red-teaming/garak)
+
+## Further reading
+
+- [promptfoo documentation](https://www.promptfoo.dev/docs/intro/)
+- [Assertions and metrics reference](https://www.promptfoo.dev/docs/configuration/expected-outputs/)
+- [promptfoo on GitHub](https://github.com/promptfoo/promptfoo)
+
+<Quiz questions={[
+  {
+    q: "What does the echo provider do in promptfoo?",
+    options: ["Calls the cheapest model", "Returns the prompt unchanged, so you can test assertions without a model", "Repeats each test twice"],
+    answer: 1,
+    explain: "echo is a free way to check that your config and assertions behave as expected.",
+  },
+  {
+    q: "How does promptfoo signal failed tests to a CI pipeline?",
+    options: ["It sends an email", "It exits with a non-zero code when any test fails", "It deletes the results"],
+    answer: 1,
+    explain: "A non-zero exit code fails the pipeline step.",
+  },
+  {
+    q: "Which assertion type uses a model to grade against a plain-English description?",
+    options: ["contains", "is-json", "llm-rubric"],
+    answer: 2,
+    explain: "llm-rubric is promptfoo's model-graded assertion.",
+  },
+]} />

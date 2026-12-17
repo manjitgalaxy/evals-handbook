@@ -1,10 +1,132 @@
 ---
 title: "W&B Weave"
-description: "W&B Weave: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "W&B Weave for testers: Weights & Biases' toolkit for tracing and evaluating LLM apps with ops, models, datasets, scorers and evaluations, with an evaluation you can run offline."
+definition: "W&B Weave is Weights & Biases' toolkit for tracing and evaluating LLM applications, in which decorated functions (ops) are traced automatically and evaluations run a model over a dataset with scorers."
+difficulty: intermediate
+tags: [tools, tracing, evals, weave]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="W&B Weave">
+  Weights &amp; Biases' toolkit for tracing and evaluating LLM applications, in which decorated functions (ops) are traced automatically and evaluations run a model over a dataset with scorers.
+</Definition>
+
+## Why it matters for testing
+
+Weave's model is simple: decorate functions with `@weave.op` and every call is recorded with its inputs, outputs, timing and nested calls. Evaluations reuse the same idea: a `weave.Evaluation` runs your function over a dataset with scorer functions and records every call, so you can drill from a low score straight into the trace that produced it.
+
+Teams already using Weights & Biases for machine-learning experiments often pick Weave because results land in the same workspace.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Tracing and evaluation toolkit, backed by the W&B platform |
+| **Licence** | SDK Apache 2.0; the W&B platform is a commercial service |
+| **Hosting** | W&B cloud; dedicated or self-managed W&B deployments for enterprises |
+| **SDKs** | Python and TypeScript; automatic tracing for many provider SDKs |
+| **Made by** | Weights & Biases (part of CoreWeave) |
+| **Best for** | Teams already on W&B; quick tracing with one decorator; evaluation comparisons |
+
+## Vocabulary
+
+| Weave term | What it is | Course concept |
+| --- | --- | --- |
+| **Op** (`@weave.op`) | A traced function; each call is recorded | [Span](/concepts/observability-and-tracing/span) |
+| **Call** / **trace** | One recorded op call and its nested calls | [Trace](/concepts/observability-and-tracing/trace) |
+| **`weave.Model`** | A class bundling a prompt, settings and a `predict` op, versioned together | System under test |
+| **Dataset** | Versioned rows of test data | [Dataset](/concepts/evaluation-fundamentals/dataset) |
+| **Scorer** | Op or class that grades `output` against dataset columns | [Grader](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator) |
+| **Evaluation** | Dataset + scorers, run against a model; supports `trials` | [Experiment](/concepts/evaluation-fundamentals/experiment) |
+| **Feedback** | Reactions, notes and labels on calls | [Feedback and annotations](/concepts/observability-and-tracing/feedback-and-annotations-on-traces) |
+
+## Minimal example
+
+Scorers receive the model's result as `output`, plus any dataset columns they name (here `expected`). Dataset columns are also matched by name to the function's parameters (here `text`):
+
+```python
+import asyncio
+import weave
+
+weave.init("shop-team/returns-assistant")   # needs a W&B account; see the note below
+
+@weave.op
+def classify_ticket(text: str) -> str:
+    return "returns" if "return" in text.lower() else "delivery"
+
+@weave.op
+def exact_label(expected: str, output: str) -> dict:
+    return {"correct": output == expected}
+
+evaluation = weave.Evaluation(
+    dataset=[
+        {"text": "I want to return LAMP-7", "expected": "returns"},
+        {"text": "Where is my parcel ORD-1042?", "expected": "delivery"},
+        {"text": "Refund for a broken lamp please", "expected": "returns"},
+    ],
+    scorers=[exact_label],
+)
+print(asyncio.run(evaluation.evaluate(classify_ticket)))
+```
+
+Output (latency will differ):
+
+```text
+{'exact_label': {'correct': {'true_count': 2, 'true_fraction': 0.6666666666666666}}, 'model_latency': {'mean': 0.0003}}
+```
+
+To try this without an account, remove the `weave.init` line and set the environment variable `WEAVE_DISABLED=true`; the evaluation still runs and prints its summary, but nothing is logged.
+
+## Testing tips
+
+- **Wrap your app's entry point in a `weave.Model`.** The prompt and settings are versioned with each evaluation, so you can tell which version produced which scores.
+- **Use `trials`** in `weave.Evaluation` to repeat each row and measure variation.
+- **Name scorer parameters after dataset columns.** A mismatch means the scorer does not get the value it needs.
+- **Use `output`, not `model_output`.** Older examples use `model_output`, which is deprecated.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+`@weave.op` is like adding a logging aspect (AOP) around a method: every call is recorded without changing the method's body. The evaluation is a parameterised test whose results are stored and compared for you.
 :::
+
+## Limits
+
+- **Logging needs the W&B platform**, which is commercial; check data residency for your traces.
+- **Python-first evaluation features.** TypeScript support exists but has fewer features.
+
+## Common mistakes
+
+- **Mismatched names** between dataset columns, function parameters and scorer parameters.
+- **Comparing evaluations of unversioned code.** Use `weave.Model` so prompts and settings are recorded.
+
+## Related concepts
+
+- [Braintrust](/tools/tracing-and-eval-platforms/braintrust)
+- [MLflow](/tools/tracing-and-eval-platforms/mlflow)
+- [Experiment](/concepts/evaluation-fundamentals/experiment)
+- [Instrumentation](/concepts/observability-and-tracing/instrumentation)
+
+## Further reading
+
+- [W&B Weave documentation](https://docs.wandb.ai/weave)
+- [Weave on GitHub](https://github.com/wandb/weave)
+
+<Quiz questions={[
+  {
+    q: "What does decorating a function with @weave.op do?",
+    options: ["Makes it faster", "Records every call with inputs, outputs and nested calls", "Turns it into a model"],
+    answer: 1,
+    explain: "Ops are traced automatically.",
+  },
+  {
+    q: "How does a Weave scorer get the expected answer from the dataset?",
+    options: ["By naming a parameter after the dataset column, such as expected", "From a global variable", "It cannot"],
+    answer: 0,
+    explain: "Scorer parameters are matched to dataset columns by name; the model's result arrives as output.",
+  },
+  {
+    q: "Why wrap your app in a weave.Model?",
+    options: ["It is required for tracing", "So prompts and settings are versioned with each evaluation", "To use a GPU"],
+    answer: 1,
+    explain: "Versioned models let you link scores to the exact configuration that produced them.",
+  },
+]} />

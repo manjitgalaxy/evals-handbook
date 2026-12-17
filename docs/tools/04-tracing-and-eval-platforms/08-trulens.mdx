@@ -1,10 +1,127 @@
 ---
 title: "TruLens"
-description: "TruLens: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "TruLens for testers: the open-source library for evaluating and tracing LLM apps with feedback functions, best known for the RAG triad of context relevance, groundedness and answer relevance."
+definition: "TruLens is an open-source Python library for evaluating and tracing LLM applications with feedback functions, best known for the RAG triad: context relevance, groundedness and answer relevance."
+difficulty: intermediate
+tags: [tools, evals, tracing, rag, trulens]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="TruLens">
+  An open-source Python library for evaluating and tracing LLM applications with feedback functions, best known for the RAG triad: context relevance, groundedness and answer relevance.
+</Definition>
+
+## Why it matters for testing
+
+TruLens gave RAG testing a memorable checklist, the **RAG triad**. For each answer, check three links in the chain:
+
+```mermaid
+flowchart LR
+  Q["Question"] -- "Context relevance:<br/>did retrieval find relevant text?" --> C["Retrieved context"]
+  C -- "Groundedness:<br/>is the answer supported by it?" --> A["Answer"]
+  A -- "Answer relevance:<br/>does it address the question?" --> Q
+```
+
+If all three pass, the answer is unlikely to be a hallucination. If one fails, you know which stage to fix. TruLens computes each one with a **feedback function**, usually an LLM judge, and records them against traces of your app in a local database with a dashboard.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Evaluation and tracing library with a local dashboard |
+| **Licence** | MIT |
+| **Hosting** | Local by default (SQLite); other databases and Snowflake supported |
+| **Language** | Python; OpenTelemetry-based tracing |
+| **Made by** | Originally TruEra; now maintained by Snowflake |
+| **Best for** | RAG evaluation with the RAG triad; local experiment tracking |
+
+## Vocabulary
+
+| TruLens term | What it is | Course concept |
+| --- | --- | --- |
+| **Feedback function** | A scorer, usually an LLM judge from a provider, applied to inputs, outputs or context | [Grader](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator) |
+| **Provider** | The model backend for feedback functions (OpenAI, LiteLLM, Bedrock, Cortex and others), installed as separate packages | Judge model |
+| **Context relevance** | Is each retrieved chunk relevant to the question? | [Context relevance](/concepts/metrics-catalog/context-relevance-and-noise-sensitivity) |
+| **Groundedness** | Are the answer's claims supported by the context? | [Faithfulness](/concepts/metrics-catalog/faithfulness) |
+| **Answer relevance** | Does the answer address the question? | [Answer relevancy](/concepts/metrics-catalog/answer-relevancy) |
+| **`TruSession`** | Connects to the database that stores records and results | Results store |
+| **App wrapper** (`TruApp`, plus framework-specific ones) | Records each call to your app with its feedback | [Instrumentation](/concepts/observability-and-tracing/instrumentation) |
+| **Record** | One recorded call of your app | [Trace](/concepts/observability-and-tracing/trace) |
+| **Leaderboard** | Feedback averages per app version | [Comparing experiments](/concepts/process-and-llmops/comparing-experiments) |
+
+## Minimal example
+
+This defines two of the triad's feedback functions with a judge model through LiteLLM (it needs `pip install trulens trulens-providers-litellm` and `ANTHROPIC_API_KEY`):
+
+```python
+from trulens.core import Feedback, TruSession
+from trulens.providers.litellm import LiteLLM
+
+session = TruSession()                       # local SQLite database by default
+judge = LiteLLM(model_engine="anthropic/claude-haiku-5-5")
+
+answer_relevance = Feedback(judge.relevance_with_cot_reasons, name="Answer relevance").on_input_output()
+
+score, reasons = judge.groundedness_measure_with_cot_reasons(
+    source="Returns are accepted within 30 days of delivery.",
+    statement="You can return the lamp within 30 days, and refunds are instant.",
+)
+print(score)   # expect below 1.0 (scores are scaled 0 to 1): "refunds are instant" is not in the source
+```
+
+Calling a feedback method directly, as here, is a good way to check a judge on hand-made examples before you trust it. In an app, you wrap your pipeline with `TruApp` (or the LangChain or LlamaIndex wrapper), mark retrieval and generation steps with the `@instrument` decorator, and attach feedback functions; every call is then scored and stored, and `session.get_leaderboard()` compares versions.
+
+## Testing tips
+
+- **Report the triad separately.** A single combined score hides which stage failed.
+- **Use the reasons.** The `_with_cot_reasons` variants return the judge's explanation; read them during error analysis.
+- **Version your app IDs** (for example `returns-rag-v2`) so the leaderboard compares like with like.
+- **Check providers are installed.** Judge providers are separate packages.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+The RAG triad is like testing a three-tier app tier by tier: database query (retrieval), business logic (grounded generation) and API response (relevance to the request). A failure in one tier points you to where to look.
 :::
+
+## Limits
+
+- **Feedback functions are LLM judges** with cost, variability and biases.
+- **Wrapping apps takes some setup**, especially with custom code.
+- **API changes across major versions.** TruLens 1.x and 2.x reorganised packages and moved to OpenTelemetry; older examples may not work.
+
+## Common mistakes
+
+- **Trusting groundedness alone.** A grounded answer from irrelevant context can still be wrong; check context relevance too.
+- **Following pre-1.0 tutorials** that import from `trulens_eval`.
+
+## Related concepts
+
+- [RAGAS](/tools/eval-frameworks/ragas)
+- [Faithfulness](/concepts/metrics-catalog/faithfulness)
+- [Testing a RAG chatbot](/concepts/case-studies/testing-a-rag-chatbot)
+- [Where RAG fails](/concepts/rag/where-rag-fails)
+
+## Further reading
+
+- [TruLens documentation](https://www.trulens.org/)
+- [TruLens on GitHub](https://github.com/truera/trulens)
+
+<Quiz questions={[
+  {
+    q: "What are the three checks in the RAG triad?",
+    options: ["Latency, cost, tokens", "Context relevance, groundedness, answer relevance", "Precision, recall, F1"],
+    answer: 1,
+    explain: "Each checks one link between question, context and answer.",
+  },
+  {
+    q: "An answer is fully grounded but the retrieved context was irrelevant. Which triad check catches this?",
+    options: ["Groundedness", "Context relevance", "None of them"],
+    answer: 1,
+    explain: "Context relevance checks whether retrieval found text relevant to the question.",
+  },
+  {
+    q: "Where does TruLens store results by default?",
+    options: ["A local SQLite database", "Only in the cloud", "Nowhere"],
+    answer: 0,
+    explain: "TruSession uses a local SQLite database unless configured otherwise.",
+  },
+]} />

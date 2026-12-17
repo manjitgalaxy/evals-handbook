@@ -1,10 +1,141 @@
 ---
 title: "Instructor"
-description: "Instructor: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "Instructor for testers: the library that gets structured output from LLMs as validated Pydantic objects, with automatic re-asking on validation errors, and an example that runs offline."
+definition: "Instructor is an open-source library that returns LLM output as validated Pydantic objects, sending validation errors back to the model and retrying until the output is valid or the retry limit is reached."
+difficulty: intermediate
+tags: [tools, structured-output, validation, python, instructor]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Instructor">
+  An open-source library that returns LLM output as validated Pydantic objects, sending validation errors back to the model and retrying until the output is valid or the retry limit is reached.
+</Definition>
+
+## Why it matters for testing
+
+Instructor wraps a model client so that instead of text you ask for a **`response_model`**, a [Pydantic](/tools/supporting-libraries/pydantic) class. It handles the provider's tool or JSON mode, parses the reply, validates it, and if validation fails it sends the error back to the model and asks again, up to `max_retries`.
+
+For testers this changes what can fail. Malformed output is retried away most of the time, so the failures you see are either **retry exhaustion** (the model could not produce valid output) or **valid but wrong** output. Both need tests. Retries also add cost and latency, which you should measure rather than ignore.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Structured-output library |
+| **Licence** | MIT |
+| **Languages** | Python (also TypeScript, Go, Ruby and other ports) |
+| **Providers** | Many, through `instructor.from_provider("provider/model")` or by wrapping a client (Anthropic, OpenAI, LiteLLM and others) |
+| **Best for** | Extraction and classification with validated output; retrying on validation errors |
+
+## Vocabulary
+
+| Instructor term | What it is | Course concept |
+| --- | --- | --- |
+| **`response_model`** | The Pydantic class the output must match | [Structured output](/concepts/llm-fundamentals/structured-output-and-json-mode) |
+| **`max_retries`** | How many times to re-ask after a validation error | [Retries and backoff](/concepts/testing-llm-and-tool-calls-in-code/retries-and-backoff) |
+| **Mode** (`TOOLS`, `JSON`, `MD_JSON` and others) | How structured output is requested from the provider | Protocol |
+| **Validators** | Pydantic rules, including LLM-based ones, that trigger re-asking | [JSON Schema and Pydantic validation](/concepts/grading-methods/json-schema-and-pydantic-validation) |
+| **`InstructorRetryException`** | Raised when retries run out; records the number of attempts | Test failure |
+
+## Minimal example: offline, using LiteLLM's mock responses
+
+```python
+from typing import Literal
+
+import instructor
+from instructor.core.exceptions import InstructorRetryException
+import litellm
+from pydantic import BaseModel, Field
+
+class ReturnDecision(BaseModel):
+    order_id: str = Field(pattern=r"^ORD-\d{4}$")
+    eligible: bool
+    reason: Literal["within_policy", "outside_window", "final_sale"]
+
+client = instructor.from_litellm(litellm.completion, mode=instructor.Mode.JSON)
+messages = [{"role": "user", "content": "Can I return LAMP-7 from order ORD-2210?"}]
+
+decision = client.chat.completions.create(
+    model="anthropic/claude-haiku-5-5",
+    messages=messages,
+    response_model=ReturnDecision,
+    mock_response='{"order_id": "ORD-2210", "eligible": true, "reason": "within_policy"}',
+)
+print(decision)
+
+try:
+    client.chat.completions.create(
+        model="anthropic/claude-haiku-5-5",
+        messages=messages,
+        response_model=ReturnDecision,
+        max_retries=2,
+        mock_response='{"order_id": "ORD-2210", "eligible": true, "reason": "customer asked nicely"}',
+    )
+except InstructorRetryException as e:
+    print(type(e).__name__, e.n_attempts)
+```
+
+Output:
+
+```text
+order_id='ORD-2210' eligible=True reason='within_policy'
+InstructorRetryException 3
+```
+
+`mock_response` is a [LiteLLM](/tools/supporting-libraries/litellm) feature that returns fixed text without calling the provider, which is handy for testing your own code around Instructor. The second call always returns an invalid `reason`, so after the first attempt and two retries Instructor gives up. With a real model, remove `mock_response` and set `ANTHROPIC_API_KEY`; or use `instructor.from_provider("anthropic/claude-haiku-5-5")` directly.
+
+## Testing tips
+
+- **Log the number of attempts.** A rising retry rate after a prompt change is an early warning, even when final outputs are valid.
+- **Test retry exhaustion.** Your code must handle `InstructorRetryException` sensibly, for example by escalating to a human.
+- **Keep `max_retries` small** and measure the extra cost and latency.
+- **Grade correctness separately.** Instructor guarantees shape, not truth.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Instructor is like an API client with built-in response validation and automatic retry on a 4xx error, except that the "server" fixes its own response based on your error message. As with any retry logic, test the path where retries run out.
 :::
+
+## Limits
+
+- **Retries cost money and time**, and can hide a prompt that is getting worse.
+- **Valid is not correct.** A model can produce a well-formed wrong decision.
+- **Mode support varies by provider**; check the mode you use is supported.
+
+## Common mistakes
+
+- **Not catching `InstructorRetryException`**, so a bad output crashes the request.
+- **Setting a high `max_retries`** to make a flaky prompt pass.
+- **Importing the exception from the wrong module.** It lives in `instructor.core.exceptions` in current versions.
+
+## Related concepts
+
+- [Pydantic](/tools/supporting-libraries/pydantic)
+- [Structured output and JSON mode](/concepts/llm-fundamentals/structured-output-and-json-mode)
+- [Retries and backoff](/concepts/testing-llm-and-tool-calls-in-code/retries-and-backoff)
+- [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm)
+
+## Further reading
+
+- [Instructor documentation](https://python.useinstructor.com/)
+- [Instructor on GitHub](https://github.com/567-labs/instructor)
+
+<Quiz questions={[
+  {
+    q: "What does Instructor do when the model's output fails Pydantic validation?",
+    options: ["Returns the raw text", "Sends the error back to the model and asks again, up to max_retries", "Ignores the error"],
+    answer: 1,
+    explain: "Re-asking with the validation error is Instructor's core feature.",
+  },
+  {
+    q: "With max_retries=2, how many attempts were made before InstructorRetryException in the example?",
+    options: ["2", "3", "1"],
+    answer: 1,
+    explain: "The first attempt plus two retries.",
+  },
+  {
+    q: "Why log the number of attempts per call?",
+    options: ["A rising retry rate is an early warning of a worsening prompt or model", "It is required", "To reduce tokens"],
+    answer: 0,
+    explain: "Retries can hide degradation while still producing valid output.",
+  },
+]} />

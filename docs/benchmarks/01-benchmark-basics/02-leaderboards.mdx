@@ -1,10 +1,114 @@
 ---
 title: "Leaderboards"
-description: "Leaderboards: a lesson in AI Benchmarks. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "How AI leaderboards rank models, the difference between static-benchmark and human-vote leaderboards, and how to read one without being misled."
+definition: "A leaderboard is a public ranking of models on one or more benchmarks, kept up to date as new models are submitted or tested."
+difficulty: beginner
+tags: [benchmarks, leaderboards]
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Leaderboard">
+  A public ranking of models on one or more benchmarks, kept up to date as new models are submitted or tested.
+</Definition>
+
+## Why it matters for testing
+
+Leaderboards are where most people meet benchmarks. A product manager sees a model at the top of a chart and asks why you are not using it. Knowing how each kind of leaderboard is built lets you answer with facts: what was measured, who measured it, and how much the gap between first and fifth place really means.
+
+Leaderboards also show, at a glance, the trade-offs you test for in your own system: quality against price, speed and context length.
+
+## Kinds of leaderboard
+
+| Kind | How the ranking is made | Examples |
+| --- | --- | --- |
+| **Static benchmark** | Run every model on the same fixed tasks and grade them automatically | SWE-bench leaderboard, BFCL, MTEB |
+| **Aggregate index** | Combine several benchmarks into one score, often with price and speed | Artificial Analysis, Vellum, independent evaluation sites |
+| **Human preference (arena)** | Real users compare two anonymous answers; votes become ratings | LMArena (formerly Chatbot Arena) |
+| **Private or held-out** | Test set kept secret to limit contamination | Scale AI SEAL leaderboards, ARC Prize private set |
+
+Hugging Face's Open LLM Leaderboard, which ranked open-weight models on a fixed set of benchmarks, was one of the best-known static leaderboards until it was retired in 2025. Its history is a good lesson in saturation: it changed its benchmark set in 2024 because models had outgrown the original one.
+
+## How arena ratings work
+
+An arena shows a user two answers from anonymous models. The user picks the better one, or a tie. Thousands of such votes are fitted with a Bradley–Terry model (closely related to Elo, the chess rating system) to give each model a rating.
+
+The gap between two ratings converts to an expected win rate:
+
+```python
+def expected_win_rate(rating_a: float, rating_b: float) -> float:
+    """Chance that A's answer is preferred to B's, under the Elo formula."""
+    return 1 / (1 + 10 ** ((rating_b - rating_a) / 400))
+
+print(round(expected_win_rate(1300, 1250), 2))  # 0.57
+print(round(expected_win_rate(1300, 1200), 2))  # 0.64
+print(round(expected_win_rate(1300, 1100), 2))  # 0.76
+```
+
+A 50-point lead means users prefer the leader in about 57% of head-to-head votes, not that it is "much better". Arenas publish confidence intervals for each rating; models whose intervals overlap are effectively tied. The concepts lesson [Preference tests, Elo and arenas](/concepts/grading-methods/preference-tests-elo-and-arenas) covers the method.
+
+## Reading a leaderboard critically
+
+```mermaid
+flowchart TD
+  A["Model tops a leaderboard"] --> B{"Which kind?"}
+  B -- "Static benchmark" --> C["Is the test set public?<br/>Contamination risk"]
+  B -- "Arena" --> D["Whose prompts?<br/>General chat, not your domain"]
+  B -- "Aggregate index" --> E["Which benchmarks,<br/>what weights?"]
+  C --> F["Check confidence intervals<br/>and settings"]
+  D --> F
+  E --> F
+  F --> G["Shortlist, then run<br/>your own evals"]
+```
+
+Specific things to check:
+
+- **Confidence intervals.** If rank 1 and rank 4 overlap, the order among them is not meaningful.
+- **Self-reported versus independently run.** Some leaderboards accept submitted results; others run every model themselves.
+- **Settings.** Was the model run with tools, extended thinking, or a custom agent scaffold?
+- **Date.** Models and versions change. Check which snapshot was tested. See [Model versions and snapshots](/concepts/llm-fundamentals/model-versions-and-snapshots).
+- **Style effects in arenas.** Longer, more formatted answers tend to win votes. LMArena publishes a "style control" view that adjusts for length and formatting.
+- **Gaming.** Vendors can test many private variants on an arena and publish only the best. Researchers raised this concern about arena leaderboards in 2025.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat a leaderboard like a vendor's performance benchmark for a database: a useful signal that someone ran under their own conditions. Before you rely on it, you would rerun the workload that matters to you. For models, that workload is your eval suite.
 :::
+
+## Common mistakes
+
+- **Reading rank as a precise order.** Look at the scores and intervals, not just the position.
+- **Using a general-chat arena to choose a model for a narrow task.** Arena prompts are mostly general questions and coding, not refund policies.
+- **Ignoring cost and latency columns.** A model two places lower may be a third of the price and fast enough for a support chat.
+- **Trusting old snapshots.** A leaderboard entry from six months ago may refer to a model version you cannot call any more.
+
+## Related concepts
+
+- [What is a benchmark?](/benchmarks/benchmark-basics/what-is-a-benchmark)
+- [Chat and preference benchmarks](/benchmarks/benchmark-families/chat-and-preference-benchmarks)
+- [Preference tests, Elo and arenas](/concepts/grading-methods/preference-tests-elo-and-arenas)
+- [Contamination and saturation](/benchmarks/benchmark-basics/contamination-and-saturation)
+
+## Further reading
+
+- Chiang et al., [Chatbot Arena: An Open Platform for Evaluating LLMs by Human Preference](https://arxiv.org/abs/2403.04132), 2024.
+- Singh et al., [The Leaderboard Illusion](https://arxiv.org/abs/2504.20879), 2025: a critique of how arena rankings can be skewed.
+- [LMArena leaderboard](https://lmarena.ai/leaderboard)
+
+<Quiz questions={[
+  {
+    q: "Model A is rated 50 points above Model B on an arena. Roughly how often do users prefer A in a head-to-head vote?",
+    options: ["About 57% of the time", "About 90% of the time", "Always"],
+    answer: 0,
+    explain: "Under the Elo formula a 50-point gap gives an expected win rate of about 0.57.",
+  },
+  {
+    q: "Ranks 1 to 4 on a leaderboard have overlapping confidence intervals. What does that mean?",
+    options: ["Rank 1 is clearly best", "The order among those four is not statistically meaningful", "The leaderboard is broken"],
+    answer: 1,
+    explain: "Overlapping intervals mean the data cannot reliably separate those models.",
+  },
+  {
+    q: "Why is a general-chat arena a weak guide for choosing a model for a returns assistant?",
+    options: ["Arena votes are fake", "Its prompts and voters do not reflect your domain, tools or policies", "Arenas only test open models"],
+    answer: 1,
+    explain: "Arena prompts are general. Your evals test the model inside your system on your tasks.",
+  },
+]} />

@@ -1,10 +1,120 @@
 ---
 title: "Retrieval and embedding benchmarks"
-description: "Retrieval and embedding benchmarks: a lesson in AI Benchmarks. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "MTEB, BEIR, MS MARCO, needle-in-a-haystack and RULER: how embedding models, retrievers and long-context models are benchmarked, and what that means for RAG testing."
+definition: "Retrieval and embedding benchmarks measure how well a model finds and ranks the right documents for a query, or uses information buried in a long context."
+difficulty: intermediate
+tags: [benchmarks, retrieval, embeddings, rag, long-context]
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Retrieval and embedding benchmarks">
+  Benchmarks that measure how well a model finds and ranks the right documents for a query, or uses information buried in a long context.
+</Definition>
+
+## Why it matters for testing
+
+When you build a RAG system, one of the first choices is the embedding model, and most teams pick it from the MTEB leaderboard. Knowing what MTEB measures, and what it does not, helps you avoid choosing a model that is top of the table but weak on your product catalogue and support articles.
+
+Long-context benchmarks matter for a related choice: whether to retrieve a few chunks or put whole documents in the prompt. A model's advertised context window and the length it can actually use reliably are often different.
+
+## Embedding and retrieval benchmarks
+
+| Benchmark | Year | What it contains | Main metric |
+| --- | --- | --- | --- |
+| **MTEB** (Massive Text Embedding Benchmark) | 2022 | Originally 58 datasets across eight task types (retrieval, classification, clustering, reranking, semantic similarity and more) in many languages; greatly expanded by MMTEB in 2025 | Per-task metrics, averaged; retrieval uses nDCG@10 |
+| **BEIR** | 2021 | 18 retrieval datasets from different domains (fact-checking, biomedical, finance, forums), used without training on them | nDCG@10 |
+| **MS MARCO** | 2016 | Real Bing search queries with passages marked relevant | MRR@10 |
+
+A key idea from BEIR is **zero-shot retrieval**: test the retriever on domains it was not trained on. Models that excelled on their training domain often did worse than simple keyword search (BM25) on new domains. Your shop data is a new domain for every off-the-shelf embedding model.
+
+## How retrieval is scored
+
+nDCG@10 rewards putting the most relevant documents near the top of the first ten results. A perfect ranking scores 1.0:
+
+```python
+from math import log2
+
+def dcg(relevances: list[int]) -> float:
+    return sum(rel / log2(rank + 2) for rank, rel in enumerate(relevances))
+
+def ndcg_at_k(relevances: list[int], k: int = 10) -> float:
+    ideal = sorted(relevances, reverse=True)
+    return dcg(relevances[:k]) / dcg(ideal[:k])
+
+# Relevance of each returned chunk, in rank order (3 = exactly answers the query)
+query_results = [0, 3, 1, 0, 2]   # best chunk came second
+print(round(ndcg_at_k(query_results), 3))            # 0.665
+print(round(ndcg_at_k([3, 2, 1, 0, 0]), 3))          # 1.0
+```
+
+The concepts lesson [Retrieval metrics: hit rate, MRR, nDCG, recall@k](/concepts/metrics-catalog/retrieval-metrics-hit-rate-mrr-ndcg-recall-at-k) explains each metric.
+
+## Long-context benchmarks
+
+| Benchmark | Year | Task | What it found |
+| --- | --- | --- | --- |
+| **Needle in a haystack** | 2023 | Hide one fact at varying depths in long filler text and ask for it | Many models missed facts in the middle of long contexts |
+| **RULER** | 2024 | Configurable tasks at many lengths: multiple needles, tracing variables, aggregation, question answering | Most models' **effective** context length was well below their advertised length |
+| **LongBench** | 2023 | Real long-document tasks: QA, summarisation, code | Performance drops as inputs grow |
+
+Simple needle tests became easy for frontier models; RULER and similar benchmarks were created because finding one fact is much easier than combining several facts spread through a long input.
+
+```mermaid
+flowchart LR
+  Q["Choosing for RAG"] --> E["Embedding model:<br/>MTEB retrieval tasks"]
+  Q --> L["Long-context model:<br/>RULER at your length"]
+  E --> Y["Then: your own queries<br/>and your own documents"]
+  L --> Y
+```
+
+## Limits
+
+- **Averages hide what matters.** MTEB's overall average mixes clustering and classification with retrieval. For RAG, look at the retrieval tasks, ideally in your language.
+- **Domain mismatch.** Public datasets rarely look like product listings, policies or support tickets.
+- **Contamination.** Some embedding models were trained on data from the benchmark datasets, which inflates their scores.
+- **Retrieval is only half of RAG.** A good retriever does not guarantee a faithful answer. See [Faithfulness](/concepts/metrics-catalog/faithfulness).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+If you have tested a search feature, you know this already: relevance is judged against a set of queries with known good results, and rank order matters. Public benchmarks are someone else's query set. Build your own small set from real customer questions, mark the right articles, and measure recall@k and nDCG on it.
 :::
+
+## Common mistakes
+
+- **Picking the top overall MTEB model for retrieval.** Sort by the retrieval score, and check model size, latency and cost.
+- **Trusting the advertised context window.** Test the length you will actually use; quality often drops well before the limit.
+- **Skipping a keyword-search baseline.** BM25 or hybrid search is sometimes as good on narrow domains. See [Hybrid search](/concepts/rag/hybrid-search).
+- **Never building your own retrieval set.** Fifty real queries with marked answers tell you more than any leaderboard.
+
+## Related concepts
+
+- [Embedding models](/concepts/rag/embedding-models)
+- [Retrieval metrics: hit rate, MRR, nDCG, recall@k](/concepts/metrics-catalog/retrieval-metrics-hit-rate-mrr-ndcg-recall-at-k)
+- [Context window](/concepts/llm-fundamentals/context-window)
+- [Testing a RAG chatbot](/concepts/case-studies/testing-a-rag-chatbot)
+
+## Further reading
+
+- Muennighoff et al., [MTEB: Massive Text Embedding Benchmark](https://arxiv.org/abs/2210.07316), 2022.
+- Thakur et al., [BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models](https://arxiv.org/abs/2104.08663), 2021.
+- Hsieh et al., [RULER: What's the Real Context Size of Your Long-Context Language Models?](https://arxiv.org/abs/2404.06654), 2024.
+- [MTEB leaderboard](https://huggingface.co/spaces/mteb/leaderboard)
+
+<Quiz questions={[
+  {
+    q: "You are choosing an embedding model for RAG. Which MTEB number should you look at first?",
+    options: ["The overall average", "The retrieval task scores, ideally in your language", "The clustering score"],
+    answer: 1,
+    explain: "The overall average mixes in tasks unrelated to retrieval.",
+  },
+  {
+    q: "What did RULER show about long-context models?",
+    options: ["They use their full advertised context perfectly", "Their effective context length is often well below the advertised length", "They cannot read numbers"],
+    answer: 1,
+    explain: "Harder tasks than a single needle revealed quality dropping well before the limit.",
+  },
+  {
+    q: "What is zero-shot retrieval in BEIR?",
+    options: ["Retrieval with no documents", "Testing a retriever on domains it was not trained on", "Retrieval without embeddings"],
+    answer: 1,
+    explain: "BEIR tests how well retrievers generalise to new domains, which is your situation with shop data.",
+  },
+]} />

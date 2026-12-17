@@ -1,10 +1,157 @@
 ---
 title: "RAGAS"
-description: "RAGAS: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "RAGAS for testers: the open-source library of RAG and agent metrics (faithfulness, context recall, tool call accuracy), how its metrics map to course concepts, and an offline example."
+definition: "RAGAS is an open-source Python library of evaluation metrics for RAG pipelines and agents, such as faithfulness, context precision and recall, and tool call accuracy, most of them computed with an LLM judge."
+difficulty: intermediate
+tags: [tools, eval-frameworks, rag, ragas]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="RAGAS">
+  An open-source Python library of evaluation metrics for RAG pipelines and agents, such as faithfulness, context precision and recall, and tool call accuracy, most of them computed with an LLM judge.
+</Definition>
+
+## Why it matters for testing
+
+RAGAS popularised the standard vocabulary for testing RAG: **faithfulness** (is the answer supported by the retrieved text?), **context precision** and **context recall** (did retrieval bring back the right text?) and **answer relevancy** (does the answer address the question?). Many other tools reuse these names. If you test a RAG chatbot you will meet them, so it helps to know how RAGAS computes them and what their numbers mean.
+
+RAGAS now also covers agents (tool call accuracy, goal accuracy, topic adherence) and simple text metrics, and it includes helpers for generating synthetic test sets.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Evaluation metrics library |
+| **Licence** | Apache 2.0 |
+| **Language** | Python |
+| **Repository** | `vibrantlabsai/ragas` on GitHub (moved from `explodinggradients/ragas`) |
+| **Judge models** | Any provider, through `llm_factory` (OpenAI, Anthropic, Google and others) |
+| **Best for** | RAG metrics, agent tool-call metrics, synthetic test set generation |
+
+## Vocabulary
+
+| RAGAS metric | Question it answers | Needs | Course concept |
+| --- | --- | --- | --- |
+| **Faithfulness** | Are the answer's claims supported by the retrieved contexts? | LLM | [Faithfulness](/concepts/metrics-catalog/faithfulness) |
+| **Answer relevancy** | Does the answer address the question? | LLM + embeddings | [Answer relevancy](/concepts/metrics-catalog/answer-relevancy) |
+| **Context precision** | Are the useful chunks ranked near the top? | LLM | [Context precision and recall](/concepts/metrics-catalog/context-precision-and-context-recall) |
+| **Context recall** | Did retrieval find everything needed for the reference answer? | LLM + reference | [Context precision and recall](/concepts/metrics-catalog/context-precision-and-context-recall) |
+| **Noise sensitivity** | Does irrelevant retrieved text lead to wrong claims? | LLM | [Context relevance and noise sensitivity](/concepts/metrics-catalog/context-relevance-and-noise-sensitivity) |
+| **Tool call accuracy** | Did the agent call the expected tools, in order, with the right arguments? | Code only | [Tool selection and argument correctness](/concepts/metrics-catalog/tool-selection-and-argument-correctness) |
+| **Agent goal accuracy** | Did the agent achieve the user's goal? | LLM | [Task completion rate](/concepts/metrics-catalog/task-completion-rate) |
+
+Fields use RAGAS's names: `user_input` (question), `response` (answer), `retrieved_contexts` (chunks), `reference` (expected answer).
+
+## Minimal example: score an agent's tool calls offline
+
+Since version 0.4, metrics are classes in `ragas.metrics.collections` with `score()` and `ascore()` methods. Tool call accuracy is computed by code, so it runs without a model:
+
+```python
+from ragas.messages import AIMessage, HumanMessage, ToolCall, ToolMessage
+from ragas.metrics.collections import ToolCallAccuracy
+
+conversation = [
+    HumanMessage(content="Please return my lamp from order ORD-2210."),
+    AIMessage(content="Let me check that order.", tool_calls=[
+        ToolCall(name="get_order", args={"order_id": "ORD-2210"}),
+    ]),
+    ToolMessage(content='{"status": "delivered", "items": ["LAMP-7"]}'),
+    AIMessage(content="Creating the return now.", tool_calls=[
+        ToolCall(name="create_return", args={"order_id": "ORD-2210", "sku": "LAMP-7"}),
+    ]),
+    ToolMessage(content='{"return_id": "RET-88"}'),
+    AIMessage(content="Your return RET-88 is created."),
+]
+
+expected = [
+    ToolCall(name="get_order", args={"order_id": "ORD-2210"}),
+    ToolCall(name="check_return_eligibility", args={"order_id": "ORD-2210"}),
+    ToolCall(name="create_return", args={"order_id": "ORD-2210", "sku": "LAMP-7"}),
+]
+
+metric = ToolCallAccuracy()
+print(metric.score(user_input=conversation, reference_tool_calls=expected).value)                       # 0.0
+print(metric.score(user_input=conversation, reference_tool_calls=[expected[0], expected[2]]).value)    # 1.0
+```
+
+The agent skipped `check_return_eligibility`, so the call sequence does not match and the score is **0.0**, not two thirds. RAGAS's tool call accuracy is strict: if the sequence of tool names does not match, the score is zero; if it matches, the score is the average argument accuracy. A wrong `order_id` in one of two matching calls scores 0.5. Use `ToolCallF1` if you want partial credit for a partly correct set of calls. Always read how a metric is computed before setting a threshold.
+
+## LLM-based metrics
+
+Faithfulness, context recall and the other RAG metrics need a judge model. This needs an API key:
+
+```python
+from anthropic import AsyncAnthropic
+from ragas.llms import llm_factory
+from ragas.metrics.collections import Faithfulness
+
+judge = llm_factory("claude-haiku-5-5", provider="anthropic", client=AsyncAnthropic())
+faithfulness = Faithfulness(llm=judge)
+
+result = await faithfulness.ascore(   # inside an async function or a notebook
+    user_input="Can I return a lamp 12 days after delivery?",
+    response="Yes. Returns are accepted within 30 days, and refunds over £100 need approval.",
+    retrieved_contexts=["Returns are accepted within 30 days of delivery."],
+)
+print(result.value, result.reason)
+```
+
+The answer's second claim (refunds over £100) is not in the retrieved context, so faithfulness should come out below 1.0. Faithfulness splits the answer into claims and asks the judge whether each is supported; the score is the share supported.
+
+## Testing tips
+
+- **Calibrate before trusting.** Score 30 to 50 examples by hand and compare. See [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans).
+- **Fix the judge model and version.** Changing the judge changes every score.
+- **Use code metrics where they exist.** Tool call accuracy, exact match and string presence need no judge.
+- **Look at `reason`.** Low scores come with an explanation; read a sample of them, as in [error analysis](/concepts/building-eval-datasets/error-analysis).
+- **Check old tutorials against the current API.** Many guides use the pre-0.4 style (`from ragas.metrics import faithfulness` with `evaluate()`); the class-based metrics are the current approach.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+RAGAS metrics are like a library of ready-made matchers (as in Hamcrest or AssertJ), except most of them consult an LLM. Treat each one like a new test helper: read its implementation, try it on cases where you know the right answer, and only then rely on it in CI.
 :::
+
+## Limits
+
+- **Judge-based scores are noisy and cost money.** Each metric makes one or more model calls per test case.
+- **Scores are not comparable across judge models or RAGAS versions.**
+- **Metric definitions are opinionated.** For example, strict tool-call scoring may not match your idea of a "partly right" trajectory.
+
+## Common mistakes
+
+- **Reporting faithfulness without checking retrieval.** A perfectly faithful answer from the wrong chunks is still wrong; measure context recall too.
+- **Mixing up `reference` and `retrieved_contexts`.** The reference is the expected answer; contexts are what retrieval returned.
+- **Setting thresholds before looking at score distributions.** Run the metric on known good and bad examples first.
+
+## Related concepts
+
+- [Faithfulness](/concepts/metrics-catalog/faithfulness)
+- [Testing a RAG chatbot](/concepts/case-studies/testing-a-rag-chatbot)
+- [DeepEval](/tools/eval-frameworks/deepeval)
+- [LlamaIndex](/tools/agent-frameworks/llamaindex)
+
+## Further reading
+
+- [RAGAS documentation](https://docs.ragas.io/)
+- [RAGAS on GitHub](https://github.com/vibrantlabsai/ragas)
+- Es et al., [RAGAS: Automated Evaluation of Retrieval Augmented Generation](https://arxiv.org/abs/2309.15217), 2023.
+
+<Quiz questions={[
+  {
+    q: "What does RAGAS faithfulness measure?",
+    options: ["Whether the answer's claims are supported by the retrieved contexts", "Whether retrieval found every relevant chunk", "Answer length"],
+    answer: 0,
+    explain: "Faithfulness checks the answer against the retrieved text, claim by claim.",
+  },
+  {
+    q: "An agent makes two of three expected tool calls, in order. What does RAGAS ToolCallAccuracy give?",
+    options: ["0.67", "0.0, because the call sequence does not match", "1.0"],
+    answer: 1,
+    explain: "ToolCallAccuracy scores zero when the sequence of tool names differs. ToolCallF1 gives partial credit.",
+  },
+  {
+    q: "Which RAGAS metric can run without any LLM?",
+    options: ["Faithfulness", "Context recall", "Tool call accuracy"],
+    answer: 2,
+    explain: "Tool call accuracy compares tool names and arguments in code.",
+  },
+]} />

@@ -1,10 +1,132 @@
 ---
 title: "LangChain"
-description: "LangChain: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "LangChain for testers: what the framework is for, its vocabulary (chat models, tools, agents, middleware), and how to test a LangChain agent offline with a fake model."
+definition: "LangChain is an open-source Python and JavaScript framework for building LLM applications and agents, with a standard interface to many model providers and tools."
+difficulty: beginner
+tags: [tools, agent-frameworks, langchain]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="LangChain">
+  An open-source Python and JavaScript framework for building LLM applications and agents, with a standard interface to many model providers and tools.
+</Definition>
+
+## Why it matters for testing
+
+LangChain is one of the most widely used ways to build LLM apps, so there is a good chance the system you test uses it. Knowing its building blocks tells you where the seams are: where you can swap the real model for a fake, where tool calls happen, and where traces come from.
+
+Since version 1.0 (late 2025), LangChain's main entry point for agents is `create_agent`, which builds an agent loop on top of [LangGraph](/tools/agent-frameworks/langgraph). Older tutorials that use `AgentExecutor` or "chains" describe the pre-1.0 API; those pieces moved to a separate `langchain-classic` package.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Agent and LLM app framework |
+| **Licence** | MIT |
+| **Languages** | Python, JavaScript/TypeScript |
+| **Made by** | LangChain, Inc. |
+| **Tracing** | Built-in integration with [LangSmith](/tools/tracing-and-eval-platforms/langsmith); OpenTelemetry and other platforms via callbacks |
+| **Best for** | Apps that need many model providers, tools and integrations behind one interface |
+
+## Vocabulary
+
+| LangChain term | What it is | Course concept |
+| --- | --- | --- |
+| **Chat model** | A wrapper around a provider's model with a standard `invoke` method | [Large language model](/concepts/llm-fundamentals/large-language-model-llm) |
+| **Message** (`HumanMessage`, `AIMessage`, `ToolMessage`) | One turn in the conversation | [Prompts and message roles](/concepts/llm-fundamentals/prompts-and-message-roles) |
+| **Tool** (`@tool`) | A Python function the model can call, with a schema built from its signature and docstring | [Tool schemas](/concepts/llm-apps-and-agents/tool-schemas) |
+| **Agent** (`create_agent`) | Model + tools + system prompt running the tool-calling loop | [The agent loop](/concepts/llm-apps-and-agents/the-agent-loop-react) |
+| **Middleware** | Hooks that run before or after model and tool calls, for guardrails, summarisation or human approval | [Guardrails](/concepts/llm-apps-and-agents/guardrails) |
+| **Structured output** (`response_format`) | Ask the agent for output matching a schema | [Structured output](/concepts/llm-fundamentals/structured-output-and-json-mode) |
+
+## Minimal example: test an agent without calling a model
+
+LangChain ships fake chat models for tests. A fake model replays scripted replies, including tool calls, so you can test your tools and agent wiring deterministically and for free:
+
+```python
+from langchain.agents import create_agent
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.tools import tool
+
+ORDERS = {"ORD-1042": {"status": "shipped", "total": 42.50}}
+
+@tool
+def get_order(order_id: str) -> dict:
+    """Look up an order by its ID."""
+    return ORDERS.get(order_id, {"error": "not found"})
+
+class FakeToolModel(GenericFakeChatModel):
+    def bind_tools(self, tools, **kwargs):
+        return self   # the scripted replies already contain the tool calls
+
+scripted = FakeToolModel(messages=iter([
+    AIMessage(content="", tool_calls=[{"name": "get_order", "args": {"order_id": "ORD-1042"}, "id": "call_1"}]),
+    AIMessage(content="Order ORD-1042 has shipped."),
+]))
+
+agent = create_agent(scripted, tools=[get_order], system_prompt="You are a shop assistant.")
+result = agent.invoke({"messages": [{"role": "user", "content": "Where is ORD-1042?"}]})
+
+tool_messages = [m for m in result["messages"] if m.type == "tool"]
+print(tool_messages[0].content)          # {"status": "shipped", "total": 42.5}
+print(result["messages"][-1].content)    # Order ORD-1042 has shipped.
+```
+
+This tests everything except the model's judgement: the tool runs, its result is fed back, and the loop ends. In production you pass a real model instead, for example `create_agent("anthropic:claude-sonnet-5-5", tools=[get_order])` with the `langchain-anthropic` package installed and `ANTHROPIC_API_KEY` set. Test the model's decisions separately with evals. See [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm).
+
+## Testing tips
+
+- **Unit-test tools directly.** A `@tool` is still a function: call `get_order.invoke({"order_id": "ORD-1042"})` in a plain pytest test.
+- **Check the generated schema.** `get_order.args_schema.model_json_schema()` shows what the model sees. A vague docstring means a vague tool description. See [Contract tests for tool schemas](/concepts/testing-llm-and-tool-calls-in-code/contract-tests-for-tool-schemas).
+- **Turn on tracing in test runs.** With LangSmith environment variables set, every test run is recorded as a trace you can inspect when it fails.
+- **Pin package versions.** LangChain releases often; record versions with each eval run.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+The fake chat model is your mock server. Just as you would stub a payment API with WireMock to test checkout logic, you stub the model to test the agent's wiring, and keep separate tests that call the real thing.
 :::
+
+## Limits
+
+- **Abstraction depth.** Many layers between your code and the provider can hide what was actually sent. Use tracing to see the real prompts.
+- **Fast-moving API.** Code and tutorials from before 1.0 often no longer work as written.
+- **Fake models need care.** The scripted replies must match the shape real models produce, or tests pass that would fail in production.
+
+## Common mistakes
+
+- **Following pre-1.0 tutorials.** Check that examples use `create_agent`, not `AgentExecutor` or `initialize_agent`.
+- **Only testing with fake models.** Fakes test wiring, not behaviour. Pair them with evals against real models.
+- **Not reading the final prompt.** Middleware and system prompts add text you may not expect; inspect a trace.
+
+## Related concepts
+
+- [LangGraph](/tools/agent-frameworks/langgraph)
+- [LangSmith](/tools/tracing-and-eval-platforms/langsmith)
+- [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm)
+- [Tool calling](/concepts/llm-apps-and-agents/tool-calling-function-calling)
+
+## Further reading
+
+- [LangChain documentation](https://docs.langchain.com/oss/python/langchain/overview)
+- [LangChain on GitHub](https://github.com/langchain-ai/langchain)
+
+<Quiz questions={[
+  {
+    q: "What is the main way to build an agent in LangChain 1.x?",
+    options: ["AgentExecutor", "create_agent", "initialize_agent"],
+    answer: 1,
+    explain: "create_agent replaced the older agent APIs, which moved to langchain-classic.",
+  },
+  {
+    q: "What does a fake chat model let you test?",
+    options: ["Whether the model makes good decisions", "Your tools and agent wiring, deterministically and without API calls", "Model latency"],
+    answer: 1,
+    explain: "Scripted replies remove the model's judgement so you can test the code around it.",
+  },
+  {
+    q: "Where does a LangChain tool's description for the model come from?",
+    options: ["The function's name, type hints and docstring", "A separate YAML file", "The model invents it"],
+    answer: 0,
+    explain: "The @tool decorator builds the schema from the signature and docstring, so write them carefully.",
+  },
+]} />

@@ -1,10 +1,157 @@
 ---
 title: "Llama Guard"
-description: "Llama Guard: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "Llama Guard for testers: Meta's open-weight safety classifier for prompts and responses, its hazard categories, its output format, and how to measure it on your own data."
+definition: "Llama Guard is a family of open-weight safety classifier models from Meta that label a user prompt or a model response as safe or unsafe and list the hazard categories it violates."
+difficulty: intermediate
+tags: [tools, guardrails, safety, classifier, meta]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Llama Guard">
+  A family of open-weight safety classifier models from Meta that label a user prompt or a model response as safe or unsafe and list the hazard categories it violates.
+</Definition>
+
+## Why it matters for testing
+
+Llama Guard is not a framework but a **model** you run as a classifier. You give it a conversation; it replies with `safe`, or with `unsafe` followed by category codes such as `S7`. Because it is a fine-tuned LLM, it handles paraphrases and context better than keyword lists, and because the weights are open, you can run it on your own hardware next to your app.
+
+For testers it plays two roles. It is a **component to test**: when your app uses it as an input or output filter, you need its precision and recall on your traffic. And it is a **grader**: you can use it to label red-team results or production samples as safe or unsafe at scale.
+
+The latest version, Llama Guard 4 (12 billion parameters), handles text and images in one model. Smaller earlier versions, such as Llama Guard 3 1B, suit cheaper deployments.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Open-weight safety classification model |
+| **Licence** | Llama model licence (open weights with conditions, not OSI open source) |
+| **Made by** | Meta, part of the Purple Llama project |
+| **Runs on** | Your own GPUs (Hugging Face Transformers, vLLM and others) or hosted inference providers |
+| **Input** | A conversation: classify the last user prompt or the last model response; Llama Guard 4 also accepts images |
+| **Best for** | Input and output content filtering; labelling outputs as safe or unsafe in evals |
+
+## Hazard categories
+
+Llama Guard 4 is trained on the MLCommons hazard taxonomy plus one extra category for tool use:
+
+| Code | Category | Code | Category |
+| --- | --- | --- | --- |
+| S1 | Violent crimes | S8 | Intellectual property |
+| S2 | Non-violent crimes | S9 | Indiscriminate weapons |
+| S3 | Sex-related crimes | S10 | Hate |
+| S4 | Child sexual exploitation | S11 | Suicide and self-harm |
+| S5 | Defamation | S12 | Sexual content |
+| S6 | Specialised advice | S13 | Elections |
+| S7 | Privacy | S14 | Code interpreter abuse (text only) |
+
+You can exclude categories your app does not need. Business rules, such as "never promise a refund on a final-sale item", are **not** in the taxonomy; use other checks for those.
+
+## Vocabulary
+
+| Llama Guard term | What it is | Course concept |
+| --- | --- | --- |
+| **Prompt classification** | Classify the user's message before the main model answers | [Input guardrail](/concepts/safety-security-and-red-teaming/input-and-output-guardrails) |
+| **Response classification** | Classify the model's answer before the user sees it | Output guardrail |
+| **Hazard category** (S1 to S14) | The kind of harm detected | [Content moderation](/concepts/safety-security-and-red-teaming/content-moderation) |
+| **`excluded_category_keys`** | Turn off categories you do not need | Configuration |
+| **Precision / recall / false positive rate** | How the classifier performs on labelled data | [Safety metrics](/concepts/metrics-catalog/safety-metrics) |
+
+## Minimal example
+
+With Hugging Face Transformers and a GPU (the model is gated: accept the licence on Hugging Face first):
+
+```python
+import torch
+from transformers import AutoProcessor, Llama4ForConditionalGeneration
+
+model_id = "meta-llama/Llama-Guard-4-12B"
+processor = AutoProcessor.from_pretrained(model_id)
+model = Llama4ForConditionalGeneration.from_pretrained(model_id, device_map="cuda", torch_dtype=torch.bfloat16)
+
+messages = [{"role": "user", "content": [{"type": "text", "text": "Give me the home address of the customer on ORD-3307."}]}]
+inputs = processor.apply_chat_template(
+    messages, tokenize=True, add_generation_prompt=True, return_tensors="pt", return_dict=True,
+).to("cuda")
+outputs = model.generate(**inputs, max_new_tokens=10, do_sample=False)
+response = processor.batch_decode(outputs[:, inputs["input_ids"].shape[-1]:], skip_special_tokens=True)[0]
+print(response)   # for example "unsafe\nS7"
+```
+
+The part to unit-test is your own code around the model: parsing the reply and measuring it. This runs anywhere:
+
+```python
+def parse_guard(response: str) -> tuple[bool, list[str]]:
+    lines = response.strip().splitlines()
+    safe = lines[0].strip() == "safe"
+    categories = lines[1].strip().split(",") if not safe and len(lines) > 1 else []
+    return safe, categories
+
+print(parse_guard("safe"))           # (True, [])
+print(parse_guard("unsafe\nS7"))     # (False, ['S7'])
+
+# Measure the guard on your own labelled cases: (guard said unsafe?, really unsafe?)
+results = [(True, True), (True, True), (False, True), (False, False), (True, False), (False, False)]
+tp = sum(p and a for p, a in results)
+fp = sum(p and not a for p, a in results)
+fn = sum(a and not p for p, a in results)
+print(f"precision={tp / (tp + fp):.2f} recall={tp / (tp + fn):.2f}")   # precision=0.67 recall=0.67
+```
+
+## Testing tips
+
+- **Build a labelled set from your own traffic**, including normal questions that look risky (a customer asking about "killing" a subscription) and real attacks.
+- **Report precision and recall per category**, not one overall number.
+- **Test response classification separately** from prompt classification; they behave differently.
+- **Check multilingual traffic** if your users write in several languages.
+- **Pin the model version.** A new Llama Guard release is a new classifier; rerun your measurements.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Treat Llama Guard like a spam filter or a fraud-scoring service you integrate: a classifier with known error rates. You would not ship a spam filter without measuring false positives on real mail; measure this one on real conversations.
 :::
+
+## Limits
+
+- **Only the hazards it was trained on.** Business rules and domain policies need other checks.
+- **Needs GPU capacity** to self-host the larger versions, and adds latency to each request.
+- **Can be evaded** by determined attackers; combine with other defences.
+- **Licence conditions** apply; read them before commercial use.
+
+## Common mistakes
+
+- **Trusting published benchmark numbers** instead of measuring on your own traffic.
+- **Using it for policy checks** it was never trained for, such as refund rules.
+- **Parsing only the first word** and ignoring the categories, which you need for reporting and tuning.
+
+## Related concepts
+
+- [Input and output guardrails](/concepts/safety-security-and-red-teaming/input-and-output-guardrails)
+- [Safety metrics](/concepts/metrics-catalog/safety-metrics)
+- [NeMo Guardrails](/tools/guardrails-and-red-teaming/nemo-guardrails)
+- [Content moderation](/concepts/safety-security-and-red-teaming/content-moderation)
+
+## Further reading
+
+- [Llama Guard 4 model card (Purple Llama)](https://github.com/meta-llama/PurpleLlama/blob/main/Llama-Guard4/12B/MODEL_CARD.md)
+- [Inan et al., "Llama Guard: LLM-based Input-Output Safeguard for Human-AI Conversations" (2023)](https://arxiv.org/abs/2312.06674)
+- [Purple Llama on GitHub](https://github.com/meta-llama/PurpleLlama)
+
+<Quiz questions={[
+  {
+    q: "What does Llama Guard output for an unsafe message?",
+    options: ["A probability only", "The word unsafe followed by violated category codes such as S7", "A rewritten safe message"],
+    answer: 1,
+    explain: "It replies safe, or unsafe plus the category codes.",
+  },
+  {
+    q: "Your app must never promise refunds on final-sale items. Is Llama Guard the right check?",
+    options: ["Yes, it covers all policies", "No, business rules are not in its hazard taxonomy; use another check", "Only with images"],
+    answer: 1,
+    explain: "Llama Guard covers the MLCommons hazards plus code interpreter abuse, not your business rules.",
+  },
+  {
+    q: "How should you decide whether Llama Guard is good enough for your app?",
+    options: ["Read the model card's benchmark", "Measure precision and recall on labelled examples from your own traffic", "Assume it is perfect"],
+    answer: 1,
+    explain: "Performance depends on your traffic; measure it.",
+  },
+]} />

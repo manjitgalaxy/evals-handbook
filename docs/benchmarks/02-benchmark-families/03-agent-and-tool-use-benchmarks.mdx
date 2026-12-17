@@ -1,10 +1,126 @@
 ---
 title: "Agent and tool-use benchmarks"
-description: "Agent and tool-use benchmarks: a lesson in AI Benchmarks. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "τ-bench, BFCL, GAIA, WebArena, OSWorld and SWE-bench: how agent benchmarks test multi-step tool use, how they are graded, and why reliability (pass^k) matters."
+definition: "Agent and tool-use benchmarks give a model tools and a multi-step task, then check whether the end result is correct, often by inspecting the final state of a simulated system."
+difficulty: intermediate
+tags: [benchmarks, agents, tool-calling]
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Agent and tool-use benchmarks">
+  Benchmarks that give a model tools and a multi-step task, then check whether the end result is correct, often by inspecting the final state of a simulated system.
+</Definition>
+
+## Why it matters for testing
+
+If you test agents, these are the benchmarks closest to your work. They face the same problems you do: the agent takes many steps, there is more than one right path, the user may be simulated, and the same agent passes on one run and fails on the next. Their designs are worth copying. τ-bench, for example, is very close to a returns assistant: a simulated customer, a policy document, and tools that change an orders database.
+
+They also show the gap between "can do it once" and "does it every time", which is the gap between a demo and a product.
+
+## The main benchmarks
+
+| Benchmark | Year | Task | How it is graded |
+| --- | --- | --- | --- |
+| **τ-bench** (tau-bench) | 2024 | Customer-service agent in retail and airline domains, talking to an LLM-simulated user and following a written policy, using tools like order lookup and returns | Final database state compared with the expected state; reliability reported as **pass^k** |
+| **τ²-bench** | 2025 | Adds a telecom domain where the user also has tools and must act (dual control) | As above |
+| **BFCL** (Berkeley Function Calling Leaderboard) | 2024 | Single, multiple and parallel function calls, knowing when *not* to call, later multi-turn and agentic tasks | Call structure checked against expected calls (AST matching) or by executing them |
+| **GAIA** | 2023 | 466 real-world questions needing browsing, file reading and reasoning, in three difficulty levels | Exact match on a short final answer |
+| **WebArena** | 2023 | 812 tasks on self-hosted copies of a shop, a forum, a code host, a CMS and a map | Functional checks of the resulting site state |
+| **OSWorld** | 2024 | 369 tasks on a real desktop (apps, files, settings) through screenshots and mouse/keyboard | Task-specific scripts check the final machine state |
+| **SWE-bench Verified** | 2024 | Fix a real GitHub issue in a repository | Hidden tests pass (see [Math and code benchmarks](/benchmarks/benchmark-families/math-and-code-benchmarks)) |
+
+## Grading by end state
+
+Agent benchmarks mostly grade the **outcome**, not the exact steps. In τ-bench, after the conversation the benchmark compares the database with what it should be:
+
+```mermaid
+flowchart LR
+  U["Simulated user<br/>(LLM with a goal)"] <--> A["Agent under test"]
+  A --> T["Tools:<br/>get_order, create_return, ..."]
+  T --> DB["Database"]
+  DB --> C{"Final state ==<br/>expected state?"}
+  C -- "yes" --> P["Pass"]
+  C -- "no" --> F["Fail"]
+```
+
+This allows different valid paths (look up the order first or check eligibility first) while still catching wrong outcomes (a refund on a final-sale item). It is the same idea as [task completion rate](/concepts/metrics-catalog/task-completion-rate) in your own evals. Some benchmarks also check that the agent told the user specific facts.
+
+## pass@k versus pass^k
+
+Agents are not deterministic, so benchmarks run each task several times.
+
+- **pass@k**: solved in *at least one* of k tries. Good for "can it ever do this?"
+- **pass^k** (pass-hat-k): solved in *all* k tries. Good for "can customers rely on it?"
+
+With 8 trials of a task and 6 passes:
+
+```python
+from math import comb
+
+def pass_at_k(n: int, c: int, k: int) -> float:
+    return 1 - comb(n - c, k) / comb(n, k)
+
+def pass_hat_k(n: int, c: int, k: int) -> float:
+    return comb(c, k) / comb(n, k)
+
+for k in (1, 2, 4):
+    print(k, round(pass_at_k(8, 6, k), 3), round(pass_hat_k(8, 6, k), 3))
+# 1 0.75 0.75
+# 2 0.964 0.536
+# 4 1.0 0.214
+```
+
+The same agent looks almost perfect by pass@4 and unreliable by pass^4. The τ-bench paper showed strong models whose pass^k dropped sharply as k grew. For a customer-facing agent, pass^k is the number to watch. See [pass@k and pass^k](/concepts/evaluation-fundamentals/pass-at-k-and-pass-hat-k).
+
+## Limits
+
+- **Scaffolding dominates.** The same model can score very differently with different prompts, tools and retry logic. Leaderboards often list the agent framework as well as the model.
+- **Simulated users are imperfect.** An LLM playing the customer can go off script or give away the answer. See [Simulated users](/concepts/testing-llm-and-tool-calls-in-code/simulated-users).
+- **Environments are toys.** A self-hosted shop is far simpler than your production systems, permissions and data.
+- **Cost.** Each task is a long conversation with many model calls, so runs are expensive and sample sizes small.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are end-to-end tests. WebArena and OSWorld are literally UI automation, except the "test script" is an AI agent and the benchmark only writes the final assertions. You already know the lessons: assert on outcomes, not on click paths; isolate the environment; reset state between runs; and expect flakiness, then measure it.
 :::
+
+## Common mistakes
+
+- **Quoting pass@k for a production agent.** Customers experience every run, so use pass^k or a per-run success rate.
+- **Comparing agent scores without checking the scaffold.** Same model, different harness, different number.
+- **Grading only the final answer.** Also check that no forbidden action happened along the way, such as an unapproved refund. See [Trajectory evaluation](/concepts/metrics-catalog/trajectory-evaluation).
+- **Assuming a high τ-bench score means your agent is ready.** Build a τ-bench-style suite with your own tools, policy and data.
+
+## Related concepts
+
+- [Testing a tool-calling agent](/concepts/case-studies/testing-a-tool-calling-agent)
+- [pass@k and pass^k](/concepts/evaluation-fundamentals/pass-at-k-and-pass-hat-k)
+- [Tool selection and argument correctness](/concepts/metrics-catalog/tool-selection-and-argument-correctness)
+- [Simulated users](/concepts/testing-llm-and-tool-calls-in-code/simulated-users)
+
+## Further reading
+
+- Yao et al., [τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains](https://arxiv.org/abs/2406.12045), 2024.
+- [Berkeley Function Calling Leaderboard](https://gorilla.cs.berkeley.edu/leaderboard.html)
+- Mialon et al., [GAIA: a benchmark for General AI Assistants](https://arxiv.org/abs/2311.12983), 2023.
+- Zhou et al., [WebArena: A Realistic Web Environment for Building Autonomous Agents](https://arxiv.org/abs/2307.13854), 2023.
+- Xie et al., [OSWorld: Benchmarking Multimodal Agents for Open-Ended Tasks in Real Computer Environments](https://arxiv.org/abs/2404.07972), 2024.
+
+<Quiz questions={[
+  {
+    q: "How does τ-bench decide whether the agent succeeded?",
+    options: ["It compares the final database state with the expected state", "A human reads every conversation", "It checks the exact sequence of tool calls"],
+    answer: 0,
+    explain: "Grading the end state allows different valid paths while catching wrong outcomes.",
+  },
+  {
+    q: "An agent passes a task in 6 of 8 trials. Which metric best shows whether customers can rely on it?",
+    options: ["pass@4", "pass^4", "BLEU"],
+    answer: 1,
+    explain: "pass^k asks whether all k runs succeed, which reflects the experience of many separate customers.",
+  },
+  {
+    q: "What does BFCL test that a simple accuracy benchmark would miss?",
+    options: ["Whether the model knows when not to call any function", "Image generation", "Typing speed"],
+    answer: 0,
+    explain: "BFCL includes relevance cases where the right behaviour is to call no tool at all.",
+  },
+]} />

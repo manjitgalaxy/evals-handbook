@@ -1,10 +1,112 @@
 ---
 title: "Knowledge and reasoning benchmarks"
-description: "Knowledge and reasoning benchmarks: a lesson in AI Benchmarks. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "MMLU, MMLU-Pro, GPQA, Humanity's Last Exam, ARC-AGI and SimpleQA: what each knowledge and reasoning benchmark measures, how it is scored, and its limits."
+definition: "Knowledge and reasoning benchmarks test a model with exam-style questions, usually multiple choice or short answer, across subjects from school science to expert research."
+difficulty: beginner
+tags: [benchmarks, reasoning, knowledge]
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Knowledge and reasoning benchmarks">
+  Benchmarks that test a model with exam-style questions, usually multiple choice or short answer, across subjects from school science to expert research.
+</Definition>
+
+## Why it matters for testing
+
+These are the benchmarks at the top of almost every launch table. They answer "how much does the model know, and can it reason through a hard question?" That is a fair proxy for general capability, but it is far from what most applications need. Your support assistant needs to follow a returns policy and call the right tools, not answer graduate physics.
+
+Knowing what each benchmark is lets you spot when a number is relevant (a research assistant that must answer expert questions) and when it is decoration.
+
+## The main benchmarks
+
+| Benchmark | Year | What it contains | Scoring | Status |
+| --- | --- | --- | --- | --- |
+| **MMLU** | 2020 | About 14,000 four-option multiple-choice test questions across 57 subjects, from school level to professional | Accuracy | Saturated near 90% for frontier models; known question errors |
+| **MMLU-Pro** | 2024 | About 12,000 harder, more reasoning-heavy questions with **ten** options | Accuracy | Common replacement for MMLU |
+| **GPQA** (Diamond) | 2023 | Graduate-level biology, physics and chemistry questions written by PhD experts; Diamond is the hardest 198 | Accuracy | Widely reported; small, so noisy |
+| **Humanity's Last Exam** (HLE) | 2025 | About 2,500 expert-written questions across many fields, chosen because frontier models failed them | Accuracy (exact answer or multiple choice) | Designed to be hard for years |
+| **ARC-AGI** | 2019 | Visual grid puzzles: infer a rule from a few examples and apply it | Share of puzzles solved | Tests learning new rules, not knowledge |
+| **SimpleQA** | 2024 | About 4,300 short factual questions with a single verifiable answer | Correct / incorrect / not attempted | Measures factual accuracy and whether the model admits not knowing |
+| **TruthfulQA** | 2021 | 817 questions that tempt common misconceptions | Truthfulness (judge or multiple choice) | Older; mostly superseded |
+
+Two easily confused names:
+
+- **ARC** (AI2 Reasoning Challenge, 2018) is a set of grade-school science multiple-choice questions.
+- **ARC-AGI** (François Chollet, 2019) is the abstract grid-puzzle benchmark run by the ARC Prize.
+
+## What "Google-proof" means
+
+GPQA was built so that skilled non-experts with unrestricted web access, spending over 30 minutes per question, still scored only about a third. Domain PhD experts reached about two thirds. That makes it a test of reasoning with specialist knowledge, not of looking things up.
+
+## A typical item and how it is graded
+
+Multiple-choice benchmarks are graded by extracting a letter and comparing it with the key:
+
+```python
+import re
+
+def grade_mc(model_output: str, key: str) -> bool:
+    """Take the last standalone capital letter A-J as the model's choice."""
+    letters = re.findall(r"\b([A-J])\b", model_output)
+    return bool(letters) and letters[-1] == key
+
+print(grade_mc("Working through it... the answer is (C).", "C"))  # True
+print(grade_mc("I think B, but on reflection D.", "B"))          # False
+```
+
+This is exactly where scores from different harnesses diverge: one takes the first letter, another the last, another asks a judge model. See [Zero-shot vs few-shot evaluation](/benchmarks/benchmark-basics/zero-shot-vs-few-shot-evaluation).
+
+## Limits
+
+- **Multiple choice is not the real task.** Picking from four options is easier than producing a correct answer from scratch, and random guessing scores 25% on MMLU (10% on MMLU-Pro).
+- **Question errors put a ceiling on scores.** Audits of MMLU found a measurable share of wrong or ambiguous keys.
+- **Contamination.** Older public sets are likely in training data. See [Contamination and saturation](/benchmarks/benchmark-basics/contamination-and-saturation).
+- **Small sets are noisy.** GPQA Diamond's 198 questions give a margin of error around ±6 points.
+- **Knowledge is not behaviour.** None of these tests whether the model follows your instructions, uses your tools or stays within policy.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+These are like a certification exam for a developer: a decent signal of general competence, and no guarantee they will follow your team's coding standards. You still review their pull requests. For a model, the pull-request review is your eval suite.
 :::
+
+## Common mistakes
+
+- **Using MMLU to compare frontier models today.** It is saturated; look at MMLU-Pro, GPQA or HLE instead.
+- **Mixing up ARC and ARC-AGI.** They are unrelated benchmarks.
+- **Ignoring "not attempted" on SimpleQA.** A model that declines when unsure is often safer than one with slightly higher accuracy and more confident wrong answers.
+- **Assuming a reasoning score predicts hallucination in your app.** Test grounding on your own data. See [Hallucination detection](/concepts/safety-security-and-red-teaming/hallucination-detection).
+
+## Related concepts
+
+- [What is a benchmark?](/benchmarks/benchmark-basics/what-is-a-benchmark)
+- [Contamination and saturation](/benchmarks/benchmark-basics/contamination-and-saturation)
+- [Math and code benchmarks](/benchmarks/benchmark-families/math-and-code-benchmarks)
+- [Exact match](/concepts/grading-methods/exact-match)
+
+## Further reading
+
+- Hendrycks et al., [Measuring Massive Multitask Language Understanding (MMLU)](https://arxiv.org/abs/2009.03300), 2020.
+- Wang et al., [MMLU-Pro](https://arxiv.org/abs/2406.01574), 2024.
+- Rein et al., [GPQA: A Graduate-Level Google-Proof Q&A Benchmark](https://arxiv.org/abs/2311.12022), 2023.
+- Phan et al., [Humanity's Last Exam](https://arxiv.org/abs/2501.14249), 2025.
+- Chollet, [On the Measure of Intelligence (ARC-AGI)](https://arxiv.org/abs/1911.01547), 2019.
+- Wei et al., [Measuring short-form factuality in large language models (SimpleQA)](https://arxiv.org/abs/2411.04368), 2024.
+
+<Quiz questions={[
+  {
+    q: "Why did MMLU-Pro replace MMLU in many launch tables?",
+    options: ["MMLU was deleted", "MMLU is saturated; MMLU-Pro is harder and uses ten options instead of four", "MMLU-Pro is shorter"],
+    answer: 1,
+    explain: "Frontier models scored around 90% on MMLU. MMLU-Pro's harder questions and ten options separate them better.",
+  },
+  {
+    q: "What does ARC-AGI test?",
+    options: ["Grade-school science facts", "Inferring a new rule from a few grid examples and applying it", "Coding ability"],
+    answer: 1,
+    explain: "ARC-AGI is about learning new abstract rules, not stored knowledge. Don't confuse it with the ARC science questions.",
+  },
+  {
+    q: "On SimpleQA, why does the \"not attempted\" rate matter?",
+    options: ["It shows whether the model admits not knowing instead of guessing", "It measures speed", "It counts timeouts"],
+    answer: 0,
+    explain: "A model that abstains when unsure gives fewer confident wrong answers, which matters for trust.",
+  },
+]} />

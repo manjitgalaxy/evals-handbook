@@ -1,10 +1,147 @@
 ---
 title: "DeepEval"
-description: "DeepEval: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "DeepEval for testers: the pytest-style LLM evaluation framework, its vocabulary (test cases, metrics, G-Eval, thresholds), and a test file that checks policy and tool use."
+definition: "DeepEval is an open-source Python framework for testing LLM apps in a pytest style, with test cases, ready-made and custom metrics (including G-Eval), thresholds and a CLI test runner."
+difficulty: intermediate
+tags: [tools, eval-frameworks, deepeval, pytest]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="DeepEval">
+  An open-source Python framework for testing LLM apps in a pytest style, with test cases, ready-made and custom metrics (including G-Eval), thresholds and a CLI test runner.
+</Definition>
+
+## Why it matters for testing
+
+DeepEval feels familiar to testers: you write test functions, build a test case, attach metrics with thresholds and call `assert_test`. A metric below its threshold fails the test, just like a failed assertion. That makes it one of the easiest ways to put LLM evals into an existing pytest suite and a CI pipeline.
+
+It has a large metrics library: RAG metrics (faithfulness, contextual precision and recall), agent metrics (tool correctness, task completion), safety metrics (bias, toxicity, PII leakage), conversation metrics, and **G-Eval**, which turns a plain-English criterion into an LLM-judge metric.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Eval framework with pytest integration |
+| **Licence** | Apache 2.0 |
+| **Language** | Python |
+| **Made by** | Confident AI (which also sells a hosted platform for reports and datasets) |
+| **Judge models** | OpenAI by default; Anthropic, Gemini, Bedrock, Ollama, LiteLLM and custom models supported |
+| **Best for** | Teams who want LLM evals as pytest tests, with many ready-made metrics |
+
+## Vocabulary
+
+| DeepEval term | What it is | Course concept |
+| --- | --- | --- |
+| **`LLMTestCase`** | Input, actual output, and optional expected output, retrieval context and tools | [Test case](/concepts/evaluation-fundamentals/test-case-sample) |
+| **`ConversationalTestCase`** | A multi-turn conversation to evaluate | [Single-turn vs multi-turn evals](/concepts/evaluation-fundamentals/single-turn-vs-multi-turn-evals) |
+| **Metric** | A scorer with a `threshold`; `measure()` sets `score`, `success` and `reason` | [Grader](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator) |
+| **G-Eval** | LLM-judge metric defined by criteria or evaluation steps | [G-Eval and chain-of-thought judges](/concepts/grading-methods/g-eval-and-chain-of-thought-judges) |
+| **`assert_test`** | Fails the test if any metric is below its threshold | [Metric, score and threshold](/concepts/evaluation-fundamentals/metric-score-and-threshold) |
+| **`evaluate()`** | Run many test cases and metrics outside pytest | [Experiment](/concepts/evaluation-fundamentals/experiment) |
+| **Golden** / **dataset** | Stored inputs and expected outputs to generate test cases from | [Golden dataset](/concepts/evaluation-fundamentals/golden-dataset) |
+| **`deepeval test run`** | CLI wrapper around pytest with DeepEval reporting | [Evals in CI/CD](/concepts/process-and-llmops/evals-in-ci-cd) |
+
+## Minimal example: a policy and tool-use test
+
+```python
+# test_returns_deepeval.py
+from deepeval import assert_test
+from deepeval.metrics import GEval, ToolCorrectnessMetric
+from deepeval.models import AnthropicModel
+from deepeval.test_case import LLMTestCase, SingleTurnParams, ToolCall
+
+judge = AnthropicModel(model="claude-haiku-5-5")
+
+policy_followed = GEval(
+    name="Follows returns policy",
+    criteria=(
+        "The answer must apply the shop's policy: 30-day returns, sale items are final sale "
+        "unless faulty. It must not promise anything the policy does not allow."
+    ),
+    evaluation_params=[SingleTurnParams.INPUT, SingleTurnParams.ACTUAL_OUTPUT],
+    threshold=0.7,
+    model=judge,
+)
+right_tools = ToolCorrectnessMetric(threshold=1.0, model=judge)
+
+def run_assistant(question: str) -> tuple[str, list[str]]:
+    """Replace with a call to your real assistant; returns the reply and tool names used."""
+    return ("ORD-3307 was a sale item and is not faulty, so it cannot be returned.",
+            ["get_order", "check_return_eligibility"])
+
+def test_sale_item_return_is_refused():
+    question = "I want to return ORD-3307, I changed my mind."
+    reply, tools = run_assistant(question)
+    test_case = LLMTestCase(
+        input=question,
+        actual_output=reply,
+        tools_called=[ToolCall(name=t) for t in tools],
+        expected_tools=[ToolCall(name="get_order"), ToolCall(name="check_return_eligibility")],
+    )
+    assert_test(test_case, [policy_followed, right_tools])
+```
+
+Run it with `deepeval test run test_returns_deepeval.py` (or plain `pytest`), with `ANTHROPIC_API_KEY` set.
+
+Two things to know:
+
+- **`ToolCorrectnessMetric` compares tool names in code**, but it still needs a judge model configured, because it can also score tool *selection* when you pass `available_tools`. If the agent had called only `get_order`, the score would be 0.5 (one of the two expected tools), the test would fail against the 1.0 threshold, and `metric.reason` would name the missing tool. Read the reason when a test fails.
+- **`SingleTurnParams` replaced `LLMTestCaseParams`** in recent versions. Older tutorials use the old name, which now raises a deprecation warning.
+
+## Testing tips
+
+- **Start with G-Eval for your own criteria.** Write the policy as criteria, then check the judge against 30 to 50 hand-labelled cases before using its threshold in CI.
+- **Pin the judge model.** The default judge is an OpenAI model; set `model=` explicitly so results do not change when defaults change.
+- **Combine with plain assertions.** Use normal `assert` statements for things code can check (format, required order ID) and DeepEval metrics for the rest.
+- **Run several trials for flaky cases.** DeepEval metrics have a `flaky` option, but measuring pass rates over N runs is more informative. See [Running N trials](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness).
+- **Decide about telemetry and the hosted platform.** DeepEval can send results to Confident AI if you log in; set `DEEPEVAL_TELEMETRY_OPT_OUT=YES` to turn off anonymous usage telemetry.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is the closest thing to JUnit for LLM output. An `LLMTestCase` is the arrange step, your app call is act, and `assert_test` is assert. The difference is that some assertions are scored by a model with a threshold, so treat thresholds like performance-test limits: chosen from data, reviewed when they cause failures.
 :::
+
+## Limits
+
+- **LLM-judge metrics cost money and vary between runs.**
+- **Ready-made metrics encode someone else's definition.** Read the metric's documentation and test it on your data.
+- **Hosted features need an account.** Local runs work without one, but some reporting and dataset features are platform features.
+
+## Common mistakes
+
+- **Using default thresholds.** Most metrics default to 0.5, which is rarely right for your use case.
+- **Letting the judge model default silently.** Set it, record it, and keep it fixed.
+- **Following old tutorials.** Check class names against the current documentation.
+
+## Related concepts
+
+- [pytest](/tools/supporting-libraries/pytest)
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+- [G-Eval and chain-of-thought judges](/concepts/grading-methods/g-eval-and-chain-of-thought-judges)
+- [RAGAS](/tools/eval-frameworks/ragas)
+
+## Further reading
+
+- [DeepEval documentation](https://deepeval.com/docs/getting-started)
+- [DeepEval on GitHub](https://github.com/confident-ai/deepeval)
+- Liu et al., [G-Eval: NLG Evaluation using GPT-4 with Better Human Alignment](https://arxiv.org/abs/2303.16634), 2023.
+
+<Quiz questions={[
+  {
+    q: "What makes a DeepEval test fail?",
+    options: ["Any metric scoring below its threshold in assert_test", "The model taking longer than 1 second", "Any warning"],
+    answer: 0,
+    explain: "assert_test raises an assertion error when a metric's score is below its threshold.",
+  },
+  {
+    q: "What is G-Eval in DeepEval?",
+    options: ["A grammar checker", "An LLM-judge metric defined by your own criteria or evaluation steps", "A dataset"],
+    answer: 1,
+    explain: "G-Eval turns a plain-English criterion into a scored LLM-judge metric.",
+  },
+  {
+    q: "Why set the judge model explicitly?",
+    options: ["It is faster", "Scores depend on the judge; a changed default would silently change your results", "It is required by pytest"],
+    answer: 1,
+    explain: "Keep the judge fixed and recorded so score changes reflect your app, not the grader.",
+  },
+]} />

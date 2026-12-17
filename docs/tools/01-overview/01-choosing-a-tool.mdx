@@ -1,10 +1,115 @@
 ---
 title: "Choosing a tool"
-description: "Choosing a tool: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "How the AI testing tool landscape fits together, the questions to ask before adopting a framework or platform, and a sensible starter stack."
+definition: "Choosing an AI testing tool means matching a job (building agents, scoring outputs, tracing, red teaming) to a tool whose licence, hosting, language and integrations fit your team."
+difficulty: beginner
+tags: [tools, overview]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Choosing a tool">
+  Matching a job (building agents, scoring outputs, tracing, red teaming) to a tool whose licence, hosting, language and integrations fit your team.
+</Definition>
+
+## Why it matters for testing
+
+There are dozens of AI testing tools, they overlap heavily, and they change every month. Teams often adopt three tools that do the same thing, or one platform that locks every trace and dataset into a vendor. A tester who understands the categories can propose a small, coherent stack and explain why.
+
+This section has one page per tool. Each page says what the tool is for, maps its vocabulary onto the concepts in this course, shows a minimal example and lists its limits. Each page shows the date its facts were last checked, because tools change fast.
+
+## The landscape
+
+```mermaid
+flowchart LR
+  subgraph Build["Build the system"]
+    AF["Agent frameworks<br/>LangChain, LangGraph, LlamaIndex,<br/>CrewAI, Claude Agent SDK, OpenAI Agents SDK"]
+  end
+  subgraph Test["Test it offline"]
+    EF["Eval frameworks<br/>RAGAS, DeepEval, promptfoo,<br/>Inspect AI, OpenAI Evals, lm-eval"]
+    SL["Supporting libraries<br/>pytest, Pydantic, Instructor, LiteLLM"]
+  end
+  subgraph Observe["Observe and improve"]
+    TP["Tracing and eval platforms<br/>LangSmith, Langfuse, Phoenix, Braintrust,<br/>Weave, MLflow, Opik, TruLens, Helicone"]
+  end
+  subgraph Protect["Protect it"]
+    GR["Guardrails and red teaming<br/>Guardrails AI, NeMo Guardrails,<br/>Llama Guard, garak, PyRIT"]
+  end
+  AF --> EF
+  AF --> TP
+  EF --> TP
+  GR --> AF
+  OT["OpenTelemetry"] -.-> TP
+```
+
+| Category | Job | Pages |
+| --- | --- | --- |
+| **Agent frameworks** | Build the LLM app or agent you are testing; their structure decides what you can mock and trace | [LangChain](/tools/agent-frameworks/langchain), [LangGraph](/tools/agent-frameworks/langgraph), [LlamaIndex](/tools/agent-frameworks/llamaindex), [CrewAI](/tools/agent-frameworks/crewai), [Claude Agent SDK](/tools/agent-frameworks/claude-agent-sdk), [OpenAI Agents SDK](/tools/agent-frameworks/openai-agents-sdk) |
+| **Eval frameworks** | Run datasets through your system and score the outputs | [RAGAS](/tools/eval-frameworks/ragas), [DeepEval](/tools/eval-frameworks/deepeval), [promptfoo](/tools/eval-frameworks/promptfoo), [OpenAI Evals](/tools/eval-frameworks/openai-evals), [Inspect AI](/tools/eval-frameworks/inspect-ai), [lm-evaluation-harness](/tools/eval-frameworks/lm-evaluation-harness) |
+| **Tracing and eval platforms** | Record traces, store datasets, compare experiments, monitor production | [LangSmith](/tools/tracing-and-eval-platforms/langsmith), [Langfuse](/tools/tracing-and-eval-platforms/langfuse), [Arize Phoenix](/tools/tracing-and-eval-platforms/arize-phoenix), [Braintrust](/tools/tracing-and-eval-platforms/braintrust), [W&B Weave](/tools/tracing-and-eval-platforms/w-and-b-weave), [MLflow](/tools/tracing-and-eval-platforms/mlflow), [Opik](/tools/tracing-and-eval-platforms/opik), [TruLens](/tools/tracing-and-eval-platforms/trulens), [Helicone](/tools/tracing-and-eval-platforms/helicone) |
+| **Guardrails and red teaming** | Block bad input and output at runtime; attack the system before users do | [Guardrails AI](/tools/guardrails-and-red-teaming/guardrails-ai), [NeMo Guardrails](/tools/guardrails-and-red-teaming/nemo-guardrails), [Llama Guard](/tools/guardrails-and-red-teaming/llama-guard), [garak](/tools/guardrails-and-red-teaming/garak), [PyRIT](/tools/guardrails-and-red-teaming/pyrit) |
+| **Supporting libraries** | The everyday plumbing: test runner, validation, structured output, model gateway, telemetry | [pytest](/tools/supporting-libraries/pytest), [Pydantic](/tools/supporting-libraries/pydantic), [Instructor](/tools/supporting-libraries/instructor), [LiteLLM](/tools/supporting-libraries/litellm), [OpenTelemetry and OpenLLMetry](/tools/supporting-libraries/opentelemetry-and-openllmetry) |
+
+For a job-by-job view, including tools outside this section such as Presidio and Hypothesis, see [Tools by testing purpose](/use-cases/start-here/tools-by-testing-purpose).
+
+## Questions to ask before adopting a tool
+
+| Question | Why it matters |
+| --- | --- |
+| **Open source, source-available or proprietary?** | Decides whether you can self-host, fork, or are tied to a vendor's pricing. Check the actual licence: "open core" tools keep some features under a commercial licence. |
+| **Can it run where your data must stay?** | Traces contain customer messages and personal data. Self-hosting or a regional cloud may be required. |
+| **Does it speak OpenTelemetry?** | OTel-based tracing lets you switch backends without re-instrumenting your code. See [OpenTelemetry](/concepts/observability-and-tracing/opentelemetry). |
+| **Does it fit your language and test runner?** | A Python team wants pytest integration; a JavaScript team may prefer a CLI like promptfoo. |
+| **Is it tied to one agent framework?** | Some tools work best, or only, with their own framework. |
+| **Can evals run in CI?** | You need a command that exits non-zero when scores drop. See [Evals in CI/CD](/concepts/process-and-llmops/evals-in-ci-cd). |
+| **How are metrics defined?** | Ready-made metrics are convenient but opaque. Check you can read, change and calibrate them. |
+| **What does it cost at your volume?** | Platforms often price per trace or per seat; LLM-judge metrics add model costs on top. |
+
+## A starter stack
+
+For a Python team testing a support assistant, a small, low-lock-in stack is:
+
+1. **pytest** for running everything, with **Pydantic** for output validation.
+2. **Plain Python graders** first, then one eval framework (DeepEval, promptfoo or Inspect AI) when you need LLM judges and reports.
+3. **One tracing platform**, chosen for hosting and licence fit, connected through **OpenTelemetry** where possible.
+4. **A red-teaming tool** (promptfoo, garak or PyRIT) run before each major release.
+
+Add more only when a real need appears.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+You already know this landscape in another form: a test runner (JUnit), assertion libraries (AssertJ), an API client (REST Assured), reporting (Allure) and monitoring (Grafana). AI testing tools map onto the same roles. Pick one per role, and be suspicious of any tool that claims to cover all of them.
 :::
+
+## Common mistakes
+
+- **Adopting a platform before you have any evals.** Start with a small golden dataset and code graders; tools help scale a practice, not replace it.
+- **Using a tool's built-in metrics without checking them.** Read how each metric is computed and compare it with human judgement on your data.
+- **Letting traces leave your region without checking.** Traces are customer data.
+- **Running two overlapping platforms.** Pick one source of truth for traces and experiments.
+
+## Related concepts
+
+- [Tools by testing purpose](/use-cases/start-here/tools-by-testing-purpose)
+- [Eval suite and eval harness](/concepts/evaluation-fundamentals/eval-suite-and-eval-harness)
+- [OpenTelemetry](/concepts/observability-and-tracing/opentelemetry)
+- [LLMOps](/concepts/process-and-llmops/llmops)
+
+<Quiz questions={[
+  {
+    q: "Why does OpenTelemetry support matter when choosing a tracing platform?",
+    options: ["It makes traces smaller", "You can switch tracing backends without re-instrumenting your code", "It is required by law"],
+    answer: 1,
+    explain: "OTel is a vendor-neutral standard, so instrumentation is not tied to one platform.",
+  },
+  {
+    q: "What does \"open core\" usually mean for a tool's licence?",
+    options: ["Everything is free", "The core is open source but some features are under a commercial licence", "Only the documentation is open"],
+    answer: 1,
+    explain: "Check the licence file: enterprise directories are often licensed separately.",
+  },
+  {
+    q: "What should a team have before adopting an eval platform?",
+    options: ["A large budget", "A small golden dataset and some basic graders", "A fine-tuned model"],
+    answer: 1,
+    explain: "Tools scale an existing practice. Without test cases and graders there is nothing to scale.",
+  },
+]} />

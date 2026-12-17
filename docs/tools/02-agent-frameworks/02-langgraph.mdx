@@ -1,10 +1,136 @@
 ---
 title: "LangGraph"
-description: "LangGraph: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "LangGraph for testers: building agents and workflows as graphs of nodes and edges, its vocabulary (state, nodes, edges, checkpointers, interrupts), and how to test each node and route."
+definition: "LangGraph is an open-source framework for building stateful agents and workflows as graphs, where nodes are steps, edges decide what runs next, and state is passed between them."
+difficulty: intermediate
+tags: [tools, agent-frameworks, langgraph]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="LangGraph">
+  An open-source framework for building stateful agents and workflows as graphs, where nodes are steps, edges decide what runs next, and state is passed between them.
+</Definition>
+
+## Why it matters for testing
+
+LangGraph makes an agent's control flow explicit. Instead of one loop where the model decides everything, you draw the steps: classify the request, look up the order, check eligibility, ask a human for approval, reply. For a tester this is good news. Every node is a function you can unit-test, every branch is a route you can cover, and the graph itself can be drawn as a diagram to review.
+
+LangGraph is also the runtime underneath LangChain's `create_agent`, so LangChain agents inherit its features such as checkpointing and human-in-the-loop interrupts.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Low-level agent orchestration framework |
+| **Licence** | MIT |
+| **Languages** | Python, JavaScript/TypeScript |
+| **Made by** | LangChain, Inc. |
+| **Works with** | Any model; LangChain is optional |
+| **Best for** | Workflows with fixed steps and branches, long-running agents, human approval steps |
+
+## Vocabulary
+
+| LangGraph term | What it is | Course concept |
+| --- | --- | --- |
+| **State** | A typed dictionary passed through the graph and updated by each node | [Memory and state](/concepts/llm-apps-and-agents/memory-and-state) |
+| **Node** | A function that reads the state and returns updates | One step in a [workflow](/concepts/llm-apps-and-agents/llm-call-chain-workflow-and-agent) |
+| **Edge** / **conditional edge** | Fixed or computed transition to the next node | [Routers and classifiers](/concepts/llm-apps-and-agents/routers-and-classifiers) |
+| **Checkpointer** | Saves state after each step so a run can pause, resume or be replayed | [Runs, sessions and threads](/concepts/observability-and-tracing/runs-sessions-and-threads) |
+| **Thread** | One conversation's saved state, identified by a `thread_id` | Session |
+| **Interrupt** | Pause the graph and wait for human input | [Human in the loop](/concepts/llm-apps-and-agents/human-in-the-loop) |
+| **Recursion limit** | Maximum steps before the run is stopped | [Stop conditions and max turns](/concepts/llm-apps-and-agents/stop-conditions-and-max-turns) |
+
+## Minimal example: a router you can test branch by branch
+
+```python
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+
+class State(TypedDict):
+    message: str
+    route: str
+    reply: str
+
+def classify(state: State) -> dict:
+    text = state["message"].lower()
+    return {"route": "returns" if "return" in text or "refund" in text else "general"}
+
+def handle_returns(state: State) -> dict:
+    return {"reply": "Returns flow"}
+
+def handle_general(state: State) -> dict:
+    return {"reply": "General flow"}
+
+builder = StateGraph(State)
+builder.add_node("classify", classify)
+builder.add_node("returns", handle_returns)
+builder.add_node("general", handle_general)
+builder.add_edge(START, "classify")
+builder.add_conditional_edges("classify", lambda s: s["route"], {"returns": "returns", "general": "general"})
+builder.add_edge("returns", END)
+builder.add_edge("general", END)
+graph = builder.compile()
+
+print(graph.invoke({"message": "I want to return LAMP-7"})["reply"])   # Returns flow
+print(graph.invoke({"message": "Do you sell bulbs?"})["reply"])        # General flow
+print(classify({"message": "Refund please", "route": "", "reply": ""}))  # {'route': 'returns'}
+```
+
+In a real app `classify` would call a model, and the handlers would call tools. The tests stay the same shape: call a node directly with a hand-built state, or run the whole graph and assert on the final state.
+
+## Testing tips
+
+- **Test nodes as plain functions.** No graph, no model: build a state dict, call the node, check the returned update.
+- **Cover every edge.** List the conditional edges and write at least one case per route, including the fallback. This is classic branch coverage.
+- **Draw the graph.** `graph.get_graph().draw_mermaid()` returns a Mermaid diagram of the compiled graph, useful in reviews and docs.
+- **Stream steps.** `graph.stream(inputs, stream_mode="updates")` yields each node's update in order, so you can assert on the path taken, not just the result. See [Trajectory evaluation](/concepts/metrics-catalog/trajectory-evaluation).
+- **Use an in-memory checkpointer in tests.** It lets you test pause and resume, and interrupts for human approval, without a database.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A LangGraph graph is a state machine, and you test it like one: each state handler in isolation, each transition at least once, and a few end-to-end paths through the whole machine. The model-driven nodes are the only non-deterministic parts; mock them in unit tests and cover them with evals.
 :::
+
+## Limits
+
+- **More code than a simple agent.** For a single model with a few tools, `create_agent` or a provider SDK is simpler.
+- **State design matters.** A poorly designed state (everything in one big dict) makes nodes hard to test in isolation.
+- **Runaway loops.** Cycles in the graph need a recursion limit and a test that hits it.
+
+## Common mistakes
+
+- **Testing only the happy path through the graph.** Every conditional edge is a branch that needs a test.
+- **Letting nodes call the model directly.** Inject the model or client so tests can replace it.
+- **Forgetting the recursion limit.** Test what happens when an agent loops, and that the error is handled.
+
+## Related concepts
+
+- [LangChain](/tools/agent-frameworks/langchain)
+- [LLM call, chain, workflow and agent](/concepts/llm-apps-and-agents/llm-call-chain-workflow-and-agent)
+- [Human in the loop](/concepts/llm-apps-and-agents/human-in-the-loop)
+- [Testing a multi-agent workflow](/concepts/case-studies/testing-a-multi-agent-workflow)
+
+## Further reading
+
+- [LangGraph documentation](https://docs.langchain.com/oss/python/langgraph/overview)
+- [LangGraph on GitHub](https://github.com/langchain-ai/langgraph)
+
+<Quiz questions={[
+  {
+    q: "Why is a LangGraph app easier to test than one big agent loop?",
+    options: ["It never calls a model", "Each node is a function and each edge a branch you can test separately", "It runs faster"],
+    answer: 1,
+    explain: "Explicit nodes and edges give you units to test and branches to cover.",
+  },
+  {
+    q: "What does a checkpointer do?",
+    options: ["Validates JSON", "Saves state after each step so runs can pause, resume or be replayed", "Counts tokens"],
+    answer: 1,
+    explain: "Checkpointing makes human-in-the-loop pauses and replays possible.",
+  },
+  {
+    q: "How can you assert on the path an agent took through the graph?",
+    options: ["Stream the run and check the sequence of node updates", "Read the model's weights", "Only check the final reply"],
+    answer: 0,
+    explain: "Streaming updates shows each node that ran, in order.",
+  },
+]} />

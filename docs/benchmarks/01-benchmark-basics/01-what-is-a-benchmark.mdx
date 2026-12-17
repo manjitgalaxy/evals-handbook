@@ -1,10 +1,127 @@
 ---
 title: "What is a benchmark?"
-description: "What is a benchmark?: a lesson in AI Benchmarks. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "What a public AI benchmark is made of, how its score is produced, and how to read the benchmark tables in model launch posts."
+definition: "A benchmark is a fixed, public set of tasks with an agreed way of running a model on them and scoring the answers, used to compare models on one ability."
+difficulty: beginner
+tags: [benchmarks, fundamentals]
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Benchmark">
+  A fixed, public set of tasks with an agreed way of running a model on them and scoring the answers, used to compare models on one ability.
+</Definition>
+
+## Why it matters for testing
+
+Every model launch comes with a table of benchmark scores, and someone on your team will use that table to argue for switching models. As the tester, you need to know what those numbers do and do not say. A benchmark score is a measurement of the **bare model** on **someone else's tasks** under **someone else's settings**. It is useful for shortlisting models. It does not tell you whether your shop assistant will process a return correctly.
+
+Benchmarks are also a good model for your own evals. They are carefully designed test suites, and their designers have already hit the problems you will hit: leaked test data, ambiguous questions, unreliable graders and scores that stop separating good from great.
+
+## The four parts of a benchmark
+
+| Part | What it is | Example (GSM8K) |
+| --- | --- | --- |
+| **Dataset** | Fixed tasks, usually split into train / dev / test | 8.5k grade-school maths word problems; 1,319 in the test split |
+| **Protocol** | How the model is prompted and run | Few-shot prompt, model writes working, final number extracted |
+| **Grader** | How each answer is marked | Exact match on the final number |
+| **Metric** | How marks become one score | Accuracy: share of problems correct |
+
+Change any of the four and you get a different number. That is why two "GSM8K scores" for the same model can disagree.
+
+```mermaid
+flowchart LR
+  D["Dataset<br/>fixed tasks"] --> P["Protocol<br/>prompt format, shots,<br/>temperature, tools"]
+  P --> M["Model under test"]
+  M --> G["Grader<br/>exact match, unit tests,<br/>LLM judge, human vote"]
+  G --> S["Metric<br/>accuracy, pass@1,<br/>win rate, nDCG@10"]
+```
+
+## What benchmarks measure
+
+Benchmarks are grouped into families, covered later in this section:
+
+| Family | Asks the model to | Examples |
+| --- | --- | --- |
+| [Knowledge and reasoning](/benchmarks/benchmark-families/knowledge-and-reasoning-benchmarks) | Answer exam-style questions | MMLU-Pro, GPQA, Humanity's Last Exam |
+| [Maths and code](/benchmarks/benchmark-families/math-and-code-benchmarks) | Solve problems with checkable answers | AIME, HumanEval, SWE-bench Verified |
+| [Agents and tool use](/benchmarks/benchmark-families/agent-and-tool-use-benchmarks) | Complete multi-step tasks with tools | τ-bench, BFCL, GAIA, OSWorld |
+| [Chat and preference](/benchmarks/benchmark-families/chat-and-preference-benchmarks) | Give answers people prefer, follow instructions | LMArena, Arena-Hard, IFEval |
+| [Retrieval and embeddings](/benchmarks/benchmark-families/retrieval-and-embedding-benchmarks) | Find or rank the right documents | MTEB, BEIR, RULER |
+
+## Reading a launch-post table
+
+A typical row looks like this:
+
+```text
+Benchmark             Model A     Model B
+GPQA Diamond          71.2%       68.9%
+SWE-bench Verified    62.0%       49.3%   (agentic, custom scaffold)
+AIME 2025             85.0%       79.2%   (pass@1, avg of 8 runs)
+```
+
+Questions to ask of each number:
+
+1. **How many tasks?** GPQA Diamond has 198 questions. At 70%, the 95% margin of error is about ±6.4 points, so the 2.3-point gap above is noise.
+2. **Same settings?** Footnotes like "custom scaffold", "with tools" or "extended thinking" mean the two columns may not be comparable.
+3. **Who ran it?** Vendors report their own numbers. Independent runs often come out lower.
+4. **Is the benchmark still hard?** If every frontier model scores above 90%, small differences mean little. See [Contamination and saturation](/benchmarks/benchmark-basics/contamination-and-saturation).
+5. **Does it resemble your task?** A maths score tells you little about refund handling.
+
+You can check the margin yourself:
+
+```python
+import math
+
+def margin_of_error(accuracy: float, n_tasks: int) -> float:
+    """95% margin of error, in percentage points, for an accuracy score."""
+    return 1.96 * math.sqrt(accuracy * (1 - accuracy) / n_tasks) * 100
+
+print(round(margin_of_error(0.70, 198), 1))    # GPQA Diamond: 6.4
+print(round(margin_of_error(0.70, 500), 1))    # SWE-bench Verified: 4.0
+print(round(margin_of_error(0.80, 30), 1))     # AIME (two 15-question exams): 14.3
+```
+
+Small benchmarks need big gaps before a difference means anything. [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals) explains the formula.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A benchmark is like a standard conformance suite, such as the Web Platform Tests browsers publish scores against. A high pass rate says the engine is good in general. It does not say your web app works in it. You still run your own regression suite, and for LLM apps that suite is your [evals](/concepts/evaluation-fundamentals/eval).
 :::
+
+## Common mistakes
+
+- **Treating a benchmark score as a property of the model alone.** It depends on prompt format, number of examples, sampling settings and scaffolding as much as on the model.
+- **Comparing numbers from different sources.** A vendor's own run and an independent leaderboard's run are different experiments.
+- **Ignoring the size of the test set.** A 2-point gap on 198 questions is not a finding.
+- **Choosing a model from benchmarks alone.** Shortlist with benchmarks, then decide with your own evals, cost and latency. See [Benchmark vs eval](/concepts/evaluation-fundamentals/benchmark-vs-eval).
+
+## Related concepts
+
+- [Benchmark vs eval](/concepts/evaluation-fundamentals/benchmark-vs-eval)
+- [Leaderboards](/benchmarks/benchmark-basics/leaderboards)
+- [Zero-shot vs few-shot evaluation](/benchmarks/benchmark-basics/zero-shot-vs-few-shot-evaluation)
+- [Statistics for evals](/concepts/metrics-catalog/statistics-for-evals)
+
+## Further reading
+
+- Liang et al., [Holistic Evaluation of Language Models (HELM)](https://arxiv.org/abs/2211.09110), 2022: why one score per benchmark is not enough.
+- Cobbe et al., [Training Verifiers to Solve Math Word Problems (GSM8K)](https://arxiv.org/abs/2110.14168), 2021.
+
+<Quiz questions={[
+  {
+    q: "Which four parts make up a benchmark?",
+    options: ["Model, prompt, GPU, price", "Dataset, protocol, grader, metric", "Train set, test set, leaderboard, paper"],
+    answer: 1,
+    explain: "The tasks, how the model is run on them, how answers are marked and how marks become a score. Change any one and the number changes.",
+  },
+  {
+    q: "Model A scores 71% and Model B 69% on a 198-question benchmark. What can you conclude?",
+    options: ["Model A is better", "Nothing much: the margin of error is about ±6 points", "Model B is cheaper"],
+    answer: 1,
+    explain: "With 198 tasks the 95% margin of error is around ±6.4 points, so a 2-point gap is within noise.",
+  },
+  {
+    q: "A launch post marks one score \"custom scaffold\". What does that warn you about?",
+    options: ["The score used a special agent setup, so it may not be comparable with other rows", "The benchmark was changed", "The model was fine-tuned on the test set"],
+    answer: 0,
+    explain: "Scaffolding (tools, retries, planning loops) changes results. Compare only numbers run under the same protocol.",
+  },
+]} />

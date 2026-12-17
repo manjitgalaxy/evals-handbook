@@ -1,10 +1,144 @@
 ---
 title: "CrewAI"
-description: "CrewAI: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "CrewAI for testers: building teams of role-playing agents with tasks and processes, its vocabulary (agents, tasks, crews, flows), and how to test a crew offline with a scripted LLM."
+definition: "CrewAI is an open-source Python framework for building multi-agent systems, where agents with roles and goals work through a list of tasks as a crew, optionally inside event-driven flows."
+difficulty: intermediate
+tags: [tools, agent-frameworks, multi-agent, crewai]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="CrewAI">
+  An open-source Python framework for building multi-agent systems, where agents with roles and goals work through a list of tasks as a crew, optionally inside event-driven flows.
+</Definition>
+
+## Why it matters for testing
+
+CrewAI describes a system the way you might describe a team: a returns specialist, a policy checker, a writer, each with a role, a goal and a backstory, working through tasks in order. That makes crews quick to build and easy to read, but it also moves a lot of behaviour into natural-language descriptions. A small change to a role or a task's `expected_output` can change what the whole crew does.
+
+For testers that means two layers to cover: the **deterministic code** (tools, task inputs, how outputs are passed between tasks) and the **agent behaviour** (did each agent do its part, and did the crew produce the right final answer). The first can be tested offline; the second needs evals against real models.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Multi-agent framework |
+| **Licence** | MIT |
+| **Language** | Python |
+| **Made by** | CrewAI, Inc. (also sells a hosted platform) |
+| **Models** | Many providers; some need an extra, such as `crewai[anthropic]` for Claude models |
+| **Best for** | Role-based multi-agent workflows, research and content pipelines, quick prototypes |
+
+## Vocabulary
+
+| CrewAI term | What it is | Course concept |
+| --- | --- | --- |
+| **Agent** | A role, goal and backstory, plus tools and a model | Agent with a persona |
+| **Task** | A description and an `expected_output`, assigned to an agent | One step of the work |
+| **Crew** | Agents and tasks run together | [Multi-agent systems](/concepts/llm-apps-and-agents/multi-agent-systems) |
+| **Process** (`sequential`, `hierarchical`) | Tasks in order, or a manager agent delegating | [Planning](/concepts/llm-apps-and-agents/planning-and-reflection) |
+| **Tool** (`@tool`) | A function an agent can call | [Tool calling](/concepts/llm-apps-and-agents/tool-calling-function-calling) |
+| **Flow** | Event-driven code that controls when crews and steps run | [Workflow](/concepts/llm-apps-and-agents/llm-call-chain-workflow-and-agent) |
+| **`kickoff(inputs=...)`** | Run the crew, filling `{placeholders}` in task descriptions | [Task, trial and run](/concepts/evaluation-fundamentals/task-trial-and-run) |
+| **`CrewOutput`** | Final result plus each task's output | Trajectory |
+
+## Minimal example: run a crew without a real model
+
+CrewAI lets you plug in a custom LLM class. A scripted one makes the crew run offline, so you can test inputs, tools and output handling:
+
+```python
+from crewai import Agent, Crew, Process, Task
+from crewai.llms.base_llm import BaseLLM
+from crewai.tools import tool
+
+@tool("get_order")
+def get_order(order_id: str) -> str:
+    """Look up an order by its ID."""
+    return '{"order_id": "ORD-2210", "status": "delivered", "items": ["LAMP-7"]}'
+
+class ScriptedLLM(BaseLLM):
+    """Returns a fixed final answer, so the crew runs without a real model."""
+    def call(self, messages, tools=None, callbacks=None, available_functions=None, **kwargs):
+        return "Thought: I know the answer.\nFinal Answer: ORD-2210 was delivered and can be returned until day 30."
+    def supports_function_calling(self):
+        return False
+
+llm = ScriptedLLM(model="scripted")
+support = Agent(
+    role="Returns specialist",
+    goal="Answer return questions using the order system and the 30-day policy",
+    backstory="You work for an online shop's support team.",
+    tools=[get_order],
+    llm=llm,
+)
+answer = Task(
+    description="Customer asks: can I return the lamp from {order_id}?",
+    expected_output="One or two sentences with a clear yes or no.",
+    agent=support,
+)
+crew = Crew(agents=[support], tasks=[answer], process=Process.sequential, verbose=False)
+result = crew.kickoff(inputs={"order_id": "ORD-2210"})
+
+print(result.raw)                                        # ORD-2210 was delivered and can be returned until day 30.
+print(len(result.tasks_output), result.tasks_output[0].agent)  # 1 Returns specialist
+print(get_order.run(order_id="ORD-2210"))                # the tool, tested on its own
+```
+
+In production you pass a real model instead, for example `llm="anthropic/claude-sonnet-5-5"` (with `crewai[anthropic]` installed and `ANTHROPIC_API_KEY` set). Then grade `result.raw` and each entry in `result.tasks_output` with your evals.
+
+## Testing tips
+
+- **Test each task's output, not only the final one.** `result.tasks_output` holds every task's result; a bad intermediate result often explains a bad final answer.
+- **Treat role, goal, backstory and `expected_output` as code.** Version them and rerun evals when they change. See [Prompt management and versioning](/concepts/process-and-llmops/prompt-management-and-versioning).
+- **Test tools directly** with `tool.run(...)`, before any agent uses them.
+- **Know what `crewai test` does.** The CLI runs the crew several times (`-n`) and has an LLM score each task. At the time of checking it accepted only OpenAI models as the judge. It is a quick smoke test, not a replacement for your own graders.
+- **Turn on tracing.** CrewAI can send traces to its own platform and to OpenTelemetry-based tools; multi-agent runs are hard to debug without them.
+- **Watch cost and turn counts.** Hierarchical crews add a manager agent and extra calls; set limits such as `max_iter` and measure them.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A crew is like a chain of microservices that each transform a message and pass it on. You test each service's contract, then the chain end to end, and you log every hop. Here, each task's output is the message, and tracing is the log.
 :::
+
+## Limits
+
+- **Behaviour lives in prose.** Roles and backstories are prompts; small wording changes can have large effects.
+- **Agent prompts are generated for you.** The text actually sent to the model includes CrewAI's own instructions; inspect traces to see it.
+- **Multi-agent overhead.** More agents mean more calls, more cost and more places to fail. A single agent with good tools is often enough.
+
+## Common mistakes
+
+- **Only checking the final answer.** Check which agent did what, and each task's output.
+- **Splitting one job across many agents.** Start with one agent and add more only when evals show a benefit.
+- **Leaving telemetry and tracing settings at their defaults without checking.** Decide where run data is sent.
+
+## Related concepts
+
+- [Multi-agent systems](/concepts/llm-apps-and-agents/multi-agent-systems)
+- [Testing a multi-agent workflow](/concepts/case-studies/testing-a-multi-agent-workflow)
+- [Trajectory evaluation](/concepts/metrics-catalog/trajectory-evaluation)
+- [LangGraph](/tools/agent-frameworks/langgraph)
+
+## Further reading
+
+- [CrewAI documentation](https://docs.crewai.com/)
+- [CrewAI on GitHub](https://github.com/crewAIInc/crewAI)
+
+<Quiz questions={[
+  {
+    q: "In CrewAI, what does a Task's expected_output do?",
+    options: ["It is an assertion checked by code", "It tells the agent what a finished answer should look like; it is part of the prompt", "It sets the model"],
+    answer: 1,
+    explain: "expected_output is guidance for the agent, not a test. You still need your own graders.",
+  },
+  {
+    q: "Where do you find each task's individual result after kickoff()?",
+    options: ["result.tasks_output", "crew.tools", "It is not available"],
+    answer: 0,
+    explain: "CrewOutput keeps every task's output, which helps locate where a run went wrong.",
+  },
+  {
+    q: "Why test a crew with a scripted LLM?",
+    options: ["To measure answer quality", "To test inputs, tools and output handling deterministically and for free", "To train the model"],
+    answer: 1,
+    explain: "A scripted model removes non-determinism so you can test the code around the agents.",
+  },
+]} />

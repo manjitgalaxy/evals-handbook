@@ -1,10 +1,149 @@
 ---
 title: "MLflow"
-description: "MLflow: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "MLflow for testers: the open-source ML lifecycle platform's GenAI features (tracing, mlflow.genai.evaluate, scorers and LLM judges), with tracing and evaluation examples that run locally."
+definition: "MLflow is an open-source platform for the machine-learning lifecycle whose GenAI features add tracing, evaluation with scorers and LLM judges, prompt versioning and production monitoring for LLM apps."
+difficulty: intermediate
+tags: [tools, tracing, evals, mlflow, open-source]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="MLflow">
+  An open-source platform for the machine-learning lifecycle whose GenAI features add tracing, evaluation with scorers and LLM judges, prompt versioning and production monitoring for LLM apps.
+</Definition>
+
+## Why it matters for testing
+
+MLflow has long been the standard open-source tool for tracking ML experiments and models. Version 3 added a full set of GenAI features: OpenTelemetry-compatible tracing with automatic instrumentation for many libraries, `mlflow.genai.evaluate` with built-in LLM judges and custom scorers, prompt registry and human feedback.
+
+For testers, two things stand out. It is **Apache 2.0 open source** and runs entirely on your machine with a local SQLite file, so you can try everything without accounts. And organisations that already run MLflow, or Databricks where it is built in, can add LLM evaluation without a new vendor.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | ML lifecycle platform with GenAI tracing and evaluation |
+| **Licence** | Apache 2.0 (a Linux Foundation project) |
+| **Hosting** | Local, self-hosted tracking server, or managed (Databricks and some cloud providers) |
+| **SDKs** | Python, with TypeScript tracing; OpenTelemetry export |
+| **Best for** | Teams already using MLflow or Databricks; fully local, open-source tracing and evaluation |
+
+## Vocabulary
+
+| MLflow term | What it is | Course concept |
+| --- | --- | --- |
+| **Experiment** | Container for runs, traces and evaluations of one app | Project |
+| **Trace** / **span** (`@mlflow.trace`, `span_type`) | Recorded request and its steps | [Trace](/concepts/observability-and-tracing/trace) |
+| **Autolog** (`mlflow.anthropic.autolog()` and others) | Automatic tracing for a library | [Instrumentation](/concepts/observability-and-tracing/instrumentation) |
+| **`mlflow.genai.evaluate`** | Run `predict_fn` over data and apply scorers | [Experiment](/concepts/evaluation-fundamentals/experiment) |
+| **Scorer** (`@scorer`) | Custom code or LLM grader | [Grader](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator) |
+| **Built-in judges** (`Correctness`, `Guidelines`, `RelevanceToQuery`, `RetrievalGroundedness`, `Safety`) | Ready-made LLM-judge scorers | [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge) |
+| **Expectations** | Expected values for a test case | [Ground truth](/concepts/evaluation-fundamentals/ground-truth-and-reference-answers) |
+| **Prompt registry** | Versioned prompts | [Prompt management](/concepts/process-and-llmops/prompt-management-and-versioning) |
+
+## Minimal example: tracing, locally
+
+```python
+import mlflow
+
+mlflow.set_tracking_uri("sqlite:///mlflow.db")      # local file, no server needed
+mlflow.set_experiment("returns-assistant")
+
+@mlflow.trace(span_type="TOOL")
+def get_order(order_id: str) -> dict:
+    return {"order_id": order_id, "status": "delivered"}
+
+@mlflow.trace(span_type="AGENT")
+def answer(question: str) -> str:
+    order = get_order("ORD-2210")
+    return f"Order {order['order_id']} is {order['status']}; you can return it within 30 days."
+
+print(answer("Can I return LAMP-7?"))
+
+mlflow.flush_trace_async_logging()   # traces are written in the background
+trace = mlflow.get_trace(mlflow.get_last_active_trace_id())
+print([(s.name, s.span_type) for s in trace.data.spans])
+# [('answer', 'AGENT'), ('get_order', 'TOOL')]
+```
+
+Reading the trace back in code is useful in tests: you can assert that the agent called `get_order` before answering. Run `mlflow ui --backend-store-uri sqlite:///mlflow.db` to browse traces in a browser.
+
+## Minimal example: evaluation, locally
+
+```python
+from mlflow.genai.scorers import scorer
+
+def classify_ticket(text: str) -> str:
+    return "returns" if "return" in text.lower() else "delivery"
+
+@scorer
+def exact_label(outputs, expectations) -> bool:
+    return outputs == expectations["label"]
+
+results = mlflow.genai.evaluate(
+    data=[
+        {"inputs": {"text": "I want to return LAMP-7"}, "expectations": {"label": "returns"}},
+        {"inputs": {"text": "Where is my parcel ORD-1042?"}, "expectations": {"label": "delivery"}},
+        {"inputs": {"text": "Refund for a broken lamp please"}, "expectations": {"label": "returns"}},
+    ],
+    predict_fn=classify_ticket,
+    scorers=[exact_label],
+)
+print(results.metrics["exact_label/mean"])   # 0.6666666666666666
+```
+
+`inputs` are passed to `predict_fn` as keyword arguments. Add built-in judges such as `Guidelines(name="policy", guidelines="Must not promise refunds on final-sale items")` when you need judgement; they call an LLM and need a model configured.
+
+## Testing tips
+
+- **Use a local SQLite store in CI** for self-contained eval runs, then upload or keep the file as an artefact.
+- **Flush before reading traces in tests.** Trace export is asynchronous.
+- **Use autolog for your provider** (`mlflow.anthropic.autolog()`, `mlflow.openai.autolog()`, `mlflow.langchain.autolog()` and others) instead of decorating every call.
+- **Keep scorers pure functions** so they can be unit-tested on their own.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+MLflow's experiment tracking is the ML world's equivalent of a test results database: every run is stored with its parameters and metrics, and you compare runs over time. The GenAI features extend that to traces and LLM grading.
 :::
+
+## Limits
+
+- **Broad platform.** Much of MLflow is about classic ML (models, registries, deployment); the GenAI features are one part.
+- **Some features are richer on Databricks**, such as managed monitoring and review apps.
+- **Fast-moving GenAI APIs.** Pin versions; older `mlflow.evaluate` examples differ from `mlflow.genai.evaluate`.
+
+## Common mistakes
+
+- **Searching for traces immediately after a call** without flushing, then seeing nothing.
+- **Mixing up `mlflow.evaluate` (classic) and `mlflow.genai.evaluate`.** Use the GenAI one for LLM apps.
+
+## Related concepts
+
+- [OpenTelemetry](/concepts/observability-and-tracing/opentelemetry)
+- [Braintrust](/tools/tracing-and-eval-platforms/braintrust)
+- [W&B Weave](/tools/tracing-and-eval-platforms/w-and-b-weave)
+- [LLMOps](/concepts/process-and-llmops/llmops)
+
+## Further reading
+
+- [MLflow GenAI documentation](https://mlflow.org/docs/latest/genai/)
+- [MLflow on GitHub](https://github.com/mlflow/mlflow)
+
+<Quiz questions={[
+  {
+    q: "Which MLflow function evaluates an LLM app with scorers?",
+    options: ["mlflow.genai.evaluate", "mlflow.sklearn.log_model", "mlflow.start_run only"],
+    answer: 0,
+    explain: "mlflow.genai.evaluate runs predict_fn over data and applies scorers.",
+  },
+  {
+    q: "Why might a test that reads traces right after a call find nothing?",
+    options: ["Tracing is off by default forever", "Traces are written asynchronously; flush first", "SQLite cannot store traces"],
+    answer: 1,
+    explain: "Call mlflow.flush_trace_async_logging() before reading.",
+  },
+  {
+    q: "What is a practical advantage of MLflow for trying LLM evaluation?",
+    options: ["It needs no Python", "It is open source and runs fully locally with a SQLite file", "It only works on Databricks"],
+    answer: 1,
+    explain: "No account or server is needed to start.",
+  },
+]} />

@@ -1,10 +1,128 @@
 ---
 title: "LiteLLM"
-description: "LiteLLM: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "LiteLLM for testers: one OpenAI-style interface to many model providers, as a Python SDK or proxy server, with mock responses, fallbacks, cost tracking and logging callbacks that help testing."
+definition: "LiteLLM is an open-source Python SDK and proxy server that calls many LLM providers through one OpenAI-style interface, adding routing, fallbacks, cost tracking, budgets and logging callbacks."
+difficulty: beginner
+tags: [tools, gateway, python, providers, litellm]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="LiteLLM">
+  An open-source Python SDK and proxy server that calls many LLM providers through one OpenAI-style interface, adding routing, fallbacks, cost tracking, budgets and logging callbacks.
+</Definition>
+
+## Why it matters for testing
+
+LiteLLM shows up in testing in three ways:
+
+- **Comparing models.** Because every provider is called the same way (`model="anthropic/claude-haiku-5-5"`, `model="openai/..."`), running one eval across several models is a change of string. Many eval tools use LiteLLM under the hood for exactly this.
+- **Faking the model.** `mock_response` returns fixed text without any network call, so your own code around the model can be unit-tested offline.
+- **Testing resilience.** The `Router` adds retries and fallbacks between deployments, and can simulate a failing primary so you can check the fallback path.
+
+As a **proxy server** (the "LLM gateway"), it also gives a team one endpoint with keys, budgets, rate limits and logging to tools such as Langfuse or Helicone.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Provider-agnostic SDK and LLM gateway |
+| **Licence** | MIT, except an `enterprise` directory under a commercial licence |
+| **Language** | Python; the proxy speaks the OpenAI API to any language |
+| **Made by** | BerriAI |
+| **Best for** | Multi-provider evals; offline fakes; fallbacks; central cost tracking and logging |
+
+## Vocabulary
+
+| LiteLLM term | What it is | Course concept |
+| --- | --- | --- |
+| **`completion` / `acompletion`** | Call any model with OpenAI-style messages | [Prompts and message roles](/concepts/llm-fundamentals/prompts-and-message-roles) |
+| **`mock_response`** | Return fixed text without calling the provider | [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm) |
+| **`Router`** | Load balancing, retries and fallbacks across deployments | [Retries and backoff](/concepts/testing-llm-and-tool-calls-in-code/retries-and-backoff) |
+| **`completion_cost`** | Cost of a call from its token usage | [Tokens, cost and rate limits](/concepts/llm-fundamentals/tokens-cost-and-rate-limits) |
+| **Callbacks** (`success_callback`, `failure_callback`) | Send every call to logging tools | [Instrumentation](/concepts/observability-and-tracing/instrumentation) |
+| **Proxy (gateway)** | A server exposing one OpenAI-compatible endpoint for all models | Model gateway |
+
+## Minimal example: fakes and fallbacks, offline
+
+```python
+import litellm
+from litellm import Router
+
+reply = litellm.completion(
+    model="anthropic/claude-haiku-5-5",
+    messages=[{"role": "user", "content": "Can I return LAMP-7?"}],
+    mock_response="Yes, within 30 days of delivery.",
+)
+print(reply.choices[0].message.content)   # Yes, within 30 days of delivery.
+
+router = Router(
+    model_list=[
+        {"model_name": "support-bot", "litellm_params": {"model": "anthropic/claude-sonnet-5-5", "mock_response": "Primary answer"}},
+        {"model_name": "support-bot-backup", "litellm_params": {"model": "anthropic/claude-haiku-5-5", "mock_response": "Backup answer"}},
+    ],
+    fallbacks=[{"support-bot": ["support-bot-backup"]}],
+)
+reply = router.completion(model="support-bot", messages=[{"role": "user", "content": "Where is ORD-1042?"}],
+                          mock_testing_fallbacks=True)
+print(reply.choices[0].message.content)   # Backup answer
+```
+
+`mock_testing_fallbacks=True` makes the primary deployment fail on purpose, so the test proves the fallback is configured and reached. Remove the `mock_response` values and set `ANTHROPIC_API_KEY` to call the real models.
+
+## Testing tips
+
+- **Run your eval suite across models** by looping over model strings; keep everything else fixed.
+- **Use `mock_response` in unit tests** of code that calls LiteLLM, instead of patching provider SDKs.
+- **Test the fallback path** before an outage does it for you.
+- **Check that provider-specific settings survive.** One interface hides real differences (tool-call formats, parameters some models ignore); verify the settings you depend on are passed through.
+- **Track cost per test run** with `completion_cost` or the proxy's spend tracking.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+LiteLLM is like a database abstraction layer such as JDBC: one interface over many vendors. As with JDBC, switching the driver is easy, but behaviour differences between vendors are still real and still need testing.
 :::
+
+## Limits
+
+- **An extra layer** that can lag behind new provider features or introduce its own bugs; pin versions.
+- **The proxy is another service** to run and secure if you use it.
+- **Uniform interface, non-uniform models.** Results still differ by provider.
+
+## Common mistakes
+
+- **Comparing models with different settings** hidden in provider defaults.
+- **Leaving `mock_response`** in code paths that should call the real model.
+- **Assuming every parameter works on every provider.**
+
+## Related concepts
+
+- [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm)
+- [Helicone](/tools/tracing-and-eval-platforms/helicone)
+- [A/B testing prompts and models](/concepts/production-monitoring/a-b-testing-prompts-and-models)
+- [Cost and latency budgets](/concepts/production-monitoring/cost-and-latency-budgets)
+
+## Further reading
+
+- [LiteLLM documentation](https://docs.litellm.ai/)
+- [Mock completion responses](https://docs.litellm.ai/docs/completion/mock_requests)
+- [LiteLLM on GitHub](https://github.com/BerriAI/litellm)
+
+<Quiz questions={[
+  {
+    q: "What does mock_response do in litellm.completion?",
+    options: ["Calls a cheaper model", "Returns fixed text without calling the provider", "Records the real response"],
+    answer: 1,
+    explain: "It is a built-in fake for offline tests.",
+  },
+  {
+    q: "What is mock_testing_fallbacks=True for?",
+    options: ["Forcing the primary to fail so you can test that the fallback is reached", "Disabling fallbacks", "Faster responses"],
+    answer: 0,
+    explain: "It simulates a failure of the primary deployment.",
+  },
+  {
+    q: "Why can't you assume a uniform interface means uniform behaviour?",
+    options: ["Providers differ in features, defaults and tool-call handling", "LiteLLM changes the prompt", "It always uses one model"],
+    answer: 0,
+    explain: "The interface is shared; the models and their quirks are not.",
+  },
+]} />

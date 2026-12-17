@@ -1,10 +1,151 @@
 ---
 title: "LangSmith"
-description: "LangSmith: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "LangSmith for testers: LangChain's hosted platform for tracing, datasets, experiments and online evaluation, its vocabulary (runs, traces, datasets, evaluators, feedback) and a minimal setup."
+definition: "LangSmith is a hosted platform from LangChain for tracing LLM apps, storing datasets, running and comparing experiments, collecting feedback and monitoring production, usable with or without the LangChain framework."
+difficulty: intermediate
+tags: [tools, tracing, evals, langsmith]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="LangSmith">
+  A hosted platform from LangChain for tracing LLM apps, storing datasets, running and comparing experiments, collecting feedback and monitoring production, usable with or without the LangChain framework.
+</Definition>
+
+## Why it matters for testing
+
+LangSmith covers the whole eval loop in one place: record a trace of every run, turn interesting traces into dataset examples, run your app over a dataset as an **experiment**, score it with evaluators, and compare experiments side by side. In production it can run evaluators on sampled traffic and collect user feedback.
+
+If your team builds with LangChain or LangGraph, tracing is a matter of setting environment variables. Apps built without LangChain can be traced with a decorator and client wrappers, or through OpenTelemetry.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Tracing, evaluation and monitoring platform |
+| **Licence** | Proprietary hosted service; the SDKs are MIT-licensed |
+| **Hosting** | LangChain's cloud (US and EU regions); self-hosting on enterprise plans |
+| **SDKs** | Python and JavaScript (`langsmith`); OpenTelemetry ingestion |
+| **Made by** | LangChain, Inc. |
+| **Best for** | Teams on LangChain/LangGraph, or anyone wanting tracing, datasets and experiments in one hosted tool |
+
+## Vocabulary
+
+| LangSmith term | What it is | Course concept |
+| --- | --- | --- |
+| **Run** | One unit of work: an LLM call, tool call or function | [Span](/concepts/observability-and-tracing/span) |
+| **Trace** | The tree of runs for one request | [Trace](/concepts/observability-and-tracing/trace) |
+| **Project** | Where traces are stored, for example per app and environment | Log stream |
+| **Thread** | Traces from one conversation | [Runs, sessions and threads](/concepts/observability-and-tracing/runs-sessions-and-threads) |
+| **Dataset** / **example** | Stored inputs and reference outputs | [Dataset](/concepts/evaluation-fundamentals/dataset) |
+| **Experiment** | Your app run over a dataset, with scores | [Experiment](/concepts/evaluation-fundamentals/experiment) |
+| **Evaluator** | Function or LLM judge that scores a run | [Grader](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator) |
+| **Feedback** | Scores and comments attached to runs, from users, reviewers or evaluators | [Feedback and annotations](/concepts/observability-and-tracing/feedback-and-annotations-on-traces) |
+| **Annotation queue** | A list of runs for people to review | [Human review workflows](/concepts/process-and-llmops/human-review-workflows) |
+| **Online evaluator** | Evaluator applied automatically to production traces | [Online evaluation](/concepts/production-monitoring/online-evaluation) |
+
+## Minimal example
+
+Set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` in the environment. Then trace your own functions and model calls:
+
+```python
+import anthropic
+from langsmith import traceable
+from langsmith.wrappers import wrap_anthropic
+
+client = wrap_anthropic(anthropic.Anthropic())   # every model call becomes a run
+
+@traceable(run_type="tool")
+def get_order(order_id: str) -> dict:
+    return {"order_id": order_id, "status": "delivered"}
+
+@traceable(name="returns-assistant")
+def assistant(question: str) -> str:
+    order = get_order("ORD-2210")
+    reply = client.messages.create(
+        model="claude-sonnet-5-5",
+        max_tokens=300,
+        system="You are a shop assistant. Returns are accepted within 30 days.",
+        messages=[{"role": "user", "content": f"{question}\nOrder data: {order}"}],
+    )
+    return reply.content[0].text
+```
+
+Run the assistant over a dataset as an experiment:
+
+```python
+from langsmith import Client, evaluate
+
+ls = Client()
+dataset = ls.create_dataset("returns-golden")
+ls.create_examples(dataset_id=dataset.id, examples=[
+    {"inputs": {"question": "Can I return LAMP-7 from ORD-2210?"}, "outputs": {"order_id": "ORD-2210"}},
+])
+
+def mentions_order(outputs: dict, reference_outputs: dict) -> bool:
+    return reference_outputs["order_id"] in outputs["answer"]
+
+evaluate(
+    lambda inputs: {"answer": assistant(inputs["question"])},
+    data="returns-golden",
+    evaluators=[mentions_order],
+    experiment_prefix="prompt-v2",
+)
+```
+
+Each call to `evaluate` creates an experiment you can compare with earlier ones in the UI, row by row.
+
+## Testing tips
+
+- **Use separate projects** for local runs, CI and production, so test traffic does not pollute production dashboards.
+- **Grow the dataset from traces.** When a production trace shows a bug, add it to the dataset with the correct reference output. See [Turning traces into dataset items](/concepts/observability-and-tracing/turning-traces-into-dataset-items).
+- **Use `num_repetitions`** in `evaluate` to run each example several times and see flakiness.
+- **Check the pytest integration.** LangSmith can log pytest test cases and their feedback as experiments, which keeps evals in your normal test suite.
+- **Mask sensitive data** before it leaves your systems; the SDK supports hiding inputs and outputs.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of LangSmith as a test management tool (like TestRail or Xray) joined to an APM tool (like Datadog): datasets are test suites, experiments are test runs, and traces are the request logs you open when something fails.
 :::
+
+## Limits
+
+- **Hosted and commercial.** Traces leave your network unless you have a self-hosted deployment; pricing is per trace and seat.
+- **Best experience with LangChain.** Other frameworks work, but need more manual instrumentation.
+
+## Common mistakes
+
+- **Tracing everything with full payloads in production without checking data policy.**
+- **Comparing experiments run on different dataset versions.** Pin the dataset version in comparisons.
+- **Treating the UI as the test.** Put pass/fail thresholds in code so CI can fail.
+
+## Related concepts
+
+- [LangChain](/tools/agent-frameworks/langchain)
+- [Langfuse](/tools/tracing-and-eval-platforms/langfuse)
+- [Comparing experiments](/concepts/process-and-llmops/comparing-experiments)
+- [Trace](/concepts/observability-and-tracing/trace)
+
+## Further reading
+
+- [LangSmith documentation](https://docs.langchain.com/langsmith/home)
+- [LangSmith Python SDK on GitHub](https://github.com/langchain-ai/langsmith-python)
+
+<Quiz questions={[
+  {
+    q: "In LangSmith, what is an experiment?",
+    options: ["A single trace", "Your app run over a dataset, with evaluator scores", "A prompt template"],
+    answer: 1,
+    explain: "Experiments let you compare versions of your app on the same dataset.",
+  },
+  {
+    q: "How do you trace an app that does not use LangChain?",
+    options: ["It is not possible", "Use the @traceable decorator and client wrappers such as wrap_anthropic", "Only by OpenAI"],
+    answer: 1,
+    explain: "The SDK traces any Python function and wraps provider clients.",
+  },
+  {
+    q: "Why use separate projects for CI and production traces?",
+    options: ["To keep test traffic out of production dashboards and metrics", "It is cheaper", "LangSmith requires it"],
+    answer: 0,
+    explain: "Mixing test and real traffic distorts monitoring.",
+  },
+]} />

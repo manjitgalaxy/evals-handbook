@@ -1,10 +1,126 @@
 ---
 title: "Contamination and saturation"
-description: "Contamination and saturation: a lesson in AI Benchmarks. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "Why benchmark scores inflate when test questions leak into training data, why benchmarks stop being useful once models ace them, and how benchmark makers respond."
+definition: "Contamination is when a benchmark's test items appear in a model's training data, inflating its score; saturation is when top models score so high that the benchmark no longer separates them."
+difficulty: intermediate
+tags: [benchmarks, contamination, saturation]
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Contamination and saturation">
+  <strong>Contamination</strong> is when a benchmark's test items appear in a model's training data, inflating its score. <strong>Saturation</strong> is when top models score so high that the benchmark no longer separates them.
+</Definition>
+
+## Why it matters for testing
+
+Both problems make a benchmark score say less than it seems to. A contaminated score measures memory, not ability. A saturated benchmark gives every strong model 90% or more, so the differences in a launch table are mostly noise.
+
+The same two problems affect your own evals. If your golden dataset ends up in a fine-tuning set, or in the few-shot examples of your prompt, your eval scores will look great and mean nothing. And if your suite only contains easy cases, it will pass every release and catch nothing. The concepts lesson [Data contamination and leakage](/concepts/building-eval-datasets/data-contamination-and-leakage) covers the eval side; this lesson covers public benchmarks.
+
+## How contamination happens
+
+Language models are trained on huge crawls of the web. Popular benchmarks are on the web: on GitHub, in papers, in blog posts that discuss specific questions, in forum threads. Unless the model maker filters them out, test questions and answers can end up in training data.
+
+| Route | Example |
+| --- | --- |
+| **Direct copy** | The benchmark's test file is in a crawled GitHub repository |
+| **Paraphrase** | A blog post rewrites test questions with worked answers |
+| **Translation** | Questions appear in another language |
+| **Indirect tuning** | Developers tune prompts or training choices by watching the test score |
+
+Signs of contamination:
+
+- A model does much better on an old benchmark than on a newer one that tests the same skill.
+- Scores drop sharply on a freshly written version of the same benchmark. GSM1k, a 2024 re-creation of GSM8K with new problems, found drops of up to about 13 points for some models.
+- The model can complete a test question word for word when given its first half.
+
+You can run a rough overlap check on your own data the same way benchmark makers do, by looking for long shared word sequences (n-grams):
+
+```python
+def ngrams(text: str, n: int = 8) -> set[tuple[str, ...]]:
+    words = text.lower().split()
+    return {tuple(words[i:i + n]) for i in range(len(words) - n + 1)}
+
+def overlaps(test_item: str, training_text: str, n: int = 8) -> bool:
+    return bool(ngrams(test_item, n) & ngrams(training_text, n))
+
+test_item = "A customer bought a lamp for 19.99 and returned it after 12 days. How much is refunded?"
+crawled = "Q: a customer bought a lamp for 19.99 and returned it after 12 days. how much is refunded? A: 19.99"
+
+print(overlaps(test_item, crawled))                      # True
+print(overlaps(test_item, "Lamps are on sale this week"))  # False
+```
+
+Real decontamination pipelines use the same idea at scale, with normalisation and fuzzy matching. Some benchmarks also embed a **canary string**, a unique random ID in every file, so model makers can find and remove them from training data. BIG-bench introduced this practice.
+
+## How saturation happens
+
+Benchmarks are designed to be hard for the models of their day. Models improve quickly:
+
+| Benchmark | Released | What happened |
+| --- | --- | --- |
+| GSM8K | 2021 | Frontier models score well above 90%; largely replaced by harder maths sets like MATH and AIME |
+| MMLU | 2020 | Frontier models reached about 90%; MMLU-Pro (harder, 10 options) became the common replacement |
+| HumanEval | 2021 | Frontier models score above 90%; code evaluation moved to SWE-bench and LiveCodeBench |
+
+Once a benchmark is saturated, remaining errors are often bad or ambiguous questions rather than model mistakes. Studies of MMLU found a noticeable share of questions with wrong or unclear answers, which puts a ceiling on any honest score.
+
+## How benchmark makers respond
+
+```mermaid
+flowchart LR
+  P["Problem:<br/>contamination, saturation"] --> A["Harder sets<br/>MMLU-Pro, GPQA, HLE"]
+  P --> B["Fresh or rolling questions<br/>LiveBench, LiveCodeBench, new AIME"]
+  P --> C["Private test sets<br/>held-out leaderboards"]
+  P --> D["Human-verified subsets<br/>SWE-bench Verified"]
+  P --> E["Canary strings and<br/>decontamination reports"]
+```
+
+- **Harder sets.** Write questions that current models fail, such as Humanity's Last Exam.
+- **Rolling questions.** Use problems published after a model's [knowledge cutoff](/concepts/llm-fundamentals/knowledge-cutoff). LiveCodeBench tags each problem with its release date so you can score only newer ones.
+- **Private test sets.** Keep the answers off the internet and run models on request.
+- **Cleaned subsets.** SWE-bench Verified is 500 tasks from SWE-bench that human engineers checked were solvable and fairly tested.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Contamination is like a candidate who has seen the interview questions in advance; saturation is like a test suite every build passes. In both cases the green result stops telling you anything. The fixes are the same as in classic QA: keep some tests hidden, keep adding new ones from real failures, and retire tests that never fail.
 :::
+
+## Common mistakes
+
+- **Trusting scores on old, public benchmarks for new models.** Prefer recent, harder or held-out sets.
+- **Reading small gaps on saturated benchmarks as real.** At 92% against 93%, differences are often just which ambiguous questions a model happened to get.
+- **Putting eval items in your prompt or fine-tuning data.** Your own suite becomes contaminated the same way.
+- **Never refreshing your golden dataset.** Add new cases from production so your suite stays hard.
+
+## Related concepts
+
+- [Data contamination and leakage](/concepts/building-eval-datasets/data-contamination-and-leakage)
+- [Knowledge cutoff](/concepts/llm-fundamentals/knowledge-cutoff)
+- [Knowledge and reasoning benchmarks](/benchmarks/benchmark-families/knowledge-and-reasoning-benchmarks)
+- [Dataset versioning](/concepts/building-eval-datasets/dataset-versioning)
+
+## Further reading
+
+- Zhang et al., [A Careful Examination of Large Language Model Performance on Grade School Arithmetic (GSM1k)](https://arxiv.org/abs/2405.00332), 2024.
+- White et al., [LiveBench: A Challenging, Contamination-Limited LLM Benchmark](https://arxiv.org/abs/2406.19314), 2024.
+- Gema et al., [Are We Done with MMLU?](https://arxiv.org/abs/2406.04127), 2024: an audit of errors in MMLU questions.
+
+<Quiz questions={[
+  {
+    q: "A model scores 95% on an old public maths benchmark but 82% on a freshly written version of it. What is the most likely explanation?",
+    options: ["The new version is broken", "Contamination: the old test items were likely in its training data", "The model got worse"],
+    answer: 1,
+    explain: "A big drop on fresh items testing the same skill is a classic sign of memorised test data.",
+  },
+  {
+    q: "What does it mean that a benchmark is saturated?",
+    options: ["Top models score so high that it no longer separates them", "It has too many questions", "It is only available in English"],
+    answer: 0,
+    explain: "When everyone scores above 90%, remaining differences are small and often due to flawed questions.",
+  },
+  {
+    q: "How does LiveCodeBench reduce contamination?",
+    options: ["It only uses one programming language", "It collects new problems over time and lets you score only those released after a model's cutoff", "It hides the leaderboard"],
+    answer: 1,
+    explain: "Problems published after a model's knowledge cutoff cannot be in its training data.",
+  },
+]} />

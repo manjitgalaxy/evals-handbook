@@ -1,10 +1,125 @@
 ---
 title: "LlamaIndex"
-description: "LlamaIndex: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "LlamaIndex for testers: the data framework for RAG and document agents, its vocabulary (documents, nodes, indexes, retrievers, query engines), and how to test a pipeline offline with mock models."
+definition: "LlamaIndex is an open-source framework for connecting LLMs to your own data, best known for building retrieval-augmented generation (RAG) pipelines and document agents."
+difficulty: intermediate
+tags: [tools, agent-frameworks, rag, llamaindex]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="LlamaIndex">
+  An open-source framework for connecting LLMs to your own data, best known for building retrieval-augmented generation (RAG) pipelines and document agents.
+</Definition>
+
+## Why it matters for testing
+
+If the system you test answers questions from documents (a help centre, policies, product manuals), it may well be built with LlamaIndex. Its pipeline has clear stages: load, split into chunks, embed, index, retrieve, then generate. Each stage is a place where quality can drop, and each can be tested on its own. That matches the RAG testing approach in this course: test retrieval and generation separately before testing them together.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Data and RAG framework, with agent and workflow support |
+| **Licence** | MIT |
+| **Languages** | Python, TypeScript |
+| **Made by** | LlamaIndex, Inc. (also offers hosted parsing and indexing services) |
+| **Best for** | RAG over your documents, document-processing agents, many data-source connectors |
+
+## Vocabulary
+
+| LlamaIndex term | What it is | Course concept |
+| --- | --- | --- |
+| **Document** | A source file or record with text and metadata | Source document |
+| **Node** | A chunk of a document, the unit that is embedded and retrieved | [Chunking](/concepts/rag/chunking-and-chunk-overlap) |
+| **Index** (`VectorStoreIndex`) | Nodes plus their embeddings, ready for search | [Vector databases](/concepts/rag/vector-databases) |
+| **Retriever** | Returns the top-k nodes for a query | [Retrievers and top-k](/concepts/rag/retrievers-and-top-k) |
+| **Node postprocessor** | Filters or reranks retrieved nodes | [Rerankers](/concepts/rag/rerankers) |
+| **Query engine** | Retriever + LLM that writes an answer with sources | [RAG pipeline](/concepts/rag/rag-pipeline-overview) |
+| **Workflow** / **agent** | Event-driven multi-step processes and tool-using agents | [The agent loop](/concepts/llm-apps-and-agents/the-agent-loop-react) |
+| **Settings** | Global defaults for the LLM and embedding model | Configuration |
+
+## Minimal example: run the pipeline in a unit test
+
+LlamaIndex includes `MockLLM` and `MockEmbedding`, so pipeline code runs without API calls or keys:
+
+```python
+from llama_index.core import Document, Settings, VectorStoreIndex
+from llama_index.core.embeddings import MockEmbedding
+from llama_index.core.llms import MockLLM
+
+Settings.embed_model = MockEmbedding(embed_dim=8)   # no API calls in unit tests
+Settings.llm = MockLLM(max_tokens=20)
+
+docs = [
+    Document(text="Returns are accepted within 30 days of delivery.", metadata={"source": "returns-policy"}),
+    Document(text="Sale items are final sale unless faulty.", metadata={"source": "sale-policy"}),
+    Document(text="Refunds over 100 pounds need manager approval.", metadata={"source": "refund-policy"}),
+]
+index = VectorStoreIndex.from_documents(docs)
+
+retriever = index.as_retriever(similarity_top_k=2)
+nodes = retriever.retrieve("Can I return a lamp after 12 days?")
+print(len(nodes))                         # 2
+
+response = index.as_query_engine(similarity_top_k=2).query("Can I return a lamp after 12 days?")
+print(len(response.source_nodes))         # 2
+```
+
+Mock embeddings are not meaningful, so this tests **plumbing**: loading, metadata, top-k, that sources are attached to answers. To test **retrieval quality**, swap in your real embedding model and measure hit rate or recall@k on a set of questions with known correct documents. See [Retrieval metrics](/concepts/metrics-catalog/retrieval-metrics-hit-rate-mrr-ndcg-recall-at-k).
+
+## Testing tips
+
+- **Test retrieval on its own.** Call the retriever with real embeddings and assert the right `source` is in the top k for each question in a small labelled set.
+- **Check metadata survives chunking.** Source names, dates and access labels must be on every node, or citations and filters break.
+- **Inspect `response.source_nodes`.** It tells you what the answer was based on, which is the input for [faithfulness](/concepts/metrics-catalog/faithfulness) checks.
+- **Pin chunk size and overlap in tests.** Changing them changes retrieval results; treat them as configuration under test.
+- **Use an eval framework for answer quality.** RAGAS, DeepEval and TruLens all accept the question, retrieved contexts and answer from a query engine.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Think of the index as a search service and the query engine as a client that formats results. You would test a search API with known queries and expected hits before testing the page that displays them. Do the same here: retriever first, then the full answer.
 :::
+
+## Limits
+
+- **Defaults hide decisions.** Default chunk sizes, prompts and top-k work for demos; your data may need different values.
+- **Mocks test plumbing only.** Retrieval quality depends on the real embedding model.
+- **Many integrations, varying quality.** Connectors and vector store integrations are maintained separately; pin and test the ones you use.
+
+## Common mistakes
+
+- **Evaluating only final answers.** A wrong answer may be a retrieval miss or a generation error; you need both measurements to know which.
+- **Losing metadata.** Without source metadata on nodes you cannot check citations or apply access filters.
+- **Relying on global `Settings` across tests.** Set and reset them in a fixture so one test's model does not leak into another.
+
+## Related concepts
+
+- [RAG pipeline overview](/concepts/rag/rag-pipeline-overview)
+- [Where RAG fails](/concepts/rag/where-rag-fails)
+- [RAGAS](/tools/eval-frameworks/ragas)
+- [Testing a RAG chatbot](/concepts/case-studies/testing-a-rag-chatbot)
+
+## Further reading
+
+- [LlamaIndex documentation](https://developers.llamaindex.ai/python/framework/)
+- [LlamaIndex on GitHub](https://github.com/run-llama/llama_index)
+
+<Quiz questions={[
+  {
+    q: "In LlamaIndex, what is a node?",
+    options: ["A server", "A chunk of a document that is embedded and retrieved", "A graph step"],
+    answer: 1,
+    explain: "Documents are split into nodes, which are the unit of retrieval.",
+  },
+  {
+    q: "What can you test with MockLLM and MockEmbedding?",
+    options: ["Retrieval quality", "Pipeline plumbing such as loading, metadata, top-k and attached sources", "Answer faithfulness"],
+    answer: 1,
+    explain: "Mock embeddings carry no meaning, so they test wiring, not quality.",
+  },
+  {
+    q: "A RAG answer is wrong. Why should you also look at response.source_nodes?",
+    options: ["To see whether retrieval found the right documents, which tells you where the failure is", "To count tokens", "To change the model"],
+    answer: 0,
+    explain: "Separating retrieval misses from generation errors tells you what to fix.",
+  },
+]} />

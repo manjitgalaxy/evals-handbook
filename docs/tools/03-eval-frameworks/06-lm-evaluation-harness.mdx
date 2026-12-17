@@ -1,10 +1,155 @@
 ---
 title: "lm-evaluation-harness"
-description: "lm-evaluation-harness: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "EleutherAI's lm-evaluation-harness for testers: the standard tool for running academic benchmarks on language models, its task YAML format, and how to define and check a custom task."
+definition: "lm-evaluation-harness is EleutherAI's open-source framework for running standard benchmarks on language models, with hundreds of ready-made tasks defined in YAML and support for local and API models."
+difficulty: advanced
+tags: [tools, eval-frameworks, benchmarks, lm-eval]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="lm-evaluation-harness">
+  EleutherAI's open-source framework for running standard benchmarks on language models, with hundreds of ready-made tasks defined in YAML and support for local and API models.
+</Definition>
+
+## Why it matters for testing
+
+When a paper or a model card reports MMLU, HellaSwag, GSM8K or ARC scores for an open model, they were very often produced with lm-evaluation-harness ("lm-eval"). Hugging Face's Open LLM Leaderboard used it as its backend. It is the reference tool for **model-level** evaluation: comparing base or fine-tuned models on public benchmarks under the same settings.
+
+That is different from testing your application. lm-eval scores a model on a task, not your prompts, tools and retrieval. You would use it when you fine-tune or self-host a model and need to check it has not lost general ability, or to reproduce a published number. See [Benchmark vs eval](/concepts/evaluation-fundamentals/benchmark-vs-eval).
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Benchmark runner for language models |
+| **Licence** | MIT |
+| **Language** | Python; tasks in YAML with Jinja templates |
+| **Made by** | EleutherAI |
+| **Models** | Hugging Face models (`hf`), vLLM, OpenAI-compatible endpoints (`local-completions`, `local-chat-completions`), OpenAI and Anthropic APIs, and more |
+| **Best for** | Running public benchmarks on open or fine-tuned models; reproducing published scores |
+
+## Vocabulary
+
+| lm-eval term | What it is | Course concept |
+| --- | --- | --- |
+| **Task** | One benchmark defined in YAML: dataset, prompt template, metric | [Benchmark](/benchmarks/benchmark-basics/what-is-a-benchmark) |
+| **Group** | A set of tasks reported together, such as all MMLU subjects | Suite |
+| **`output_type`** | `generate_until` (free generation), `multiple_choice` or `loglikelihood` (score options by probability) | Protocol |
+| **`doc_to_text` / `doc_to_target`** | Templates for the prompt and the expected answer | [Input and reference fields](/concepts/evaluation-fundamentals/input-output-and-context-fields) |
+| **`--num_fewshot`** | Number of solved examples in the prompt | [Zero-shot vs few-shot](/benchmarks/benchmark-basics/zero-shot-vs-few-shot-evaluation) |
+| **Filter** | Post-processing such as extracting the final answer | Answer extraction |
+| **`--log_samples`** | Save every prompt and response for inspection | [Error analysis](/concepts/building-eval-datasets/error-analysis) |
+
+## Running a standard benchmark
+
+```bash
+pip install lm-eval
+lm-eval run --model hf --model_args pretrained=<huggingface-model-id> --tasks hellaswag,gsm8k --num_fewshot 5 --batch_size 8 --output_path results/ --log_samples
+```
+
+`lm-eval ls tasks` lists the available tasks. Older documentation omits the `run` subcommand; the harness still accepts that form.
+
+Many classic multiple-choice tasks score each option by the model's **log-likelihood**. Chat APIs such as Anthropic's and OpenAI's chat endpoints do not return the probabilities this needs, so with them you can only run `generate_until` tasks. This is one reason scores for API models and open models are often not directly comparable.
+
+## Minimal example: a custom task
+
+You can define your own task in YAML. This one reads a local JSONL file:
+
+```yaml
+# tasks/shop_returns.yaml
+task: shop_returns
+dataset_path: json
+dataset_kwargs:
+  data_files:
+    test: tasks/shop_returns.jsonl
+test_split: test
+output_type: generate_until
+doc_to_text: "Question: {{question}}\nAnswer yes or no:"
+doc_to_target: "{{answer}}"
+generation_kwargs:
+  until: ["\n"]
+  max_gen_toks: 5
+metric_list:
+  - metric: exact_match
+    aggregation: mean
+    higher_is_better: true
+    ignore_case: true
+    ignore_punctuation: true
+```
+
+```json
+{"question": "Can a lamp be returned 12 days after delivery?", "answer": "yes"}
+{"question": "Can a non-faulty sale item be returned?", "answer": "no"}
+```
+
+Check the task definition with the built-in `dummy` model, which needs no download or API key:
+
+```bash
+lm-eval run --model dummy --tasks shop_returns --include_path tasks --output_path out
+```
+
+```text
+|   Tasks    |Version|Filter|n-shot|  Metric   |   |Value|   |Stderr|
+|------------|-------|------|-----:|-----------|---|----:|---|-----:|
+|shop_returns|Yaml   |none  |     0|exact_match|↑  |    0|±  |     0|
+```
+
+The dummy model's answers are meaningless, so the score is 0, but the run proves the YAML, data and metric are wired correctly before you spend GPU time or API money.
+
+## Testing tips
+
+- **Record everything that affects the score:** harness version, task version, few-shot count, chat template, batch size and model revision. The results JSON stores most of these.
+- **Use `--log_samples` and read some.** Answer-extraction problems show up immediately.
+- **Use `--limit` while developing** a task, then run the full set.
+- **Compare like with like.** Same tasks, same shots, same template, same harness version. See [Zero-shot vs few-shot evaluation](/benchmarks/benchmark-basics/zero-shot-vs-few-shot-evaluation).
+- **On Windows, set `PYTHONIOENCODING=utf-8`** if the results table fails to print.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+lm-eval is like a standard compliance suite you run against a component you did not write, for example a JDBC driver conformance test. It tells you whether the component meets a common bar, not whether your application works with it.
 :::
+
+## Limits
+
+- **Model-level only.** It does not test your prompts, tools or retrieval.
+- **Log-likelihood tasks need model probabilities**, which most chat APIs do not provide.
+- **Local models need hardware.** Large models need GPUs; runs over big benchmarks take hours.
+- **Benchmarks have their own limits:** contamination and saturation. See [Contamination and saturation](/benchmarks/benchmark-basics/contamination-and-saturation).
+
+## Common mistakes
+
+- **Using lm-eval to choose a model for an app** without also running app-level evals.
+- **Comparing your score with a paper's** without matching shots, template and harness version.
+- **Forgetting the chat template** (`--apply_chat_template`) for instruction-tuned models, which can change scores a lot.
+
+## Related concepts
+
+- [What is a benchmark?](/benchmarks/benchmark-basics/what-is-a-benchmark)
+- [Knowledge and reasoning benchmarks](/benchmarks/benchmark-families/knowledge-and-reasoning-benchmarks)
+- [Inspect AI](/tools/eval-frameworks/inspect-ai)
+- [Benchmark vs eval](/concepts/evaluation-fundamentals/benchmark-vs-eval)
+
+## Further reading
+
+- [lm-evaluation-harness on GitHub](https://github.com/EleutherAI/lm-evaluation-harness)
+- [Task guide (writing new tasks)](https://github.com/EleutherAI/lm-evaluation-harness/blob/main/docs/new_task_guide.md)
+
+<Quiz questions={[
+  {
+    q: "What is lm-evaluation-harness mainly used for?",
+    options: ["Testing your app's prompts and tools", "Running public benchmarks on language models under consistent settings", "Tracing production traffic"],
+    answer: 1,
+    explain: "It is a model-level benchmark runner.",
+  },
+  {
+    q: "Why can't you run log-likelihood multiple-choice tasks against most chat APIs?",
+    options: ["They are too slow", "They do not return the token probabilities those tasks need", "They block benchmarks"],
+    answer: 1,
+    explain: "Log-likelihood scoring needs the model's probabilities for each option.",
+  },
+  {
+    q: "What is the dummy model useful for?",
+    options: ["Getting a real score", "Checking a task's YAML, data and metric are wired correctly without cost", "Training"],
+    answer: 1,
+    explain: "Its answers are meaningless, but the run validates the task definition.",
+  },
+]} />

@@ -1,10 +1,125 @@
 ---
 title: "Helicone"
-description: "Helicone: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "Helicone for testers: the open-source AI gateway and LLM observability platform that logs every model request through a proxy or gateway, with custom properties, sessions, caching and cost tracking."
+definition: "Helicone is an open-source AI gateway and observability platform that logs every LLM request passing through it, adding cost, latency, custom properties and session grouping, without changes to your application logic."
+difficulty: beginner
+tags: [tools, tracing, observability, gateway, helicone]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Helicone">
+  An open-source AI gateway and observability platform that logs every LLM request passing through it, adding cost, latency, custom properties and session grouping, without changes to your application logic.
+</Definition>
+
+## Why it matters for testing
+
+Most tracing tools need instrumentation inside your code. Helicone takes a different route: your app sends model requests **through Helicone**, either by changing the client's base URL or by using its OpenAI-compatible AI gateway. Every request and response is logged with tokens, cost and latency.
+
+That makes it a fast way to get visibility into an existing app, or into a third-party component you cannot instrument. For testers it answers practical questions quickly: which requests are slow, which prompts cost the most, which users hit errors, and what exactly was sent to the model in a failing case.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | AI gateway and LLM observability platform |
+| **Licence** | Apache 2.0 |
+| **Hosting** | Helicone cloud, or self-hosted |
+| **Integration** | Proxy base URL per provider, the AI gateway, or async logging through SDKs and OpenTelemetry |
+| **Best for** | Request-level logging, cost and latency monitoring, caching and routing across providers |
+
+## Vocabulary
+
+| Helicone term | What it is | Course concept |
+| --- | --- | --- |
+| **Request** | One logged model call with tokens, cost and latency | [Span](/concepts/observability-and-tracing/span) |
+| **Proxy integration** | Changing the client's base URL so calls go through Helicone | [Instrumentation](/concepts/observability-and-tracing/instrumentation) |
+| **AI gateway** | One OpenAI-compatible endpoint for many providers, with routing and fallbacks | Model gateway |
+| **Custom properties** (`Helicone-Property-*` headers) | Your own labels on requests, such as feature or environment | [Span attributes and metadata](/concepts/observability-and-tracing/span-attributes-and-metadata) |
+| **Sessions** (`Helicone-Session-Id`, `-Path`, `-Name`) | Group requests from one conversation or agent run into a tree | [Runs, sessions and threads](/concepts/observability-and-tracing/runs-sessions-and-threads) |
+| **Caching** | Return stored responses for repeated identical requests | [Record and replay](/concepts/testing-llm-and-tool-calls-in-code/record-and-replay) |
+| **Scores** / **feedback** | Evaluation results and user ratings attached to requests | [User feedback signals](/concepts/production-monitoring/user-feedback-signals) |
+
+## Minimal example: the proxy integration
+
+With the Anthropic Python SDK, point the client at Helicone and add your Helicone key as a header. Labels for filtering go in extra headers:
+
+```python
+import os
+import anthropic
+
+client = anthropic.Anthropic(
+    base_url="https://anthropic.helicone.ai",
+    default_headers={
+        "Helicone-Auth": f"Bearer {os.environ['HELICONE_API_KEY']}",
+        "Helicone-Property-Feature": "returns-assistant",
+        "Helicone-Property-Environment": "ci",
+    },
+)
+
+reply = client.messages.create(
+    model="claude-sonnet-5-5",
+    max_tokens=300,
+    messages=[{"role": "user", "content": "Can I return LAMP-7 from ORD-2210?"}],
+    extra_headers={"Helicone-Session-Id": "test-run-42", "Helicone-Session-Path": "/returns/answer"},
+)
+```
+
+Nothing else in the app changes. In the dashboard, filter by `Environment = ci` to see only test traffic, or open session `test-run-42` to see every call of that run in order.
+
+## Testing tips
+
+- **Tag CI traffic** with a custom property so test runs are easy to find and to exclude from production metrics.
+- **Use one session ID per test case** in multi-step agent tests, so each test's calls appear together.
+- **Watch cost and latency per feature.** Custom properties turn the request log into a per-feature cost report. See [Cost and latency budgets](/concepts/production-monitoring/cost-and-latency-budgets).
+- **Be careful with caching in evals.** A cached response hides model variation; turn caching off when you measure flakiness.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+The proxy approach is exactly like putting a recording proxy such as mitmproxy between your app and a third-party API: no code changes, full request and response logs. The difference is that Helicone also understands tokens, models and costs.
 :::
+
+## Limits
+
+- **Request-level view.** A proxy sees model calls, not your app's internal steps (retrieval, tool code) unless you also log those.
+- **Extra network hop.** The proxy sits in the request path; check latency and what happens if it is unavailable.
+- **Data leaves your app's network** unless you self-host.
+
+## Common mistakes
+
+- **Mixing test and production requests** without a property or separate key to tell them apart.
+- **Leaving caching on during evals**, which makes non-deterministic output look stable.
+- **Putting secrets or personal data in custom properties.** They are stored and searchable.
+
+## Related concepts
+
+- [LiteLLM](/tools/supporting-libraries/litellm)
+- [Cost and latency budgets](/concepts/production-monitoring/cost-and-latency-budgets)
+- [Monitoring dashboards and alerts](/concepts/production-monitoring/monitoring-dashboards-and-alerts)
+- [Langfuse](/tools/tracing-and-eval-platforms/langfuse)
+
+## Further reading
+
+- [Helicone documentation](https://docs.helicone.ai/)
+- [Custom properties](https://docs.helicone.ai/features/advanced-usage/custom-properties)
+- [Sessions](https://docs.helicone.ai/features/sessions)
+- [Helicone on GitHub](https://github.com/Helicone/helicone)
+
+<Quiz questions={[
+  {
+    q: "How does Helicone's proxy integration capture requests?",
+    options: ["By reading your source code", "Your client sends requests through Helicone by changing the base URL", "By scanning the database"],
+    answer: 1,
+    explain: "Requests pass through Helicone, which logs them before forwarding.",
+  },
+  {
+    q: "What are Helicone custom properties used for?",
+    options: ["Changing the model", "Labelling requests (for example feature or environment) so you can filter and group them", "Encrypting traffic"],
+    answer: 1,
+    explain: "Helicone-Property-* headers add your own labels to each request.",
+  },
+  {
+    q: "Why turn off response caching when measuring flakiness?",
+    options: ["Caching returns stored responses, hiding the model's variation", "Caching is expensive", "Caching breaks sessions"],
+    answer: 0,
+    explain: "Repeated identical requests would return the same cached answer.",
+  },
+]} />

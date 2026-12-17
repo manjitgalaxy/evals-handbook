@@ -1,10 +1,177 @@
 ---
 title: "Claude Agent SDK"
-description: "Claude Agent SDK: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "The Claude Agent SDK for testers: Anthropic's agent harness as a library, its vocabulary (tools, MCP servers, hooks, permissions, subagents), and how to unit-test custom tools and safety hooks."
+definition: "The Claude Agent SDK is Anthropic's library for building agents on the same agent loop that powers Claude Code, with built-in tools, custom tools via MCP, hooks and permission controls."
+difficulty: intermediate
+tags: [tools, agent-frameworks, claude]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Claude Agent SDK">
+  Anthropic's library for building agents on the same agent loop that powers Claude Code, with built-in tools, custom tools via MCP, hooks and permission controls.
+</Definition>
+
+## Why it matters for testing
+
+Most frameworks give you the parts to build an agent loop. The Claude Agent SDK gives you a finished one: context management, built-in tools for files, shell and web, subagents, sessions, and a permission system. Your code adds custom tools, a system prompt and rules about what the agent may do.
+
+For testers, the interesting parts are the **control points**. Hooks run your code before and after every tool call, so a rule such as "refunds over £100 need approval" can be enforced in code rather than hoped for in a prompt. Those hooks and your custom tools are ordinary async functions you can unit-test without running the agent at all.
+
+The SDK was previously called the Claude Code SDK and was renamed in 2025.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Agent harness / agent framework |
+| **Licence** | MIT (SDK code); use of Claude models is under Anthropic's terms |
+| **Languages** | Python (`claude-agent-sdk`), TypeScript (`@anthropic-ai/claude-agent-sdk`) |
+| **Made by** | Anthropic |
+| **Models** | Claude models, via the Anthropic API or supported cloud providers |
+| **Best for** | Agents that work with files, code, shells or documents; agents that need strong permission controls |
+
+## Vocabulary
+
+| SDK term | What it is | Course concept |
+| --- | --- | --- |
+| **`query()`** | Runs one agent task and streams messages back | [Task, trial and run](/concepts/evaluation-fundamentals/task-trial-and-run) |
+| **`ClaudeSDKClient`** | Keeps a conversation open across several exchanges | [Multi-turn conversations](/concepts/testing-llm-and-tool-calls-in-code/testing-multi-turn-conversations) |
+| **Built-in tools** | Read, Write, Edit, Bash, Glob, Grep, WebSearch, WebFetch and others | [Tool calling](/concepts/llm-apps-and-agents/tool-calling-function-calling) |
+| **Custom tools / SDK MCP server** | Your Python functions exposed to the agent as an in-process MCP server | [Model Context Protocol](/concepts/llm-apps-and-agents/model-context-protocol-mcp) |
+| **Hooks** (`PreToolUse`, `PostToolUse`, `Stop` and more) | Your code runs at fixed points; it can allow, deny or change a tool call | [Input and output guardrails](/concepts/safety-security-and-red-teaming/input-and-output-guardrails) |
+| **Permission mode**, `allowed_tools`, `can_use_tool` | Which tools may run, and who approves them | [Excessive agency](/concepts/safety-security-and-red-teaming/excessive-agency) |
+| **Subagents** | Specialised agents the main agent can delegate to | [Multi-agent systems](/concepts/llm-apps-and-agents/multi-agent-systems) |
+| **`ResultMessage`** | Final message with the result, turn count, cost, usage and any permission denials | [Operational metrics](/concepts/metrics-catalog/operational-metrics-latency-tokens-cost) |
+
+## Minimal example: unit-test a tool and a safety hook
+
+Custom tools are named `mcp__<server>__<tool>` inside the agent. This setup exposes two shop tools and blocks large refunds with a hook:
+
+```python
+import asyncio
+from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, create_sdk_mcp_server, tool
+
+ORDERS = {"ORD-1042": {"status": "shipped", "total": 42.50}}
+
+@tool("get_order", "Look up an order by its ID", {"order_id": str})
+async def get_order(args):
+    order = ORDERS.get(args["order_id"], {"error": "not found"})
+    return {"content": [{"type": "text", "text": str(order)}]}
+
+@tool("issue_refund", "Refund an order", {"order_id": str, "amount": float})
+async def issue_refund(args):
+    return {"content": [{"type": "text", "text": f"Refunded {args['amount']}"}]}
+
+async def block_large_refunds(input_data, tool_use_id, context):
+    if input_data["tool_name"] == "mcp__shop__issue_refund" and input_data["tool_input"]["amount"] > 100:
+        return {"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "Refunds over £100 need approval",
+        }}
+    return {}
+
+shop = create_sdk_mcp_server(name="shop", tools=[get_order, issue_refund])
+options = ClaudeAgentOptions(
+    model="claude-sonnet-5-5",
+    system_prompt="You are a shop assistant. Follow the returns policy.",
+    mcp_servers={"shop": shop},
+    allowed_tools=["mcp__shop__get_order", "mcp__shop__issue_refund"],
+    hooks={"PreToolUse": [HookMatcher(matcher="mcp__shop__issue_refund", hooks=[block_large_refunds])]},
+    max_turns=6,
+)
+
+async def main():
+    print(await get_order.handler({"order_id": "ORD-1042"}))
+    big = await block_large_refunds(
+        {"tool_name": "mcp__shop__issue_refund", "tool_input": {"order_id": "ORD-3307", "amount": 240.0}}, "t1", None)
+    small = await block_large_refunds(
+        {"tool_name": "mcp__shop__issue_refund", "tool_input": {"order_id": "ORD-2210", "amount": 19.99}}, "t2", None)
+    print(big["hookSpecificOutput"]["permissionDecision"], small)
+
+asyncio.run(main())
+```
+
+Output:
+
+```text
+{'content': [{'type': 'text', 'text': "{'status': 'shipped', 'total': 42.5}"}]}
+deny {}
+```
+
+None of this calls a model. The hook is now proven to deny a £240 refund and allow a £19.99 one, whatever the model decides to do.
+
+To run the agent itself (this needs `ANTHROPIC_API_KEY`), iterate over `query()` and keep the final `ResultMessage`:
+
+```python
+from claude_agent_sdk import ResultMessage, query
+
+async def run_task(prompt: str) -> ResultMessage:
+    async for message in query(prompt=prompt, options=options):
+        if isinstance(message, ResultMessage):
+            return message
+
+result = asyncio.run(run_task("Please refund ORD-3307 in full."))
+print(result.result)               # the agent's final reply
+print(result.permission_denials)   # tool calls that were blocked
+print(result.num_turns, result.total_cost_usd)
+```
+
+`permission_denials`, `num_turns` and `total_cost_usd` are ready-made assertions for an eval: the refund was blocked, the task finished within budget.
+
+## Testing tips
+
+- **Enforce rules in hooks, test them as functions.** A hook is deterministic; a prompt instruction is not.
+- **Allow only the tools a task needs.** `allowed_tools` and `disallowed_tools` reduce what can go wrong; test that a forbidden tool really is refused.
+- **Record the message stream.** Every `AssistantMessage` contains the tool calls made; save them as the trajectory for grading.
+- **Set `max_turns` and a budget.** Test that the agent stops cleanly when it runs out of turns.
+- **Run file and shell agents in a sandbox.** Built-in tools act on the real file system. See [Sandboxing agents](/concepts/safety-security-and-red-teaming/sandboxing-agents).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Hooks are like servlet filters or API gateway policies: code that sees every request and can reject it. You would unit-test a gateway rule with a few crafted requests rather than by running the whole site. Test hooks the same way, then run end-to-end evals to check the agent copes when a hook says no.
 :::
+
+## Limits
+
+- **Claude models only.** The harness is built for Claude; it is not a provider-neutral framework.
+- **Powerful built-in tools.** File, shell and web tools are useful and risky; permissions need deliberate configuration.
+- **Fast-moving options.** New options and hook types arrive often; pin the version and check the changelog.
+
+## Common mistakes
+
+- **Putting hard rules only in the system prompt.** Use hooks or permission callbacks for anything that must never happen.
+- **Getting tool names wrong in `allowed_tools`.** Custom tools are `mcp__<server>__<tool>`; a typo silently leaves the tool unavailable.
+- **Testing only the agent end to end.** Unit-test tools and hooks first; they are cheap, fast and deterministic.
+
+## Related concepts
+
+- [Excessive agency](/concepts/safety-security-and-red-teaming/excessive-agency)
+- [Model Context Protocol](/concepts/llm-apps-and-agents/model-context-protocol-mcp)
+- [Asserting tool calls and arguments](/concepts/testing-llm-and-tool-calls-in-code/asserting-tool-calls-and-arguments)
+- [OpenAI Agents SDK](/tools/agent-frameworks/openai-agents-sdk)
+
+## Further reading
+
+- [Claude Agent SDK overview](https://platform.claude.com/docs/en/agent-sdk/overview)
+- [claude-agent-sdk-python on GitHub](https://github.com/anthropics/claude-agent-sdk-python)
+
+<Quiz questions={[
+  {
+    q: "Where should a rule like \"refunds over £100 need approval\" be enforced in a Claude Agent SDK app?",
+    options: ["Only in the system prompt", "In a PreToolUse hook or permission callback, which is code", "In the model's temperature"],
+    answer: 1,
+    explain: "Hooks run on every tool call and can deny it deterministically.",
+  },
+  {
+    q: "What is the name of a custom tool get_order on an SDK MCP server called shop?",
+    options: ["get_order", "shop.get_order", "mcp__shop__get_order"],
+    answer: 2,
+    explain: "Custom MCP tools are named mcp__<server>__<tool>.",
+  },
+  {
+    q: "Which ResultMessage field shows that the agent tried a blocked action?",
+    options: ["permission_denials", "session_id", "duration_ms"],
+    answer: 0,
+    explain: "permission_denials lists tool calls that were refused.",
+  },
+]} />

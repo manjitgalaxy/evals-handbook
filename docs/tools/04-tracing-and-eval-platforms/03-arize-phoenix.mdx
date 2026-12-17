@@ -1,10 +1,122 @@
 ---
 title: "Arize Phoenix"
-description: "Arize Phoenix: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "Arize Phoenix for testers: the source-available, OpenTelemetry-based tracing and evaluation tool you can run locally, its OpenInference vocabulary, and a minimal tracing setup."
+definition: "Arize Phoenix is a source-available tracing and evaluation tool for LLM apps, built on OpenTelemetry and the OpenInference conventions, that you can run on your laptop, self-host or use as a cloud service."
+difficulty: intermediate
+tags: [tools, tracing, evals, phoenix, opentelemetry]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Arize Phoenix">
+  A source-available tracing and evaluation tool for LLM apps, built on OpenTelemetry and the OpenInference conventions, that you can run on your laptop, self-host or use as a cloud service.
+</Definition>
+
+## Why it matters for testing
+
+Phoenix is one of the easiest ways to see what your app is doing: run `phoenix serve` locally, point your app's traces at it, and browse every model call, retrieval and tool call in a web UI. Nothing has to leave your machine, which makes it handy for debugging during test development.
+
+It is built on open standards. Traces use OpenTelemetry, and span attributes follow **OpenInference**, Arize's semantic conventions for LLM apps. Instrumentation you add for Phoenix therefore also works with other OTel backends. On top of tracing, Phoenix offers datasets, experiments, prompt management and an evals library with LLM-judge and code evaluators.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Tracing, evaluation and experiment tool |
+| **Licence** | Elastic License 2.0 (source-available: free to use and self-host, with limits on offering it as a managed service) |
+| **Hosting** | Local (`phoenix serve`), Docker or Kubernetes, or Arize's hosted Phoenix; Arize AX is the separate commercial platform |
+| **SDKs** | Python and TypeScript; OpenInference instrumentors for many providers and frameworks |
+| **Made by** | Arize AI |
+| **Best for** | Local debugging, OpenTelemetry-based tracing, RAG and agent evals |
+
+## Vocabulary
+
+| Phoenix term | What it is | Course concept |
+| --- | --- | --- |
+| **Trace** / **span** | OTel traces and spans | [Trace](/concepts/observability-and-tracing/trace), [Span](/concepts/observability-and-tracing/span) |
+| **Span kind** (LLM, CHAIN, TOOL, RETRIEVER, AGENT, EMBEDDING...) | What a span represents, from OpenInference | [GenAI semantic conventions and OpenInference](/concepts/observability-and-tracing/genai-semantic-conventions-and-openinference) |
+| **Instrumentor** | Package that traces a library automatically (for example `openinference-instrumentation-anthropic`) | [Instrumentation](/concepts/observability-and-tracing/instrumentation) |
+| **Project** | Group of traces | Log stream |
+| **Annotation** | Human or automated label on a span | [Feedback and annotations](/concepts/observability-and-tracing/feedback-and-annotations-on-traces) |
+| **Dataset** / **experiment** | Test cases and runs over them | [Experiment](/concepts/evaluation-fundamentals/experiment) |
+| **Evaluator** (`phoenix.evals`) | LLM-judge or code scorer, for example faithfulness or correctness | [Grader](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator) |
+
+## Minimal example
+
+Start Phoenix locally with `pip install arize-phoenix` and `phoenix serve` (the UI opens on port 6006). Then, in your app, with `arize-phoenix-otel` installed:
+
+```python
+from phoenix.otel import register
+
+tracer_provider = register(project_name="returns-assistant", endpoint="http://localhost:6006/v1/traces")
+tracer = tracer_provider.get_tracer(__name__)
+
+@tracer.tool
+def get_order(order_id: str) -> dict:
+    return {"order_id": order_id, "status": "delivered"}
+
+@tracer.chain
+def assistant(question: str) -> str:
+    order = get_order("ORD-2210")
+    return f"Order {order['order_id']} is {order['status']}."
+
+assistant("Can I return LAMP-7?")
+```
+
+The decorators create spans with the right OpenInference kind. To trace model calls automatically, install the instrumentor for your provider (for example `openinference-instrumentation-anthropic`) and pass `auto_instrument=True` to `register`.
+
+## Testing tips
+
+- **Run Phoenix during local test development** to see exactly what each test case sent and received.
+- **Instrument once, choose backends later.** Because spans are standard OTel, you can send them to Phoenix in development and to another backend in production.
+- **Use span kinds consistently.** Retriever spans with documents attached let Phoenix compute retrieval-relevance evals.
+- **Evaluate from traces.** The evals package can score spans exported to a dataframe, so you can grade real traffic, not just test datasets.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Phoenix on your laptop is like running a local proxy such as Charles or Fiddler while testing an app: you see every request and response as it happens, without setting up shared infrastructure.
 :::
+
+## Limits
+
+- **Elastic License, not OSI open source.** Fine for internal use and self-hosting; check the terms if you plan to offer it to others as a service.
+- **Self-hosting at scale needs a database** (PostgreSQL) and operations work.
+- **Local storage is for development.** The default local setup is not meant for production retention.
+
+## Common mistakes
+
+- **Forgetting to install the provider instrumentor**, then seeing only your own spans and no model calls.
+- **Treating Phoenix and Arize AX as the same product.** They share concepts but differ in licence and features.
+- **Leaving development traces with real customer data on laptops.** Use synthetic data locally.
+
+## Related concepts
+
+- [GenAI semantic conventions and OpenInference](/concepts/observability-and-tracing/genai-semantic-conventions-and-openinference)
+- [OpenTelemetry and OpenLLMetry](/tools/supporting-libraries/opentelemetry-and-openllmetry)
+- [Debugging an agent from its trace](/concepts/observability-and-tracing/debugging-an-agent-from-its-trace)
+- [Langfuse](/tools/tracing-and-eval-platforms/langfuse)
+
+## Further reading
+
+- [Phoenix documentation](https://arize.com/docs/phoenix)
+- [Phoenix on GitHub](https://github.com/Arize-ai/phoenix)
+- [OpenInference specification](https://github.com/Arize-ai/openinference)
+
+<Quiz questions={[
+  {
+    q: "What is OpenInference?",
+    options: ["A model", "A set of semantic conventions for LLM spans on top of OpenTelemetry", "A vector database"],
+    answer: 1,
+    explain: "OpenInference defines span kinds and attributes for LLM apps, used by Phoenix and others.",
+  },
+  {
+    q: "Why might a tester run Phoenix locally?",
+    options: ["To see every model, tool and retrieval call while developing tests, without sending data anywhere", "To train a model", "To host the website"],
+    answer: 0,
+    explain: "phoenix serve gives a local trace UI for debugging.",
+  },
+  {
+    q: "You see your own spans but no model calls in Phoenix. What is the likely cause?",
+    options: ["The model is offline", "The provider's instrumentor is not installed or not enabled", "Phoenix only shows tools"],
+    answer: 1,
+    explain: "Model calls are traced by instrumentors such as openinference-instrumentation-anthropic.",
+  },
+]} />

@@ -1,10 +1,130 @@
 ---
 title: "Zero-shot vs few-shot evaluation"
-description: "Zero-shot vs few-shot evaluation: a lesson in AI Benchmarks. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "How the number of examples in the prompt, chain-of-thought, and answer extraction change benchmark scores, and what labels like 5-shot, CoT and maj@8 mean."
+definition: "Zero-shot evaluation gives the model only the task; few-shot evaluation adds a handful of solved examples to the prompt first, which can change the score considerably."
+difficulty: intermediate
+tags: [benchmarks, prompting, protocol]
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Zero-shot vs few-shot evaluation">
+  <strong>Zero-shot</strong> evaluation gives the model only the task. <strong>Few-shot</strong> evaluation adds a handful of solved examples to the prompt first, which can change the score considerably.
+</Definition>
+
+## Why it matters for testing
+
+Benchmark tables are full of labels: "5-shot", "0-shot CoT", "maj@32", "pass@1". Each one describes the **protocol**: how the model was prompted and how its answer was turned into a score. The same model on the same questions can score several points apart under different protocols. If you compare a 5-shot number against a 0-shot number, you are not comparing models; you are comparing setups.
+
+The same lesson applies to your own evals. Changing the system prompt, adding examples or changing how you parse the answer is a change to the test, and old and new scores are no longer comparable.
+
+## The protocol labels
+
+| Label | Meaning |
+| --- | --- |
+| **0-shot** | Only the question (plus instructions) |
+| **k-shot** (e.g. 5-shot) | k solved examples from the training or dev split come before the question |
+| **CoT** (chain of thought) | The model is asked, or shown examples of how, to reason step by step before answering |
+| **pass@1** | Score of a single attempt per task (often averaged over several runs) |
+| **maj@k** | Sample k answers and take the majority vote as the final answer |
+| **pass@k** | Task counts as solved if any of k attempts is correct (used for code) |
+
+Older benchmarks such as MMLU were usually reported 5-shot, because base models (not tuned to chat) needed examples to understand the format. Modern chat models follow instructions, so many recent reports use 0-shot with chain of thought.
+
+## What a few-shot prompt looks like
+
+```python
+EXAMPLES = [
+    ("A lamp costs 19.99 and a bulb 3.50. What is the total?", "23.49"),
+    ("An order of 42.50 gets a 10% discount. What is the new price?", "38.25"),
+]
+
+def build_prompt(question: str, shots: int) -> str:
+    parts = ["Answer with a number only."]
+    for q, a in EXAMPLES[:shots]:
+        parts.append(f"Q: {q}\nA: {a}")
+    parts.append(f"Q: {question}\nA:")
+    return "\n\n".join(parts)
+
+print(build_prompt("A refund of 240 is split into 3 equal payments. How much is each?", shots=2))
+```
+
+Output:
+
+```text
+Answer with a number only.
+
+Q: A lamp costs 19.99 and a bulb 3.50. What is the total?
+A: 23.49
+
+Q: An order of 42.50 gets a 10% discount. What is the new price?
+A: 38.25
+
+Q: A refund of 240 is split into 3 equal payments. How much is each?
+A:
+```
+
+The examples teach the format ("a number only") as much as the skill. That is why few-shot helps most when the grader is strict about format.
+
+## Things that change the score
+
+```mermaid
+flowchart LR
+  Q["Same model,<br/>same questions"] --> S1["Number of shots"]
+  Q --> S2["Which examples,<br/>in which order"]
+  Q --> S3["Chain of thought<br/>on or off"]
+  Q --> S4["Answer extraction<br/>regex or judge"]
+  Q --> S5["Sampling:<br/>temperature, maj@k"]
+  S1 --> R["Different score"]
+  S2 --> R
+  S3 --> R
+  S4 --> R
+  S5 --> R
+```
+
+- **Answer extraction** is a common hidden cause. If the grader expects "B" and the model writes "The answer is (B)", a strict regex marks it wrong. Different evaluation harnesses extract answers differently, which is one reason scores for the same model differ between sources.
+- **Example choice and order** matter. Research has shown that reordering the same few-shot examples can move accuracy noticeably.
+- **maj@k and pass@k** need many samples, so they cost more and score higher than pass@1. Never compare maj@32 with pass@1. See [pass@k and pass^k](/concepts/evaluation-fundamentals/pass-at-k-and-pass-hat-k).
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+The protocol is the test environment. A UI test that passes on Chrome with a fast network and fails on Firefox with a slow one is not two results about the app; it is one app in two environments. Record the protocol with every score, just as you record browser, OS and build number with every test run.
 :::
+
+## Common mistakes
+
+- **Comparing numbers with different shot counts or CoT settings.** Check the footnotes first.
+- **Blaming the model for answer-format failures.** Read a sample of "wrong" answers; many are right but formatted differently from what the grader expected.
+- **Putting eval items in the few-shot examples.** The model then sees the answer in the prompt. Take examples from a separate split.
+- **Forgetting to version the prompt.** Store the exact prompt template with each eval run, so you can tell a model change from a prompt change.
+
+## Related concepts
+
+- [What is a benchmark?](/benchmarks/benchmark-basics/what-is-a-benchmark)
+- [pass@k and pass^k](/concepts/evaluation-fundamentals/pass-at-k-and-pass-hat-k)
+- [Prompts and message roles](/concepts/llm-fundamentals/prompts-and-message-roles)
+- [lm-evaluation-harness](/tools/eval-frameworks/lm-evaluation-harness)
+
+## Further reading
+
+- Brown et al., [Language Models are Few-Shot Learners](https://arxiv.org/abs/2005.14165), 2020: the GPT-3 paper that popularised k-shot evaluation.
+- Wei et al., [Chain-of-Thought Prompting Elicits Reasoning in Large Language Models](https://arxiv.org/abs/2201.11903), 2022.
+- Lu et al., [Fantastically Ordered Prompts and Where to Find Them](https://arxiv.org/abs/2104.08786), 2021: how example order changes results.
+
+<Quiz questions={[
+  {
+    q: "What does \"5-shot\" mean in a benchmark table?",
+    options: ["The model had five attempts", "Five solved examples were placed in the prompt before each question", "Five models were averaged"],
+    answer: 1,
+    explain: "k-shot means k worked examples precede the question.",
+  },
+  {
+    q: "A model scores 88% with maj@32 and another 84% with pass@1. Can you say the first is better?",
+    options: ["Yes, 88 is higher", "No: majority voting over 32 samples is a more generous protocol than a single attempt", "Only if they used the same GPU"],
+    answer: 1,
+    explain: "maj@k uses many samples and usually scores higher than pass@1. Compare like with like.",
+  },
+  {
+    q: "Many answers marked wrong turn out to say \"The answer is (B)\" when the key is \"B\". What is the problem?",
+    options: ["The model is wrong", "Answer extraction: the grader is too strict about format", "The benchmark is contaminated"],
+    answer: 1,
+    explain: "How the answer is extracted is part of the protocol and a common source of score differences.",
+  },
+]} />

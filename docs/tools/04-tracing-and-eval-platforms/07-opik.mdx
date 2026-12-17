@@ -1,10 +1,113 @@
 ---
 title: "Opik"
-description: "Opik: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "Opik for testers: Comet's open-source platform for tracing, evaluating and monitoring LLM apps, its vocabulary (traces, datasets, experiments, metrics), and metrics you can run offline."
+definition: "Opik is an open-source platform from Comet for tracing, evaluating and monitoring LLM applications, with a Python and TypeScript SDK, built-in heuristic and LLM-judge metrics, and self-hosted or cloud deployment."
+difficulty: intermediate
+tags: [tools, tracing, evals, opik, open-source]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Opik">
+  An open-source platform from Comet for tracing, evaluating and monitoring LLM applications, with a Python and TypeScript SDK, built-in heuristic and LLM-judge metrics, and self-hosted or cloud deployment.
+</Definition>
+
+## Why it matters for testing
+
+Opik offers the full loop (tracing, datasets, experiments, online evaluation rules, prompt library) under the Apache 2.0 licence, with a self-hosted option and Comet's cloud. Its metrics library mixes **heuristic metrics** that run in code (`Equals`, `Contains`, `RegexMatch`, `IsJson`, `LevenshteinRatio`) with **LLM-judge metrics** (`Hallucination`, `AnswerRelevance`, `Moderation` and others), all with the same `score()` interface. That makes it easy to start with cheap checks and add judges later.
+
+It also integrates with pytest, so evals can live in your normal test suite.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Tracing, evaluation and monitoring platform |
+| **Licence** | Apache 2.0 |
+| **Hosting** | Self-host (Docker Compose, Kubernetes) or Comet's cloud |
+| **SDKs** | Python and TypeScript; integrations with many frameworks; OpenTelemetry ingestion |
+| **Made by** | Comet |
+| **Best for** | Teams wanting an open-source, self-hostable platform with a ready-made metrics library |
+
+## Vocabulary
+
+| Opik term | What it is | Course concept |
+| --- | --- | --- |
+| **Trace** / **span** (`@track`) | Recorded request and its steps | [Trace](/concepts/observability-and-tracing/trace) |
+| **Thread** | Traces from one conversation | [Runs, sessions and threads](/concepts/observability-and-tracing/runs-sessions-and-threads) |
+| **Feedback score** | Score attached to a trace, from users, reviewers or metrics | [Feedback and annotations](/concepts/observability-and-tracing/feedback-and-annotations-on-traces) |
+| **Dataset** | Test cases stored in Opik | [Dataset](/concepts/evaluation-fundamentals/dataset) |
+| **Experiment** (`opik.evaluate`) | A task run over a dataset with metrics | [Experiment](/concepts/evaluation-fundamentals/experiment) |
+| **Heuristic metric** | Code check such as `Equals` or `IsJson` | [Code-based graders](/concepts/grading-methods/code-based-graders) |
+| **LLM-judge metric** | Judge such as `Hallucination` or `AnswerRelevance` | [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge) |
+| **Online evaluation rule** | Metric applied to production traces automatically | [Online evaluation](/concepts/production-monitoring/online-evaluation) |
+
+## Minimal example: metrics that run offline
+
+```python
+from opik import track
+from opik.evaluation.metrics import Contains, Equals
+
+@track
+def classify_ticket(text: str) -> str:
+    return "returns" if "return" in text.lower() else "delivery"
+
+label = classify_ticket("Refund for a broken lamp please")
+print(Equals().score(output=label, reference="returns").value)                                   # 0.0
+print(Contains().score(output="Your return for ORD-2210 is approved", reference="ORD-2210").value)  # 1.0
+```
+
+Heuristic metrics are ordinary objects, so they work in a plain unit test. To try this without an Opik server, set `OPIK_TRACK_DISABLE=true` so `@track` records nothing. With a server (`opik configure`, choosing local or cloud), `@track` sends traces, and `opik.evaluate(dataset=..., task=..., scoring_metrics=[...])` runs a full experiment over an Opik dataset.
+
+## Testing tips
+
+- **Start with heuristic metrics** in unit tests; they are deterministic and free.
+- **Calibrate LLM-judge metrics** such as `Hallucination` on your own labelled cases before trusting a threshold.
+- **Use the pytest integration** to log test results as experiments.
+- **Separate projects** for CI and production traces.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Opik's metric classes are like a matcher library with a common interface: `Equals` and `Contains` are your familiar assertions, while `Hallucination` is a new kind of matcher that asks a model. Use the familiar ones wherever you can.
 :::
+
+## Limits
+
+- **Self-hosting means running several services** (databases, backend, frontend).
+- **LLM-judge metrics** add cost and variability, as everywhere.
+
+## Common mistakes
+
+- **Using `Equals` on free text.** It is exact; use `Contains`, regex or a judge for natural-language answers.
+- **Not configuring where data goes.** Run `opik configure` deliberately for local or cloud.
+
+## Related concepts
+
+- [Langfuse](/tools/tracing-and-eval-platforms/langfuse)
+- [Code-based graders](/concepts/grading-methods/code-based-graders)
+- [Hallucination detection](/concepts/safety-security-and-red-teaming/hallucination-detection)
+- [Online evaluation](/concepts/production-monitoring/online-evaluation)
+
+## Further reading
+
+- [Opik documentation](https://www.comet.com/docs/opik/)
+- [Opik on GitHub](https://github.com/comet-ml/opik)
+
+<Quiz questions={[
+  {
+    q: "Which kind of Opik metric needs no model call?",
+    options: ["Heuristic metrics such as Equals and IsJson", "Hallucination", "AnswerRelevance"],
+    answer: 0,
+    explain: "Heuristic metrics are computed in code.",
+  },
+  {
+    q: "What does opik.evaluate do?",
+    options: ["Deploys the app", "Runs a task over a dataset with scoring metrics and records an experiment", "Trains a judge"],
+    answer: 1,
+    explain: "It is Opik's experiment runner.",
+  },
+  {
+    q: "What licence does Opik use?",
+    options: ["Proprietary", "Apache 2.0", "Elastic License 2.0"],
+    answer: 1,
+    explain: "Opik is Apache 2.0 open source.",
+  },
+]} />

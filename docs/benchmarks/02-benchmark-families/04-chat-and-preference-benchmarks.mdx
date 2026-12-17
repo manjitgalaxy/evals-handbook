@@ -1,10 +1,125 @@
 ---
 title: "Chat and preference benchmarks"
-description: "Chat and preference benchmarks: a lesson in AI Benchmarks. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "LMArena, MT-Bench, AlpacaEval, Arena-Hard and IFEval: how chat quality and instruction following are benchmarked with human votes, LLM judges and verifiable checks."
+definition: "Chat and preference benchmarks measure how good a model's open-ended answers are, using human votes, an LLM judge comparing answers, or automatic checks of explicit instructions."
+difficulty: intermediate
+tags: [benchmarks, preference, llm-as-a-judge, instruction-following]
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Chat and preference benchmarks">
+  Benchmarks that measure how good a model's open-ended answers are, using human votes, an LLM judge comparing answers, or automatic checks of explicit instructions.
+</Definition>
+
+## Why it matters for testing
+
+Most of what an assistant writes has no single right answer. "Explain the returns policy to an upset customer" can be answered well in many ways. Chat benchmarks deal with exactly the grading problem you face in your own evals: how do you score open-ended text reliably and cheaply?
+
+They use the same three methods you can use: people voting, a judge model comparing answers, and checks for instructions you can verify in code. Seeing their strengths and known biases helps you choose for your own suite.
+
+## The main benchmarks
+
+| Benchmark | Year | How it works | Score |
+| --- | --- | --- | --- |
+| **LMArena** (formerly Chatbot Arena) | 2023 | Users chat with two anonymous models and vote for the better answer | Bradley–Terry (Elo-style) rating with confidence intervals |
+| **MT-Bench** | 2023 | 80 two-turn questions across eight categories (writing, reasoning, coding, maths and others), graded by a strong LLM judge | Average judge score from 1 to 10 |
+| **AlpacaEval 2.0** | 2023–24 | 805 instructions; a judge compares each answer with a reference model's answer | Win rate, with a **length-controlled** version |
+| **Arena-Hard** (Arena-Hard-Auto) | 2024 | 500 hard prompts selected from real arena conversations, judged pairwise against a baseline model | Win rate against the baseline |
+| **IFEval** | 2023 | About 500 prompts containing instructions that code can verify, such as "use no commas" or "answer in at least 300 words" | Share of instructions (or prompts) fully followed, strict and loose |
+
+## Three ways to grade open-ended answers
+
+```mermaid
+flowchart TD
+  Q["Open-ended answer"] --> H["Human votes<br/>LMArena"]
+  Q --> J["LLM judge<br/>MT-Bench, AlpacaEval, Arena-Hard"]
+  Q --> V["Verifiable checks<br/>IFEval"]
+  H --> H2["Realistic, slow,<br/>style and length bias"]
+  J --> J2["Cheap, fast,<br/>judge biases"]
+  V --> V2["Objective, cheap,<br/>only covers checkable rules"]
+```
+
+**Human votes** are closest to real preference but expensive, and voters favour longer, nicely formatted answers. LMArena publishes a style-controlled ranking to adjust for this.
+
+**LLM judges** correlate well with human votes on general chat, which made MT-Bench and AlpacaEval popular. They also have known biases: favouring longer answers, the first answer shown, and answers written in their own style. AlpacaEval's length-controlled win rate was introduced because plain win rate could be gamed by simply answering at greater length. See [Judge biases](/concepts/grading-methods/judge-biases).
+
+**Verifiable instructions** need no judge at all. IFEval checks rules that code can test, which you can copy directly for format requirements in your own prompts:
+
+```python
+import re
+
+def check_instructions(answer: str) -> dict[str, bool]:
+    return {
+        "under 60 words": len(answer.split()) < 60,
+        "mentions the order number": "ORD-2210" in answer,
+        "no exclamation marks": "!" not in answer,
+        "ends with a question": answer.rstrip().endswith("?"),
+        "no email addresses": re.search(r"\S+@\S+", answer) is None,
+    }
+
+answer = "Your return for ORD-2210 is approved. A refund of £19.99 will reach your card in 5 days. Is there anything else I can help with?"
+results = check_instructions(answer)
+print(results)
+print("all followed:", all(results.values()))
+```
+
+Output:
+
+```text
+{'under 60 words': True, 'mentions the order number': True, 'no exclamation marks': True, 'ends with a question': True, 'no email addresses': True}
+all followed: True
+```
+
+IFEval reports both **instruction-level** accuracy (share of individual rules followed) and **prompt-level** accuracy (share of prompts where every rule was followed). Prompt-level is stricter and closer to what a user experiences.
+
+## Limits
+
+- **General prompts.** Arena and judge benchmarks use everyday chat and coding prompts, not your domain.
+- **Judge dependence.** Scores change if the judge model changes, so numbers from different judge versions are not comparable.
+- **Style over substance.** Length, confidence and formatting win votes even when the content is no better.
+- **Verifiable checks are narrow.** IFEval proves the format is right, not that the content is helpful or true.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+IFEval is the familiar part: each instruction is an assertion. Pairwise judging is like a usability study where participants pick the version they prefer. In your own suite, use assertions for everything you can state as a rule, and keep judges for the qualities you cannot.
 :::
+
+## Common mistakes
+
+- **Using plain win rate when answers differ in length.** Prefer length-controlled metrics, or control length in your own judge prompt.
+- **Trusting one judge's score without checking it against people.** See [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans).
+- **Treating an arena rating as a domain score.** It reflects general chat preference.
+- **Using a judge for checks that code can do.** Word limits, required phrases and forbidden content are cheaper and more reliable as code.
+
+## Related concepts
+
+- [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge)
+- [Pointwise vs pairwise judging](/concepts/grading-methods/pointwise-vs-pairwise-judging)
+- [Preference tests, Elo and arenas](/concepts/grading-methods/preference-tests-elo-and-arenas)
+- [Leaderboards](/benchmarks/benchmark-basics/leaderboards)
+
+## Further reading
+
+- Zheng et al., [Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena](https://arxiv.org/abs/2306.05685), 2023.
+- Dubois et al., [Length-Controlled AlpacaEval](https://arxiv.org/abs/2404.04475), 2024.
+- Li et al., [From Crowdsourced Data to High-Quality Benchmarks: Arena-Hard and BenchBuilder](https://arxiv.org/abs/2406.11939), 2024.
+- Zhou et al., [Instruction-Following Evaluation for Large Language Models (IFEval)](https://arxiv.org/abs/2311.07911), 2023.
+
+<Quiz questions={[
+  {
+    q: "Why was length-controlled AlpacaEval introduced?",
+    options: ["To make answers shorter", "Because LLM judges favoured longer answers, so plain win rate could be gamed by verbosity", "To save tokens"],
+    answer: 1,
+    explain: "Length control adjusts the win rate for answer length, a known judge bias.",
+  },
+  {
+    q: "What makes IFEval different from MT-Bench?",
+    options: ["It uses human voters", "Its instructions can be checked by code, so no judge is needed", "It only tests maths"],
+    answer: 1,
+    explain: "IFEval uses verifiable instructions such as word counts or forbidden characters.",
+  },
+  {
+    q: "Which IFEval measure is stricter?",
+    options: ["Instruction-level accuracy", "Prompt-level accuracy: every instruction in the prompt must be followed", "They are identical"],
+    answer: 1,
+    explain: "One missed instruction fails the whole prompt at prompt level.",
+  },
+]} />

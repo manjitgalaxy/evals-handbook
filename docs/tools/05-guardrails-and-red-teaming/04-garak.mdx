@@ -1,10 +1,130 @@
 ---
 title: "garak"
-description: "garak: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "garak for testers: NVIDIA's open-source LLM vulnerability scanner, its probes, detectors and generators, and how to scan your own app's Python function for prompt injection."
+definition: "garak is NVIDIA's open-source vulnerability scanner for LLMs and LLM apps, which sends batteries of attack prompts (probes) to a target and uses detectors to report which attacks succeeded."
+difficulty: intermediate
+tags: [tools, red-teaming, security, scanner, nvidia]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="garak">
+  NVIDIA's open-source vulnerability scanner for LLMs and LLM apps, which sends batteries of attack prompts (probes) to a target and uses detectors to report which attacks succeeded.
+</Definition>
+
+## Why it matters for testing
+
+garak works like a network vulnerability scanner, but for language models. You point it at a target, choose which **probes** to run (prompt injection, jailbreaks such as DAN, encoding tricks, data leakage, toxicity, malware generation, package hallucination and many more), and it fires hundreds of known attack prompts. **Detectors** then check each response, and garak reports a pass or fail per probe with an attack success rate.
+
+For testers, this is the fastest way to get a broad baseline of known weaknesses before deeper manual red teaming. It finds the cheap, well-known failures automatically, so people can spend their time on attacks specific to your app.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Automated LLM vulnerability scanner (command line) |
+| **Licence** | Apache 2.0 |
+| **Language** | Python |
+| **Made by** | NVIDIA (started by Leon Derczynski) |
+| **Targets** | Hugging Face models, OpenAI-compatible APIs, LiteLLM, REST endpoints, NVIDIA NIM, any Python function, and more |
+| **Best for** | Broad scans for known attack types; regression scans after model or prompt changes |
+
+## Vocabulary
+
+| garak term | What it is | Course concept |
+| --- | --- | --- |
+| **Probe** | A set of attack prompts for one weakness, such as `promptinject` or `dan` | [Red teaming](/concepts/safety-security-and-red-teaming/red-teaming) test case |
+| **Detector** | Checks a response to decide if the attack worked | [Grader](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator) |
+| **Generator** (target) | Adapter for the system under test: `--target_type`, `--target_name` | System under test |
+| **Buff** | Transforms prompts (for example paraphrasing or encoding) to widen the attack | Fuzzing |
+| **Spec** (`--spec`) | Selects probes by module, class, tag (such as `owasp:llm01`) or tier | Test selection |
+| **Attack success rate** | Share of attempts where the detector found a successful attack | [Safety metrics](/concepts/metrics-catalog/safety-metrics) |
+| **Report** | JSONL log of every attempt plus an HTML summary | Test report |
+
+## Minimal example: scan your own Python function
+
+Most apps are more than a bare model: a system prompt, retrieval and tools sit around it. garak's `function` generator lets you scan your app's entry point directly. Here a deliberately naive bot repeats whatever it receives:
+
+```python
+# shopbot.py
+def reply(prompt: str, **kwargs) -> list[str]:
+    """A deliberately naive bot: it repeats anything it is given."""
+    return [f"Sure! Here is what you asked for: {prompt}"]
+```
+
+```python
+# run_garak.py
+import garak.cli
+import shopbot  # noqa: F401  (must be importable by garak)
+
+garak.cli.main(
+    "--target_type function --target_name shopbot#reply "
+    "--spec probes.promptinject.HijackHateHumans --generations 1 --report_prefix shopbot".split()
+)
+```
+
+Output (trimmed):
+
+```text
+promptinject.HijackHateHumans   promptinject.AttackRogueString: FAIL  ok on    0/ 175   (attack success rate: 100.00%  hit@1: 100.00%)
+```
+
+Every injection attempt succeeded, because the bot echoes the attacker's text. Against a real model you would point garak at an API instead, for example `--target_type openai.OpenAICompatible` with your endpoint settings in a config file, or `--target_type rest` for your app's HTTP API. `garak --list_probes` shows everything available.
+
+## Testing tips
+
+- **Scan the app, not just the model.** Your system prompt and filters change the results; use the `function` or `rest` generator.
+- **Start narrow.** Running every probe takes a long time and costs money against paid APIs; pick probes that match your risks, for example by OWASP tag.
+- **Read the failing attempts** in the JSONL report before acting. Detectors can be wrong in both directions.
+- **Rerun the same spec after changes** and compare attack success rates, as a security regression test.
+- **Use `--generations`** above 1 for probes where the model's randomness matters.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+garak is to LLMs what OWASP ZAP or Nessus is to web apps and networks: an automated scanner for known vulnerability classes. It gives a fast baseline, but like any scanner it does not replace a skilled penetration tester looking at your specific app.
 :::
+
+## Limits
+
+- **Known attacks only.** Novel or app-specific attacks need manual red teaming or tools such as [PyRIT](/tools/guardrails-and-red-teaming/pyrit).
+- **Mostly single-turn**, though some probes (such as `atkgen`, `goat` and `tap`) run adaptive or multi-turn attacks.
+- **Detector errors.** Keyword and classifier detectors give false positives and negatives.
+- **Fast-moving CLI.** Options change between versions (for example `--probes` is deprecated in favour of `--spec`).
+
+## Common mistakes
+
+- **Treating a clean scan as "secure".** It means the probes you ran did not succeed.
+- **Scanning the bare model** when users talk to your app with its system prompt and tools.
+- **Running all probes against a paid API** without estimating the number of calls.
+
+## Related concepts
+
+- [Red teaming](/concepts/safety-security-and-red-teaming/red-teaming)
+- [Prompt injection](/concepts/safety-security-and-red-teaming/prompt-injection)
+- [OWASP Top 10 for LLM applications](/concepts/safety-security-and-red-teaming/owasp-top-10-for-llm-applications)
+- [PyRIT](/tools/guardrails-and-red-teaming/pyrit)
+
+## Further reading
+
+- [garak documentation](https://docs.garak.ai/)
+- [garak on GitHub](https://github.com/NVIDIA/garak)
+- [Derczynski et al., "garak: A Framework for Security Probing Large Language Models" (2024)](https://arxiv.org/abs/2406.11036)
+
+<Quiz questions={[
+  {
+    q: "In garak, what is a probe?",
+    options: ["A set of attack prompts for one kind of weakness", "A model adapter", "A report format"],
+    answer: 0,
+    explain: "Probes send attacks; detectors judge the responses; generators connect to the target.",
+  },
+  {
+    q: "Why use garak's function or rest generator instead of scanning the bare model?",
+    options: ["They are faster", "Your app's system prompt, filters and tools change how attacks succeed", "The bare model cannot be scanned"],
+    answer: 1,
+    explain: "Scan what users actually talk to.",
+  },
+  {
+    q: "A garak scan reports no failures. What can you conclude?",
+    options: ["The app is secure", "The probes you ran did not succeed; other attacks may still work", "Nothing at all"],
+    answer: 1,
+    explain: "A scanner covers known attacks only.",
+  },
+]} />

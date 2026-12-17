@@ -1,10 +1,125 @@
 ---
 title: "Braintrust"
-description: "Braintrust: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "Braintrust for testers: the hosted evaluation and observability platform built around Eval() experiments, autoevals scorers, datasets and logging, with an example that runs locally."
+definition: "Braintrust is a hosted platform for evaluating and monitoring LLM apps, built around experiments defined as data, a task and scorers, with logging, datasets, a prompt playground and the open-source autoevals scorer library."
+difficulty: intermediate
+tags: [tools, evals, tracing, braintrust]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Braintrust">
+  A hosted platform for evaluating and monitoring LLM apps, built around experiments defined as data, a task and scorers, with logging, datasets, a prompt playground and the open-source autoevals scorer library.
+</Definition>
+
+## Why it matters for testing
+
+Braintrust puts the eval at the centre. You write `Eval(data, task, scores)`; each run becomes an **experiment**, and the UI shows which test cases improved or regressed compared with the previous experiment. That diff view is what most teams want when they ask "did this prompt change make things better?"
+
+Production logging uses the same span format, so a bad production trace can be added to a dataset and become a test case. Its scorer library, **autoevals**, is open source and works on its own.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Evaluation and observability platform |
+| **Licence** | Proprietary hosted service; SDKs (Apache 2.0) and `autoevals` (MIT) are open source |
+| **Hosting** | Braintrust cloud; hybrid and self-hosted data planes on enterprise plans |
+| **SDKs** | Python and TypeScript; OpenTelemetry ingestion |
+| **Best for** | Experiment comparison and regression tracking, prompt iteration in a playground |
+
+## Vocabulary
+
+| Braintrust term | What it is | Course concept |
+| --- | --- | --- |
+| **`Eval()`** | Data + task + scorers, run as one experiment | [Eval](/concepts/evaluation-fundamentals/eval) |
+| **Task** | The function under test | System under test |
+| **Scorer** | Function returning a score from 0 to 1; autoevals has many ready-made ones | [Grader](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator) |
+| **Experiment** | One recorded eval run, compared with others | [Experiment](/concepts/evaluation-fundamentals/experiment) |
+| **Dataset** | Versioned test cases stored in Braintrust | [Dataset versioning](/concepts/building-eval-datasets/dataset-versioning) |
+| **Logs** / **spans** | Production traces | [Trace](/concepts/observability-and-tracing/trace) |
+| **Playground** | UI to try prompts and models on a dataset | [Playgrounds](/concepts/process-and-llmops/playgrounds) |
+| **`trial_count`** | Run each case several times | [Running N trials](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness) |
+
+## Minimal example: an eval that runs locally
+
+`no_send_logs=True` runs the eval without a Braintrust account, which is useful for trying it out and for unit-testing scorers:
+
+```python
+from autoevals import ExactMatch
+from braintrust import Eval
+
+def classify_ticket(text: str) -> str:
+    """Stand-in for your real classifier (an LLM call in production)."""
+    return "returns" if "return" in text.lower() else "delivery"
+
+result = Eval(
+    "Ticket classifier",
+    data=lambda: [
+        {"input": "I want to return LAMP-7", "expected": "returns"},
+        {"input": "Where is my parcel ORD-1042?", "expected": "delivery"},
+        {"input": "Refund for a broken lamp please", "expected": "returns"},
+    ],
+    task=classify_ticket,
+    scores=[ExactMatch],
+    no_send_logs=True,      # run locally without a Braintrust account
+)
+print(result.summary.scores["ExactMatch"].score)   # 0.6666666666666666
+```
+
+The keyword rule misses "Refund for a broken lamp", so one case in three fails. That is the kind of gap an eval exposes before customers do. With `BRAINTRUST_API_KEY` set and `no_send_logs` removed, the same code records an experiment you can compare with the next version of the classifier.
+
+For judgement-based checks, autoevals includes LLM scorers such as `Factuality` and `ClosedQA`; for structured output there are `JSONDiff` and `NumericDiff`.
+
+## Testing tips
+
+- **Start with code scorers.** `ExactMatch`, `Levenshtein`, `JSONDiff` and `NumericDiff` are cheap and deterministic.
+- **Read the regressions, not just the average.** The experiment diff lists which cases got worse; a better average can hide new failures.
+- **Use `trial_count`** for non-deterministic tasks.
+- **Put the eval file in the repo** and run it in CI, so every prompt change produces a comparable experiment.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+An experiment comparison is like a test report diff between two builds: same tests, two versions, a list of what newly fails and what newly passes. Review the newly failing cases first, as you would after a regression run.
 :::
+
+## Limits
+
+- **Hosted, commercial platform** for anything beyond local runs; check where data is stored.
+- **Average scores hide trade-offs.** Look at per-case changes and slices.
+
+## Common mistakes
+
+- **Comparing experiments run on different datasets.** Pin the dataset version.
+- **Using LLM scorers without calibration.** Check them against human labels on your data.
+
+## Related concepts
+
+- [Comparing experiments](/concepts/process-and-llmops/comparing-experiments)
+- [Regression testing prompt and model changes](/concepts/process-and-llmops/regression-testing-prompt-and-model-changes)
+- [Exact match](/concepts/grading-methods/exact-match)
+- [LangSmith](/tools/tracing-and-eval-platforms/langsmith)
+
+## Further reading
+
+- [Braintrust documentation](https://www.braintrust.dev/docs)
+- [autoevals on GitHub](https://github.com/braintrustdata/autoevals)
+
+<Quiz questions={[
+  {
+    q: "What three things define a Braintrust Eval?",
+    options: ["Model, GPU, region", "Data, a task and scorers", "Prompt, temperature, seed"],
+    answer: 1,
+    explain: "Eval(data, task, scores) runs the task on each case and scores the output.",
+  },
+  {
+    q: "What is autoevals?",
+    options: ["Braintrust's open-source library of scorers", "A model", "A dashboard"],
+    answer: 0,
+    explain: "autoevals contains code and LLM scorers and can be used without the platform.",
+  },
+  {
+    q: "A new prompt raises the average score. What should you still check?",
+    options: ["Nothing", "Which individual cases regressed in the experiment comparison", "The colour of the chart"],
+    answer: 1,
+    explain: "An average can improve while important cases get worse.",
+  },
+]} />

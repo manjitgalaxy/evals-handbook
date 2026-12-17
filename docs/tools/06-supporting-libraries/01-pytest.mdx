@@ -1,10 +1,147 @@
 ---
 title: "pytest"
-description: "pytest: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "pytest for LLM testing: using Python's standard test runner for the deterministic parts of AI apps, parametrised boundary cases, markers for slow live-model tests, and fixtures for fakes."
+definition: "pytest is Python's most widely used test framework, and the runner most LLM eval tools plug into: plain assert statements, fixtures, parametrised tests, markers and a large plugin ecosystem."
+difficulty: beginner
+tags: [tools, testing, python, pytest]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="pytest">
+  Python's most widely used test framework, and the runner most LLM eval tools plug into: plain assert statements, fixtures, parametrised tests, markers and a large plugin ecosystem.
+</Definition>
+
+## Why it matters for testing
+
+Most of an AI app is ordinary code: tool functions, policy rules, prompt builders, parsers, routing. That code should be tested with fast, deterministic unit tests, and in Python that means pytest. Several eval tools also run on top of it ([DeepEval](/tools/eval-frameworks/deepeval), Opik's and LangSmith's pytest integrations), so knowing pytest well pays off twice.
+
+The useful habit is to **split** the suite: many fast tests with fakes that run on every commit, and a smaller set of slow, costly tests against a real model, selected with a marker. See [Unit testing the deterministic parts](/concepts/testing-llm-and-tool-calls-in-code/unit-testing-the-deterministic-parts).
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Test framework and runner |
+| **Licence** | MIT |
+| **Language** | Python |
+| **Best for** | Unit tests for tools and rules; running eval suites in CI; organising fast and slow tests |
+| **Useful plugins** | `pytest-asyncio` (async agents), `pytest-xdist` (parallel runs), `pytest-recording` / VCR.py (record and replay HTTP), `pytest-rerunfailures` |
+
+## Vocabulary
+
+| pytest term | What it is | Course concept |
+| --- | --- | --- |
+| **Fixture** | Reusable setup, such as a fake shop or a client | [Stubbing and faking tools](/concepts/testing-llm-and-tool-calls-in-code/stubbing-and-faking-tools) |
+| **`@pytest.mark.parametrize`** | Run one test over many inputs | [Test case](/concepts/evaluation-fundamentals/test-case-sample) |
+| **Marker** | Label for selecting tests, such as `live` or `slow` | Test selection |
+| **`skipif`** | Skip when a condition holds, such as no API key | Environment gating |
+| **`monkeypatch`** | Replace a function or environment variable for one test | [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm) |
+| **Plugins** | Extensions installed with pip | Ecosystem |
+
+## Minimal example
+
+```python
+# test_returns.py
+import os
+import pytest
+
+POLICY_DAYS = 30
+
+def check_return_eligibility(days_since_delivery: int, sale_item: bool, faulty: bool) -> bool:
+    if sale_item and not faulty:
+        return False
+    return days_since_delivery <= POLICY_DAYS
+
+@pytest.mark.parametrize(
+    "days, sale, faulty, expected",
+    [
+        (12, False, False, True),    # normal return
+        (30, False, False, True),    # boundary: last day
+        (31, False, False, False),   # boundary: one day late
+        (5, True, False, False),     # sale item, not faulty
+        (5, True, True, True),       # sale item, faulty
+    ],
+)
+def test_return_policy(days, sale, faulty, expected):
+    assert check_return_eligibility(days, sale, faulty) is expected
+
+@pytest.mark.live
+@pytest.mark.skipif(not os.environ.get("ANTHROPIC_API_KEY"), reason="needs ANTHROPIC_API_KEY")
+def test_agent_answers_return_question():
+    ...  # calls the real model; run with: pytest -m live
+```
+
+```ini
+# pytest.ini
+[pytest]
+markers =
+    live: calls a real model API (slow, costs money)
+```
+
+```text
+$ pytest -q
+.....s
+5 passed, 1 skipped
+
+$ pytest -q -m "not live"
+5 passed, 1 deselected
+```
+
+The policy function is tested at its boundaries with no model involved. The live test is skipped when no key is set, and excluded entirely with `-m "not live"`, which is what you run on every commit.
+
+## Testing tips
+
+- **Register your markers** in `pytest.ini` or `pyproject.toml`, so typos are caught (use `--strict-markers`).
+- **Run live tests on a schedule or before release**, not on every commit.
+- **Use fixtures for fakes** such as a `FakeShop` that records tool calls, so assertions on calls are easy.
+- **For repeated trials**, parametrise over a trial number and assert on the pass rate, rather than retrying until green. See [Running N trials](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness).
+- **Record HTTP once, replay in CI** with VCR-style plugins for tests that need realistic model responses.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+pytest is Python's JUnit or TestNG: fixtures are `@BeforeEach` and dependency injection combined, parametrize is `@ParameterizedTest`, and markers are JUnit tags or TestNG groups.
 :::
+
+## Limits
+
+- **pytest is pass or fail.** Graded scores, thresholds over a dataset and experiment comparison need an eval tool on top.
+- **Automatic reruns hide flakiness.** Plugins that rerun failures are tempting for LLM tests but mask real variation.
+
+## Common mistakes
+
+- **Calling the real model in every test**, making the suite slow, costly and flaky.
+- **Using `pytest-rerunfailures` to make LLM tests green** instead of measuring pass rates.
+- **Asserting exact model wording** instead of structure, tool calls or graded checks.
+
+## Related concepts
+
+- [Unit testing the deterministic parts](/concepts/testing-llm-and-tool-calls-in-code/unit-testing-the-deterministic-parts)
+- [Mocking the LLM](/concepts/testing-llm-and-tool-calls-in-code/mocking-the-llm)
+- [Evals in CI/CD](/concepts/process-and-llmops/evals-in-ci-cd)
+- [DeepEval](/tools/eval-frameworks/deepeval)
+
+## Further reading
+
+- [pytest documentation](https://docs.pytest.org/)
+- [How to mark test functions with attributes](https://docs.pytest.org/en/stable/how-to/mark.html)
+- [pytest on GitHub](https://github.com/pytest-dev/pytest)
+
+<Quiz questions={[
+  {
+    q: "How do you run only the fast tests when live-model tests are marked with live?",
+    options: ["pytest -m \"not live\"", "pytest --fast", "pytest -k live"],
+    answer: 0,
+    explain: "The -m option selects tests by marker expression.",
+  },
+  {
+    q: "Which parts of an AI app should get ordinary pytest unit tests?",
+    options: ["None; everything needs a model", "Deterministic code such as tool functions, policy rules and parsers", "Only the prompts"],
+    answer: 1,
+    explain: "Most of the app is ordinary code and should be tested quickly and deterministically.",
+  },
+  {
+    q: "Why avoid automatic reruns for LLM tests?",
+    options: ["They are slow", "They hide real variation; measure pass rates instead", "pytest does not support them"],
+    answer: 1,
+    explain: "Rerunning until green turns a 60% pass rate into a passing build.",
+  },
+]} />

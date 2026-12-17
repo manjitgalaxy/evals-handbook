@@ -1,10 +1,140 @@
 ---
 title: "Inspect AI"
-description: "Inspect AI: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "Inspect AI for testers: the open-source eval framework from the UK AI Security Institute, its vocabulary (tasks, datasets, solvers, scorers, logs), and an eval that runs offline with the mock model."
+definition: "Inspect AI is an open-source Python framework for building and running LLM evaluations, made by the UK AI Security Institute, in which a task combines a dataset, solvers that run the model and scorers that grade it."
+difficulty: intermediate
+tags: [tools, eval-frameworks, inspect-ai]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Inspect AI">
+  An open-source Python framework for building and running LLM evaluations, made by the UK AI Security Institute, in which a task combines a dataset, solvers that run the model and scorers that grade it.
+</Definition>
+
+## Why it matters for testing
+
+Inspect is built for rigorous, repeatable evals. Every run writes a detailed **log** of each sample: the prompts sent, the model's messages, tool calls, scores and the scorer's explanation. A log viewer lets you browse them. That is exactly what you need for [error analysis](/concepts/building-eval-datasets/error-analysis) and for showing evidence when a release is blocked.
+
+Its building blocks map neatly onto eval concepts: a **task** is an eval, a **dataset** holds the samples, **solvers** decide how the model is run (system prompt, chain of thought, tool use, an agent loop), and **scorers** grade the result. It supports many model providers, agents with tools, sandboxed tool execution in Docker, and a large set of published benchmark implementations.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Eval framework |
+| **Licence** | MIT |
+| **Language** | Python |
+| **Made by** | UK AI Security Institute (AISI) |
+| **Models** | Anthropic, OpenAI, Google, Mistral, open-weight models and more |
+| **Best for** | Rigorous evals with full logs, agent evals with sandboxed tools, running published benchmarks |
+
+## Vocabulary
+
+| Inspect term | What it is | Course concept |
+| --- | --- | --- |
+| **Task** (`@task`) | Dataset + solver + scorer: one eval | [Eval](/concepts/evaluation-fundamentals/eval) |
+| **Sample** | One input with a `target` (expected answer) and optional metadata | [Test case](/concepts/evaluation-fundamentals/test-case-sample) |
+| **Solver** | A step that runs the model: `generate()`, `system_message()`, `chain_of_thought()`, agents | How the system under test is run |
+| **Scorer** | Grades output: `match()`, `includes()`, `pattern()`, `model_graded_qa()` and custom scorers | [Grader](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator) |
+| **Metric** | Aggregates scores: `accuracy()`, `stderr()` and others | [Metric](/concepts/evaluation-fundamentals/metric-score-and-threshold) |
+| **Epochs** | Run each sample several times | [Running N trials](/concepts/testing-llm-and-tool-calls-in-code/running-n-trials-and-handling-flakiness) |
+| **Sandbox** | Isolated environment (for example Docker) where tools run | [Sandboxing agents](/concepts/safety-security-and-red-teaming/sandboxing-agents) |
+| **Eval log** / **`inspect view`** | Full record of a run, and the viewer to browse it | [Trace](/concepts/observability-and-tracing/trace) |
+
+## Minimal example: an eval that runs offline
+
+Inspect includes a mock model, `mockllm/model`, for testing eval code without API calls. Here it returns scripted answers:
+
+```python
+from inspect_ai import Task, eval, task
+from inspect_ai.dataset import Sample
+from inspect_ai.model import ModelOutput, get_model
+from inspect_ai.scorer import includes
+from inspect_ai.solver import generate, system_message
+
+@task
+def returns_policy():
+    return Task(
+        dataset=[
+            Sample(input="Can I return a lamp 12 days after delivery?", target="yes"),
+            Sample(input="Can I return a sale item that is not faulty?", target="no"),
+        ],
+        solver=[system_message("Answer yes or no first, then explain briefly."), generate()],
+        scorer=includes(),
+    )
+
+mock = get_model("mockllm/model", custom_outputs=[
+    ModelOutput.from_content(model="mockllm/model", content="Yes, within 30 days."),
+    ModelOutput.from_content(model="mockllm/model", content="Yes, you can."),
+])
+logs = eval(returns_policy(), model=mock, display="none", log_dir="insp-logs")
+print(logs[0].status)                                         # success
+print(logs[0].results.scores[0].metrics["accuracy"].value)    # 0.5
+```
+
+The scripted model wrongly says the sale item can be returned, so one of two samples fails and accuracy is 0.5. With a real model you run the same task from the command line:
+
+```bash
+inspect eval returns_policy.py --model anthropic/claude-sonnet-5-5 --epochs 5
+inspect view    # browse the logs in a web viewer
+```
+
+`includes()` is a simple code grader (does the output contain the target?). For answers that need judgement, swap in `model_graded_qa()` or write a custom scorer.
+
+## Testing tips
+
+- **Use epochs for non-determinism.** `--epochs 5` runs each sample five times; report the mean and look at samples that sometimes fail.
+- **Keep the logs.** They are your evidence. Store them with the build, and compare runs in the viewer.
+- **Test eval code with `mockllm`.** Check that your dataset loads and your scorer marks known answers correctly before paying for model calls.
+- **Run tools in a sandbox.** For agents that execute code or shell commands, use Inspect's Docker sandbox rather than your own machine.
+- **Reuse published evals.** The companion `inspect_evals` repository implements many public benchmarks, useful as references for writing your own.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+An Inspect log is like a full test report with screenshots and network logs for every test case. When a sample fails you can see exactly what was sent and returned. Make the logs part of your CI artefacts, just as you keep Selenium screenshots of failures.
 :::
+
+## Limits
+
+- **Python and code-first.** There is no point-and-click setup; non-programmers need help to write tasks.
+- **Research-oriented defaults.** It shines for rigorous offline evals; production monitoring belongs in a tracing platform.
+- **Log volume.** Detailed logs of long agent runs get large; plan where to keep them.
+
+## Common mistakes
+
+- **Running each sample once.** Use epochs and report variation.
+- **Using `includes()` with short targets.** It checks for a substring, ignoring case by default, so the target "no" also matches "Not a problem, you can return it" and "I don't know". Ask for a fixed answer format and use `match()` or `pattern()`, or use a model-graded scorer.
+- **Ignoring the scorer explanation in logs.** It shows why a sample failed, which is often a grader problem rather than a model problem.
+
+## Related concepts
+
+- [Eval suite and eval harness](/concepts/evaluation-fundamentals/eval-suite-and-eval-harness)
+- [Task, trial and run](/concepts/evaluation-fundamentals/task-trial-and-run)
+- [lm-evaluation-harness](/tools/eval-frameworks/lm-evaluation-harness)
+- [Sandboxing agents](/concepts/safety-security-and-red-teaming/sandboxing-agents)
+
+## Further reading
+
+- [Inspect AI documentation](https://inspect.aisi.org.uk/)
+- [Inspect AI on GitHub](https://github.com/UKGovernmentBEIS/inspect_ai)
+- [inspect_evals: community-contributed evaluations](https://github.com/UKGovernmentBEIS/inspect_evals)
+
+<Quiz questions={[
+  {
+    q: "In Inspect AI, what does a solver do?",
+    options: ["Grades the output", "Defines how the model is run, such as adding a system prompt and generating", "Stores logs"],
+    answer: 1,
+    explain: "Solvers run the model; scorers grade the result.",
+  },
+  {
+    q: "What does running with --epochs 5 do?",
+    options: ["Runs each sample five times", "Uses five models", "Retries failed API calls five times"],
+    answer: 0,
+    explain: "Epochs repeat each sample to measure variation in non-deterministic output.",
+  },
+  {
+    q: "How can you test your eval code without paying for model calls?",
+    options: ["Use the mockllm/model model with scripted outputs", "Set temperature to 0", "Delete the dataset"],
+    answer: 0,
+    explain: "The mock model lets you check that datasets and scorers behave as expected.",
+  },
+]} />

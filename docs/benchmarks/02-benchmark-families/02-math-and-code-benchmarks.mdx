@@ -1,10 +1,122 @@
 ---
 title: "Math and code benchmarks"
-description: "Math and code benchmarks: a lesson in AI Benchmarks. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "GSM8K, MATH, AIME, HumanEval, MBPP, SWE-bench Verified and LiveCodeBench: what each measures, how answers are checked automatically, and their limits."
+definition: "Math and code benchmarks give a model problems whose answers can be checked automatically, by comparing a final number or by running unit tests against generated code."
+difficulty: beginner
+tags: [benchmarks, math, code]
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Math and code benchmarks">
+  Benchmarks whose problems can be checked automatically, by comparing a final number or by running unit tests against generated code.
+</Definition>
+
+## Why it matters for testing
+
+Maths and code are popular benchmark areas because grading is objective: the number is right or wrong, the tests pass or fail. That makes them a good model for your own [code-based graders](/concepts/grading-methods/code-based-graders). Whenever you can check an answer with code instead of a judge model, do.
+
+They are also directly relevant if you build coding assistants or agents that edit repositories. SWE-bench, in particular, is an agent benchmark in disguise: the model must explore a codebase, change it and pass hidden tests.
+
+## Maths benchmarks
+
+| Benchmark | Year | Contents | Scoring | Status |
+| --- | --- | --- | --- | --- |
+| **GSM8K** | 2021 | About 8,500 grade-school word problems (1,319 in the test split) | Exact match on the final number | Saturated for frontier models |
+| **MATH** | 2021 | 12,500 competition problems in seven subjects and five difficulty levels; MATH-500 is a common subset | Exact match after normalising the answer | Near saturation at the top |
+| **AIME** | yearly | The American Invitational Mathematics Examination: 15 problems per exam, two exams a year, answers are integers 0–999 | Share correct, often averaged over several runs | Popular because each year brings fresh problems |
+
+AIME scores are noisy. A year's two exams give just 30 problems, so at 80% the margin of error is about ±14 points. That is why vendors often report the average of many runs (for example "pass@1, averaged over 8 samples").
+
+## Code benchmarks
+
+| Benchmark | Year | Contents | Scoring | Status |
+| --- | --- | --- | --- | --- |
+| **HumanEval** | 2021 | 164 hand-written Python functions: signature, docstring, hidden unit tests | pass@k | Saturated |
+| **MBPP** | 2021 | About 1,000 short entry-level Python tasks | Unit tests pass | Saturated |
+| **SWE-bench** | 2023 | 2,294 real GitHub issues from 12 popular Python repositories | Issue resolved: the repository's own tests for the fix pass | Hard, agentic |
+| **SWE-bench Verified** | 2024 | 500 SWE-bench tasks checked by human engineers as solvable and fairly tested | % resolved | The most quoted coding-agent number |
+| **LiveCodeBench** | 2024 | Competitive programming problems collected continuously, tagged by release date | pass@1 on problems after a cutoff | Designed against contamination |
+| **Terminal-Bench** | 2025 | Tasks completed in a real terminal: building, configuring, debugging | Task checks pass | Tests command-line agents |
+
+## How code is graded
+
+Code benchmarks run the model's code against tests the model never saw:
+
+```python
+def run_hidden_tests(candidate_source: str) -> bool:
+    namespace: dict = {}
+    exec(candidate_source, namespace)          # real harnesses run this in a sandbox
+    refund = namespace["refund_amount"]
+    tests = [
+        (19.99, 12, 19.99),   # within 30 days: full refund
+        (42.50, 31, 0.0),     # after 30 days: no refund
+        (240.0, 30, 240.0),   # day 30 still counts
+    ]
+    return all(refund(price, days) == expected for price, days, expected in tests)
+
+model_answer = """
+def refund_amount(price, days_since_delivery):
+    return price if days_since_delivery < 30 else 0.0
+"""
+print(run_hidden_tests(model_answer))  # False: fails the day-30 boundary
+```
+
+The model's answer looks reasonable but fails the boundary case. Hidden tests catch it. Real harnesses run the code in an isolated container, because generated code can do anything. See [Code execution graders](/concepts/grading-methods/code-execution-graders) and [Sandboxing agents](/concepts/safety-security-and-red-teaming/sandboxing-agents).
+
+## pass@k
+
+Code results are often reported as **pass@k**: the probability that at least one of k samples passes. HumanEval introduced an unbiased way to estimate it from n samples of which c pass. With 10 samples and 3 passing, pass@1 is 0.30 and pass@5 is about 0.92. Higher k always looks better, so compare the same k. The concepts lesson [pass@k and pass^k](/concepts/evaluation-fundamentals/pass-at-k-and-pass-hat-k) has the formula and code.
+
+## Limits
+
+- **Small, saturated sets.** HumanEval's 164 problems no longer separate frontier models.
+- **Weak tests.** If the hidden tests are thin, wrong code can pass. This is why SWE-bench Verified removed tasks with unfair or unrelated tests.
+- **Scaffolding matters.** SWE-bench scores depend heavily on the agent around the model: tools, retries, how many attempts. Two scores with different scaffolds are not comparable.
+- **Python-heavy.** Most of these sets are Python; results may not carry over to your stack.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+This is the most familiar corner of AI evaluation: the grader is literally a unit test suite. The same rules apply as in your day job. Weak assertions let bad code through, boundary cases find the bugs, and a test that runs untrusted code needs isolation.
 :::
+
+## Common mistakes
+
+- **Comparing SWE-bench numbers from different scaffolds.** Look for "same agent harness" or independent leaderboards.
+- **Comparing pass@1 with pass@10.** Always match k.
+- **Assuming a maths score means reliable arithmetic in your app.** For prices and refunds, compute in code and let the model call a tool.
+- **Trusting HumanEval for new models.** Use SWE-bench Verified, LiveCodeBench or your own repository tasks.
+
+## Related concepts
+
+- [Code execution graders](/concepts/grading-methods/code-execution-graders)
+- [pass@k and pass^k](/concepts/evaluation-fundamentals/pass-at-k-and-pass-hat-k)
+- [Agent and tool-use benchmarks](/benchmarks/benchmark-families/agent-and-tool-use-benchmarks)
+- [Numeric tolerance](/concepts/grading-methods/numeric-tolerance)
+
+## Further reading
+
+- Cobbe et al., [Training Verifiers to Solve Math Word Problems (GSM8K)](https://arxiv.org/abs/2110.14168), 2021.
+- Hendrycks et al., [Measuring Mathematical Problem Solving With the MATH Dataset](https://arxiv.org/abs/2103.03874), 2021.
+- Chen et al., [Evaluating Large Language Models Trained on Code (HumanEval)](https://arxiv.org/abs/2107.03374), 2021.
+- Jimenez et al., [SWE-bench: Can Language Models Resolve Real-World GitHub Issues?](https://arxiv.org/abs/2310.06770), 2023.
+- Jain et al., [LiveCodeBench](https://arxiv.org/abs/2403.07974), 2024.
+- [SWE-bench leaderboards](https://www.swebench.com/)
+
+<Quiz questions={[
+  {
+    q: "Why are maths and code popular benchmark areas?",
+    options: ["They are easy for models", "Answers can be checked automatically and objectively", "They need no data"],
+    answer: 1,
+    explain: "A final number or a unit test gives an unambiguous pass or fail, with no judge needed.",
+  },
+  {
+    q: "What does SWE-bench Verified change compared with SWE-bench?",
+    options: ["It uses JavaScript", "It keeps 500 tasks that human engineers confirmed were solvable and fairly tested", "It removes the tests"],
+    answer: 1,
+    explain: "Human checking removed tasks with unclear issues or unfair tests, making the score more trustworthy.",
+  },
+  {
+    q: "Two vendors report SWE-bench Verified scores of 62% and 55% using different agent setups. What should you conclude?",
+    options: ["The first model is clearly better", "Not much: scaffolding strongly affects the score", "The benchmark is contaminated"],
+    answer: 1,
+    explain: "Tools, retries and attempt limits change results. Compare models under the same harness.",
+  },
+]} />

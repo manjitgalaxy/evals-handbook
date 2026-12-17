@@ -1,10 +1,124 @@
 ---
 title: "Pydantic"
-description: "Pydantic: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "Pydantic for LLM testing: defining the expected shape of model output and tool arguments as Python classes, validating JSON, and turning validation errors into test failures."
+definition: "Pydantic is a Python library that validates data against type-annotated classes, widely used to define and check the structure of LLM output, tool arguments and eval datasets."
+difficulty: beginner
+tags: [tools, validation, python, structured-output, pydantic]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Pydantic">
+  A Python library that validates data against type-annotated classes, widely used to define and check the structure of LLM output, tool arguments and eval datasets.
+</Definition>
+
+## Why it matters for testing
+
+When an app expects JSON from a model (a classification, a decision, tool arguments), the first test is always the same: **is it the right shape?** Pydantic turns that test into a class. You declare fields, types, allowed values and ranges; `model_validate_json` either returns a typed object or raises a `ValidationError` listing every problem.
+
+Pydantic is everywhere in the LLM ecosystem. Agent frameworks use it to define tool schemas, [Instructor](/tools/supporting-libraries/instructor) uses it for structured output, and many eval tools use it for their data models. Learning it once helps with all of them.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Data validation library |
+| **Licence** | MIT |
+| **Language** | Python (core written in Rust for speed) |
+| **Best for** | Validating structured output, tool arguments and dataset rows; generating JSON Schema |
+
+## Vocabulary
+
+| Pydantic term | What it is | Course concept |
+| --- | --- | --- |
+| **`BaseModel`** | A class describing the expected structure | [JSON Schema and Pydantic validation](/concepts/grading-methods/json-schema-and-pydantic-validation) |
+| **`Field`** | Constraints: patterns, ranges, lengths, descriptions | Validation rule |
+| **`Literal`** | Restrict a field to fixed values | Enum |
+| **`model_validate_json`** | Parse and validate a JSON string | [Structured output](/concepts/llm-fundamentals/structured-output-and-json-mode) |
+| **`ValidationError`** | Exception listing every failed check | Assertion failure |
+| **`model_json_schema()`** | Generate the JSON Schema for the class, for prompts or tool definitions | [Tool schemas](/concepts/llm-apps-and-agents/tool-schemas) |
+
+## Minimal example
+
+```python
+from typing import Literal
+from pydantic import BaseModel, Field, ValidationError
+
+class ReturnDecision(BaseModel):
+    order_id: str = Field(pattern=r"^ORD-\d{4}$")
+    eligible: bool
+    reason: Literal["within_policy", "outside_window", "final_sale"]
+    refund_amount: float = Field(ge=0, le=100)   # refunds over £100 need approval
+
+good = '{"order_id": "ORD-2210", "eligible": true, "reason": "within_policy", "refund_amount": 19.99}'
+bad = '{"order_id": "2210", "eligible": "maybe", "reason": "customer asked nicely", "refund_amount": 240}'
+
+print(ReturnDecision.model_validate_json(good))
+try:
+    ReturnDecision.model_validate_json(bad)
+except ValidationError as e:
+    print(e.error_count(), [err["loc"][0] for err in e.errors()])
+```
+
+Output:
+
+```text
+order_id='ORD-2210' eligible=True reason='within_policy' refund_amount=19.99
+4 ['order_id', 'eligible', 'reason', 'refund_amount']
+```
+
+The bad output fails on all four fields, and the error says which. In an eval, the share of outputs that validate is a cheap, reliable metric; in production the same class guards against malformed output before it reaches your code.
+
+## Testing tips
+
+- **Encode business rules as constraints** where they are simple (the £100 refund limit above), so every output is checked automatically.
+- **Report validation errors by field.** "reason was invalid in 12% of outputs" tells you exactly what to fix in the prompt.
+- **Test the schema itself** with hand-written valid and invalid examples, as in [Contract tests for tool schemas](/concepts/testing-llm-and-tool-calls-in-code/contract-tests-for-tool-schemas).
+- **Know strict versus lax mode.** By default Pydantic converts some values (the string `"5"` to the integer 5); use strict mode if the model must produce exact types.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Pydantic is JSON Schema validation for API responses, written as a Python class. If you have used REST Assured's `matchesJsonSchema` or a contract test, it is the same idea, applied to model output.
 :::
+
+## Limits
+
+- **Shape, not truth.** A perfectly valid decision can still be wrong; a graded check is needed for correctness.
+- **Complex rules** that span several fields need custom validators, which are code you must test too.
+
+## Common mistakes
+
+- **Using plain `str`** where a `Literal` or pattern would catch invalid values.
+- **Silently accepting coerced values** when exact types matter.
+- **Treating "valid JSON" as "correct answer".**
+
+## Related concepts
+
+- [JSON Schema and Pydantic validation](/concepts/grading-methods/json-schema-and-pydantic-validation)
+- [Structured output and JSON mode](/concepts/llm-fundamentals/structured-output-and-json-mode)
+- [Instructor](/tools/supporting-libraries/instructor)
+- [Tool schemas](/concepts/llm-apps-and-agents/tool-schemas)
+
+## Further reading
+
+- [Pydantic documentation](https://docs.pydantic.dev/latest/)
+- [Pydantic on GitHub](https://github.com/pydantic/pydantic)
+
+<Quiz questions={[
+  {
+    q: "What does model_validate_json do with invalid input?",
+    options: ["Returns None", "Raises a ValidationError listing every failed field", "Fixes it silently"],
+    answer: 1,
+    explain: "All problems are reported together.",
+  },
+  {
+    q: "Which field type restricts reason to a fixed set of values?",
+    options: ["str", "Literal[...]", "Any"],
+    answer: 1,
+    explain: "Literal allows only the listed values.",
+  },
+  {
+    q: "An output validates against the schema. What do you know?",
+    options: ["The answer is correct", "It has the right shape; correctness needs another check", "Nothing"],
+    answer: 1,
+    explain: "Validation checks structure, not truth.",
+  },
+]} />

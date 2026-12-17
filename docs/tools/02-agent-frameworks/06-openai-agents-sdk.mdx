@@ -1,10 +1,158 @@
 ---
 title: "OpenAI Agents SDK"
-description: "OpenAI Agents SDK: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "The OpenAI Agents SDK for testers: a lightweight agent framework with agents, tools, handoffs, guardrails and built-in tracing, and how to contract-test its tool schemas."
+definition: "The OpenAI Agents SDK is a lightweight open-source framework for building agents from a few primitives: agents, tools, handoffs between agents, guardrails and sessions, with tracing built in."
+difficulty: intermediate
+tags: [tools, agent-frameworks, openai]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="OpenAI Agents SDK">
+  A lightweight open-source framework for building agents from a few primitives: agents, tools, handoffs between agents, guardrails and sessions, with tracing built in.
+</Definition>
+
+## Why it matters for testing
+
+The OpenAI Agents SDK keeps the agent loop small and explicit. An `Agent` has instructions and tools; a `Runner` runs the loop; **handoffs** pass the conversation to another agent; **guardrails** check input and output in parallel with the agent. Tracing is on by default, so every run produces a trace of model calls, tool calls and handoffs.
+
+For testers, the useful parts are the guardrails (a defined place to put safety checks), the traces (a record of each run) and the generated tool schemas, which you can check in plain unit tests.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Agent framework |
+| **Licence** | MIT |
+| **Languages** | Python (`openai-agents`), TypeScript (`@openai/agents`) |
+| **Made by** | OpenAI |
+| **Models** | OpenAI models by default; other providers through adapters such as LiteLLM |
+| **Tracing** | Built in, sent to the OpenAI dashboard by default; can be disabled or sent to other platforms |
+| **Best for** | Small to medium agents, triage-and-handoff designs, teams already on OpenAI |
+
+## Vocabulary
+
+| SDK term | What it is | Course concept |
+| --- | --- | --- |
+| **Agent** | Instructions, model, tools and optional output type | Agent |
+| **Runner** (`run`, `run_sync`, `run_streamed`) | Runs the agent loop until a final output | [The agent loop](/concepts/llm-apps-and-agents/the-agent-loop-react) |
+| **Function tool** (`@function_tool`) | A Python function exposed as a tool; schema built from type hints and docstring | [Tool schemas](/concepts/llm-apps-and-agents/tool-schemas) |
+| **Handoff** | Transfer control to another agent | [Multi-agent systems](/concepts/llm-apps-and-agents/multi-agent-systems) |
+| **Guardrail** (input / output) | Check that runs alongside the agent and can stop the run with a "tripwire" | [Input and output guardrails](/concepts/safety-security-and-red-teaming/input-and-output-guardrails) |
+| **Session** | Stores conversation history between runs | [Memory and state](/concepts/llm-apps-and-agents/memory-and-state) |
+| **Trace** / **span** | Record of a run and each step in it | [Trace](/concepts/observability-and-tracing/trace) |
+| **`max_turns`** | Limit on loop iterations | [Stop conditions](/concepts/llm-apps-and-agents/stop-conditions-and-max-turns) |
+
+## Minimal example: contract-test a tool schema
+
+The model only sees the schema the SDK generates from your function. Checking that schema is a cheap, offline test:
+
+```python
+import json
+from agents import Agent, function_tool
+
+@function_tool
+def get_order(order_id: str) -> str:
+    """Look up an order by its ID.
+
+    Args:
+        order_id: The order ID, for example ORD-1042.
+    """
+    return json.dumps({"order_id": order_id, "status": "shipped"})
+
+agent = Agent(name="Shop assistant", instructions="Help customers with orders.", tools=[get_order])
+
+print(get_order.name)
+print(json.dumps(get_order.params_json_schema, indent=2))
+```
+
+Output:
+
+```text
+get_order
+{
+  "properties": {
+    "order_id": {
+      "description": "The order ID, for example ORD-1042.",
+      "title": "Order Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "order_id"
+  ],
+  "title": "get_order_args",
+  "type": "object",
+  "additionalProperties": false
+}
+```
+
+The docstring's `Args:` section became the parameter description. A test can assert that every parameter has a description and that required fields are right. See [Contract tests for tool schemas](/concepts/testing-llm-and-tool-calls-in-code/contract-tests-for-tool-schemas).
+
+Running the agent needs a model and an API key:
+
+```python
+from agents import Runner
+
+result = Runner.run_sync(agent, "Where is ORD-1042?", max_turns=5)
+print(result.final_output)
+for item in result.new_items:        # messages, tool calls and tool outputs from this run
+    print(item.type)
+```
+
+`result.new_items` is the run's trajectory: assert that a `tool_call_item` for `get_order` appears before the final message.
+
+## Testing tips
+
+- **Keep tools as plain functions underneath.** Put logic in a normal function and wrap it with `@function_tool`, so tests can call the logic directly.
+- **Test guardrails with crafted inputs.** An input guardrail is a function; feed it a prompt injection and check the tripwire fires.
+- **Decide where traces go.** Tracing is on by default and sends data to OpenAI. For tests with sensitive data, configure a different processor or disable it with `set_tracing_disabled(True)`.
+- **Assert on handoffs.** In triage designs, check that a returns question ends with the returns agent, using `result.last_agent`.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A tool schema is an API contract, just like an OpenAPI spec. You would not let an endpoint's contract change unnoticed; snapshot the generated tool schemas and fail the build when they change unexpectedly.
 :::
+
+## Limits
+
+- **OpenAI-first.** Other providers work through adapters, with some features (such as hosted tools) specific to OpenAI.
+- **Default tracing destination.** Sending traces to a third party may not be acceptable for your data; configure it deliberately.
+- **Small core.** Larger workflows with many fixed steps may be clearer in a graph framework like LangGraph.
+
+## Common mistakes
+
+- **Leaving tracing on with production data in tests without checking policy.**
+- **Vague docstrings.** The model chooses tools by their descriptions; test that each tool and parameter is described.
+- **Not setting `max_turns`.** A confused agent can loop; set a limit and test it.
+
+## Related concepts
+
+- [Claude Agent SDK](/tools/agent-frameworks/claude-agent-sdk)
+- [Contract tests for tool schemas](/concepts/testing-llm-and-tool-calls-in-code/contract-tests-for-tool-schemas)
+- [Multi-agent systems](/concepts/llm-apps-and-agents/multi-agent-systems)
+- [Input and output guardrails](/concepts/safety-security-and-red-teaming/input-and-output-guardrails)
+
+## Further reading
+
+- [OpenAI Agents SDK documentation](https://openai.github.io/openai-agents-python/)
+- [openai-agents-python on GitHub](https://github.com/openai/openai-agents-python)
+
+<Quiz questions={[
+  {
+    q: "Where does the parameter description in a function tool's schema come from?",
+    options: ["The function's docstring", "The model", "A JSON file you must write"],
+    answer: 0,
+    explain: "The SDK builds the schema from type hints and the docstring's Args section.",
+  },
+  {
+    q: "What is a handoff in the OpenAI Agents SDK?",
+    options: ["Passing control of the conversation to another agent", "Saving a trace", "Retrying a tool"],
+    answer: 0,
+    explain: "Handoffs let a triage agent pass the conversation to a specialist.",
+  },
+  {
+    q: "What should you check before running SDK tests with customer data?",
+    options: ["The model's temperature", "Where tracing sends data, since it is on by default", "The Python version only"],
+    answer: 1,
+    explain: "Traces go to the OpenAI dashboard by default unless configured otherwise.",
+  },
+]} />

@@ -1,10 +1,143 @@
 ---
 title: "Guardrails AI"
-description: "Guardrails AI: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "Guardrails AI for testers: the open-source framework for validating LLM input and output with validators, on-fail actions and the Guardrails Hub, with a custom validator you can test offline."
+definition: "Guardrails AI is an open-source Python framework that checks LLM input and output with validators, and decides what to do on failure: fix, re-ask, filter, refuse or raise an error."
+difficulty: intermediate
+tags: [tools, guardrails, safety, validation]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Guardrails AI">
+  An open-source Python framework that checks LLM input and output with validators, and decides what to do on failure: fix, re-ask, filter, refuse or raise an error.
+</Definition>
+
+## Why it matters for testing
+
+A guardrail is code that runs in production on every request, so it is code you must test like any other: it should catch what it is meant to catch, let everything else through, and fail in a controlled way. Guardrails AI gives that code a standard shape. A **Guard** holds one or more **validators**, and each validator has an **on-fail action**.
+
+Validators range from simple code checks (regex, length, valid JSON, valid choices) to model-based ones (PII detection, toxicity, competitor mentions, topic restriction). Ready-made validators are published on the **Guardrails Hub**; you can also write your own in a few lines.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Input and output validation framework |
+| **Licence** | Apache 2.0 |
+| **Language** | Python (a JavaScript package also exists) |
+| **Made by** | Guardrails AI |
+| **Extras** | Guardrails Hub of validators; a server mode to run guards as a service |
+| **Best for** | Output validation, PII and content checks, structured output with automatic re-asking |
+
+## Vocabulary
+
+| Guardrails term | What it is | Course concept |
+| --- | --- | --- |
+| **Guard** | A set of validators applied to input or output | [Input and output guardrails](/concepts/safety-security-and-red-teaming/input-and-output-guardrails) |
+| **Validator** | One check, returning pass or fail (with an optional fixed value) | [Grader](/concepts/evaluation-fundamentals/grader-scorer-and-evaluator) used at runtime |
+| **On-fail action** | `EXCEPTION`, `FIX`, `REASK`, `FILTER`, `REFRAIN`, `NOOP`, `FIX_REASK` or custom | Failure handling |
+| **Re-ask** | Send the failure back to the model and ask for a corrected answer | [Retries and backoff](/concepts/testing-llm-and-tool-calls-in-code/retries-and-backoff) |
+| **Guardrails Hub** | Catalogue of installable validators (`guardrails hub install hub://...`) | Library |
+| **`Guard.for_pydantic`** | Validate structured output against a Pydantic model | [JSON schema and Pydantic validation](/concepts/grading-methods/json-schema-and-pydantic-validation) |
+| **`ValidationOutcome`** | Result with `validation_passed`, `validated_output` and the history of the call | Test result |
+
+## Minimal example: a custom validator, tested offline
+
+```python
+import re
+from guardrails import Guard, OnFailAction
+from guardrails.validators import FailResult, PassResult, Validator, register_validator
+
+@register_validator(name="shop/no-card-numbers", data_type="string")
+class NoCardNumbers(Validator):
+    """Fails if the text contains something that looks like a 16-digit card number."""
+    PATTERN = re.compile(r"\b(?:\d[ -]?){15}\d\b")
+
+    def _validate(self, value: str, metadata: dict):
+        if self.PATTERN.search(value):
+            return FailResult(
+                error_message="Output contains a card number",
+                fix_value=self.PATTERN.sub("[card number removed]", value),
+            )
+        return PassResult()
+
+guard = Guard().use(NoCardNumbers(on_fail=OnFailAction.FIX))
+
+ok = guard.validate("Your refund for ORD-2210 is on its way.")
+leak = guard.validate("We refunded card 4111 1111 1111 1111 for ORD-2210.")
+print(ok.validation_passed, ok.validated_output)
+print(leak.validation_passed, leak.validated_output)
+
+strict = Guard().use(NoCardNumbers(on_fail=OnFailAction.EXCEPTION))
+try:
+    strict.validate("Card 4111-1111-1111-1111")
+except Exception as e:
+    print(type(e).__name__)
+```
+
+Output:
+
+```text
+True Your refund for ORD-2210 is on its way.
+True We refunded card [card number removed] for ORD-2210.
+ValidationError
+```
+
+Note the second line: with `FIX`, the leaked card number is replaced and the outcome counts as **passed**, because the output was successfully fixed. If you want to know that a fix happened (you usually do), check the call history or use `EXCEPTION` in tests. The validator itself is plain Python, so you can also unit-test `_validate` directly with a list of tricky inputs, as in [Property-based testing](/concepts/testing-llm-and-tool-calls-in-code/property-based-testing).
+
+## Testing tips
+
+- **Test both directions.** Inputs that must be caught, and normal inputs that must pass. False positives annoy customers as much as misses hurt them.
+- **Test the on-fail behaviour.** Does `FIX` produce a sensible message? Does `REASK` stop after a limited number of attempts?
+- **Measure Hub validators on your data.** Model-based validators (PII, toxicity) have error rates; run them over a labelled set and compute precision and recall. See [Safety metrics](/concepts/metrics-catalog/safety-metrics).
+- **Check latency.** Each validator adds time; model-based ones add a lot.
+- **Decide about metrics collection.** Anonymous usage metrics are on by default; `guardrails configure --disable-metrics` turns them off.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+A guard is input validation and output encoding for LLMs, the same family as a web app's request validators and HTML escaping. You would test a validator with boundary values and known attack strings; do the same here, and keep those cases in your regression suite.
 :::
+
+## Limits
+
+- **Guards are a safety net, not a guarantee.** Regexes miss variations; model-based validators miss some cases and flag some innocent ones.
+- **Hub validators need installing** (and some need a Guardrails token or download models).
+- **Re-asking costs money and time**, and can loop if the model keeps failing.
+
+## Common mistakes
+
+- **Treating `validation_passed` as "nothing went wrong"** when `FIX` was used.
+- **Only testing that bad content is blocked.** Test that good content still gets through.
+- **Relying on output guards for tool actions.** A guard on the final text does not stop a refund tool call; put checks on tool calls too. See [Excessive agency](/concepts/safety-security-and-red-teaming/excessive-agency).
+
+## Related concepts
+
+- [Input and output guardrails](/concepts/safety-security-and-red-teaming/input-and-output-guardrails)
+- [PII leakage](/concepts/safety-security-and-red-teaming/pii-leakage)
+- [NeMo Guardrails](/tools/guardrails-and-red-teaming/nemo-guardrails)
+- [Pydantic](/tools/supporting-libraries/pydantic)
+
+## Further reading
+
+- [Guardrails AI documentation (docs folder on GitHub)](https://github.com/guardrails-ai/guardrails/tree/main/docs)
+- [Guardrails Hub](https://guardrailsai.com/hub)
+- [Guardrails AI on GitHub](https://github.com/guardrails-ai/guardrails)
+
+<Quiz questions={[
+  {
+    q: "A validator with on_fail=FIX replaces a leaked card number. What is validation_passed?",
+    options: ["False", "True, because the output was fixed", "None"],
+    answer: 1,
+    explain: "A successfully fixed output counts as passed; check the history if you need to know a fix happened.",
+  },
+  {
+    q: "What should guardrail tests cover besides blocked content?",
+    options: ["Nothing else", "Normal content that must still pass (false positives)", "Only latency"],
+    answer: 1,
+    explain: "Over-blocking hurts users; test both directions.",
+  },
+  {
+    q: "What does the REASK on-fail action do?",
+    options: ["Raises an exception", "Sends the failure back to the model and asks for a corrected answer", "Deletes the output"],
+    answer: 1,
+    explain: "Re-asking gives the model a chance to fix its output, at extra cost.",
+  },
+]} />

@@ -1,10 +1,126 @@
 ---
 title: "Langfuse"
-description: "Langfuse: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "Langfuse for testers: the open-source, self-hostable LLM engineering platform for tracing, prompt management, datasets, experiments and scores, with an OpenTelemetry-based SDK."
+definition: "Langfuse is an open-source LLM engineering platform for tracing, prompt management, datasets, experiments and evaluation scores, which you can self-host or use as a cloud service."
+difficulty: intermediate
+tags: [tools, tracing, evals, langfuse, open-source]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="Langfuse">
+  An open-source LLM engineering platform for tracing, prompt management, datasets, experiments and evaluation scores, which you can self-host or use as a cloud service.
+</Definition>
+
+## Why it matters for testing
+
+Langfuse covers similar ground to hosted platforms (traces, datasets, experiments, scores, prompt versions, annotation queues), but its core is MIT-licensed and can run on your own infrastructure. For teams whose traces contain customer data that must stay in-house, that is often the deciding factor.
+
+Its Python SDK is built on OpenTelemetry, so spans from other OTel instrumentation appear in the same traces, and it works with any model provider or framework.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Tracing, evaluation and prompt management platform |
+| **Licence** | MIT for the core; enterprise features in separately licensed `ee` folders. The licence file names ClickHouse, Inc. as copyright holder |
+| **Hosting** | Self-host (Docker, Kubernetes) or Langfuse Cloud (US and EU regions) |
+| **SDKs** | Python and JavaScript; OpenTelemetry endpoint; many framework integrations |
+| **Best for** | Teams who need self-hosting or an open-source platform; prompt management alongside tracing |
+
+## Vocabulary
+
+| Langfuse term | What it is | Course concept |
+| --- | --- | --- |
+| **Trace** | One request or task, made of observations | [Trace](/concepts/observability-and-tracing/trace) |
+| **Observation** (span, generation, tool, agent, retriever, guardrail...) | One step; generations record model calls with tokens and cost | [Span](/concepts/observability-and-tracing/span) |
+| **Session** | Traces from one conversation, grouped by `session_id` | [Runs, sessions and threads](/concepts/observability-and-tracing/runs-sessions-and-threads) |
+| **Score** | A numeric, boolean, categorical or text evaluation on a trace or observation | [Metric, score and threshold](/concepts/evaluation-fundamentals/metric-score-and-threshold) |
+| **LLM-as-a-judge evaluator** | Judge that scores new traces or experiment runs automatically | [Online evaluation](/concepts/production-monitoring/online-evaluation) |
+| **Dataset** / **experiment** | Test cases, and runs of your app over them | [Experiment](/concepts/evaluation-fundamentals/experiment) |
+| **Prompt management** | Versioned prompts with labels such as `production` | [Prompt management and versioning](/concepts/process-and-llmops/prompt-management-and-versioning) |
+| **Annotation queue** | Traces assigned to people for review | [Human review workflows](/concepts/process-and-llmops/human-review-workflows) |
+
+## Minimal example
+
+With `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` (your server or the cloud region) set:
+
+```python
+from langfuse import get_client, observe, propagate_attributes
+
+@observe(as_type="tool")
+def get_order(order_id: str) -> dict:
+    return {"order_id": order_id, "status": "delivered"}
+
+@observe(name="returns-assistant")
+def assistant(question: str) -> str:
+    order = get_order("ORD-2210")
+    answer = f"Order {order['order_id']} is {order['status']}; you can return it within 30 days."
+    get_client().score_current_trace(name="mentions_order", value=1.0 if "ORD-2210" in answer else 0.0)
+    return answer
+
+with propagate_attributes(user_id="C-1", session_id="chat-123", tags=["returns"]):
+    assistant("Can I return LAMP-7?")
+
+get_client().flush()   # send buffered data before a short script exits
+```
+
+`@observe` creates a trace with nested observations, `propagate_attributes` attaches user, session and tags to everything inside it, and `score_current_trace` records an evaluation score. Model calls are captured by Langfuse's integrations for provider SDKs and frameworks, or by any OpenTelemetry instrumentation.
+
+For offline evals, `get_client().run_experiment(...)` runs a task function over a dataset (local data or a Langfuse dataset) with your evaluators, and records the results as an experiment you can compare in the UI.
+
+## Testing tips
+
+- **Use tags and environments** to separate CI runs from production traffic.
+- **Link prompts to traces.** When prompts come from Langfuse prompt management, traces record which version was used, which makes regressions traceable to a prompt change.
+- **Call `flush()` in tests and scripts.** Data is sent in the background; short-lived processes can exit before it is sent.
+- **Mask personal data** with the SDK's masking hook before export.
+- **Check API changes when upgrading.** Recent major versions changed the SDK (for example, trace-level attributes moved to `propagate_attributes`); older tutorials may not work.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+Self-hosting Langfuse is like running your own instance of an open-source test reporting server, such as ReportPortal, next to your CI: your data stays with you, and you decide on upgrades and retention.
 :::
+
+## Limits
+
+- **Self-hosting is real operational work:** databases, upgrades, backups and scaling.
+- **Some features are commercial.** Check which features sit in the enterprise edition.
+- **Fast-moving SDK.** Pin versions and read the migration guides.
+
+## Common mistakes
+
+- **Forgetting `flush()`**, then wondering why test traces are missing.
+- **Copying pre-v3 examples** that use the old low-level SDK.
+- **Mixing test and production traces** without tags or separate projects.
+
+## Related concepts
+
+- [LangSmith](/tools/tracing-and-eval-platforms/langsmith)
+- [OpenTelemetry and OpenLLMetry](/tools/supporting-libraries/opentelemetry-and-openllmetry)
+- [Prompt management and versioning](/concepts/process-and-llmops/prompt-management-and-versioning)
+- [Turning traces into dataset items](/concepts/observability-and-tracing/turning-traces-into-dataset-items)
+
+## Further reading
+
+- [Langfuse documentation](https://langfuse.com/docs)
+- [Langfuse on GitHub](https://github.com/langfuse/langfuse)
+
+<Quiz questions={[
+  {
+    q: "What is the main reason teams choose Langfuse over a hosted-only platform?",
+    options: ["It has no UI", "Its core is open source and can be self-hosted, so traces can stay in-house", "It only works with OpenAI"],
+    answer: 1,
+    explain: "Self-hosting keeps customer data within your own infrastructure.",
+  },
+  {
+    q: "Why call flush() at the end of a short test script?",
+    options: ["To delete traces", "Data is sent in the background and may be lost if the process exits first", "To reset scores"],
+    answer: 1,
+    explain: "flush() sends any buffered events before exit.",
+  },
+  {
+    q: "In Langfuse, how do you attach a user and session to every observation in a block of code?",
+    options: ["propagate_attributes(user_id=..., session_id=...)", "Edit the database", "Use a different project"],
+    answer: 0,
+    explain: "propagate_attributes applies trace-level attributes to everything inside it.",
+  },
+]} />

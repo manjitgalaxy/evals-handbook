@@ -1,10 +1,135 @@
 ---
 title: "OpenAI Evals"
-description: "OpenAI Evals: a lesson in Tools for AI Testing. Coming soon."
-sidebar_class_name: lesson-placeholder
-status: placeholder
+description: "OpenAI Evals for testers: the open-source eval framework and registry from 2023, its JSONL-and-YAML format and templates, and how it relates to the evals built into OpenAI's dashboard."
+definition: "OpenAI Evals is an open-source framework and registry for evaluating LLMs and LLM systems, in which an eval is a JSONL file of samples plus a YAML entry that picks a template such as Match, Includes or a model-graded check."
+difficulty: beginner
+tags: [tools, eval-frameworks, openai]
+last_verified: 2026-12-17
 ---
 
-:::info[Coming soon]
-This lesson is being written. Use the sidebar to browse the rest of the course, or check back soon.
+<Definition term="OpenAI Evals">
+  An open-source framework and registry for evaluating LLMs and LLM systems, in which an eval is a JSONL file of samples plus a YAML entry that picks a template such as Match, Includes or a model-graded check.
+</Definition>
+
+## Why it matters for testing
+
+OpenAI Evals, released in 2023, was one of the first widely used open-source eval frameworks. Its simple format shaped how many later tools describe evals: a file of samples, each with an `input` and an `ideal` answer, and a template that says how to grade. You will meet its terms in older articles and in teams that adopted it early.
+
+Today there are two things called "OpenAI Evals", and it is worth knowing which one people mean:
+
+| | Open-source framework | Evals in the OpenAI platform |
+| --- | --- | --- |
+| **Where** | `openai/evals` on GitHub | OpenAI dashboard and Evals API |
+| **How you use it** | JSONL samples + YAML registry + `oaieval` CLI | Upload data, define testing criteria (graders), run against models in the dashboard or by API |
+| **Status** | Still available, much less actively developed (last change in April 2026 at the time of checking) | Where OpenAI points new users; the repository's README links to it |
+| **Models** | OpenAI models by default; others via custom completion functions | OpenAI models |
+
+This page focuses on the open-source framework, because its format is a useful, portable way to think about evals.
+
+## At a glance
+
+| | |
+| --- | --- |
+| **Type** | Eval framework and registry of example evals |
+| **Licence** | MIT |
+| **Language** | Python; data in JSONL and YAML |
+| **Made by** | OpenAI |
+| **Best for** | Understanding classic eval structure; simple match-style evals of OpenAI models |
+
+## Vocabulary
+
+| Evals term | What it is | Course concept |
+| --- | --- | --- |
+| **Sample** (JSONL line) | One case with `input` (chat messages) and `ideal` (expected answer) | [Test case](/concepts/evaluation-fundamentals/test-case-sample) |
+| **Registry** | YAML files that name each eval and its data | [Eval suite](/concepts/evaluation-fundamentals/eval-suite-and-eval-harness) |
+| **Template** (`Match`, `Includes`, `FuzzyMatch`) | Basic code graders | [Exact match](/concepts/grading-methods/exact-match), [contains checks](/concepts/grading-methods/contains-and-not-contains-checks) |
+| **Model-graded eval** (`ModelBasedClassify`) | A model grades the answer from a prompt and choice labels | [LLM-as-a-judge](/concepts/grading-methods/llm-as-a-judge) |
+| **Completion function** | What is evaluated: a model or your own system behind a common interface | System under test |
+| **Meta-eval** | Checks a model-graded eval against human-chosen labels | [Calibrating a judge against humans](/concepts/grading-methods/calibrating-a-judge-against-humans) |
+| **`oaieval` / `oaievalset`** | CLI to run one eval or a set | Test runner |
+
+## Minimal example: an eval in the open-source format
+
+Samples, one JSON object per line:
+
+```json
+{"input": [{"role": "system", "content": "You are a shop assistant. Answer yes or no."}, {"role": "user", "content": "Can I return a lamp 12 days after delivery?"}], "ideal": "Yes"}
+{"input": [{"role": "system", "content": "You are a shop assistant. Answer yes or no."}, {"role": "user", "content": "Can I return a sale item that is not faulty?"}], "ideal": "No"}
+```
+
+Registry entry (`evals/registry/evals/returns-policy.yaml`):
+
+```yaml
+returns-policy:
+  id: returns-policy.dev.v0
+  metrics: [accuracy]
+returns-policy.dev.v0:
+  class: evals.elsuite.basic.includes:Includes
+  args:
+    samples_jsonl: returns_policy/samples.jsonl
+```
+
+Run it against a model (needs `OPENAI_API_KEY`):
+
+```bash
+oaieval <model-name> returns-policy    # any model available on your OpenAI account
+```
+
+The `Includes` template passes a sample when the model's answer contains the `ideal` text. The report gives accuracy over all samples. The data format is the portable part: the same JSONL works, with small changes, as input to most other frameworks in this section.
+
+## Testing tips
+
+- **Reuse the sample format.** `input` as chat messages and `ideal` as the expected answer is a clear, tool-neutral way to store a golden dataset.
+- **Write a meta-eval for model-graded evals.** Label some samples by hand and check the grader agrees, as the framework's own docs recommend.
+- **For new projects, compare options.** If you test OpenAI models, the platform's evals may be simpler; if you need provider-neutral or agent evals, look at Inspect AI, promptfoo or DeepEval.
+
+:::tip[For testers coming from Selenium / JUnit / API testing]
+The JSONL-plus-template design is classic data-driven testing: one generic test (the template) run over a data file of inputs and expected results. It is the same idea as a parameterised JUnit test fed from a CSV file.
 :::
+
+## Limits
+
+- **Slower development.** The open-source repository changes rarely now; newer features land in OpenAI's platform instead.
+- **OpenAI-centred.** Other providers need custom completion functions.
+- **Data needs Git LFS.** The registry's sample data is stored with Git Large File Storage.
+- **Simple templates.** Match-style graders are brittle for free-text answers.
+
+## Common mistakes
+
+- **Assuming tutorials about "OpenAI Evals" mean the open-source repo.** Many newer ones describe the dashboard and API.
+- **Using `Includes` with short ideals.** "No" is found inside "Not a problem, yes you can"; constrain the answer format or use a model-graded check.
+- **Copying registry evals as your test suite.** They test general model abilities, not your app.
+
+## Related concepts
+
+- [Golden dataset](/concepts/evaluation-fundamentals/golden-dataset)
+- [Ground truth and reference answers](/concepts/evaluation-fundamentals/ground-truth-and-reference-answers)
+- [Inspect AI](/tools/eval-frameworks/inspect-ai)
+- [promptfoo](/tools/eval-frameworks/promptfoo)
+
+## Further reading
+
+- [openai/evals on GitHub](https://github.com/openai/evals)
+- [Building an eval (repository docs)](https://github.com/openai/evals/blob/main/docs/build-eval.md)
+- [OpenAI platform guide to evals](https://platform.openai.com/docs/guides/evals)
+
+<Quiz questions={[
+  {
+    q: "In an OpenAI Evals JSONL sample, what does the ideal field hold?",
+    options: ["The model's settings", "The expected (reference) answer", "The grader prompt"],
+    answer: 1,
+    explain: "Basic templates compare the model's answer with ideal.",
+  },
+  {
+    q: "What does a meta-eval check?",
+    options: ["That a model-graded eval agrees with human-chosen labels", "The speed of the model", "Git LFS downloads"],
+    answer: 0,
+    explain: "A meta-eval validates the grader itself.",
+  },
+  {
+    q: "Why is the open-source sample format still useful?",
+    options: ["It is required by law", "It is a simple, tool-neutral way to store test cases with expected answers", "It makes models faster"],
+    answer: 1,
+    explain: "Input plus ideal answer in JSONL works with small changes in most other frameworks.",
+  },
+]} />
