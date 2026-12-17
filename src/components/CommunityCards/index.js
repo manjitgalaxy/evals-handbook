@@ -15,7 +15,7 @@ export default function CommunityCards() {
         <span className={styles.icon}>
           <DiscordIcon width="26" height="26" />
         </span>
-        <Heading as="h3" className={styles.title}>
+        <Heading as="h2" className={styles.title}>
           Join our Discord
         </Heading>
         <p className={styles.text}>
@@ -36,7 +36,7 @@ export default function CommunityCards() {
         <span className={styles.icon}>
           <GitHubIcon width="26" height="26" />
         </span>
-        <Heading as="h3" className={styles.title}>
+        <Heading as="h2" className={styles.title}>
           Contribute on GitHub
         </Heading>
         <p className={styles.text}>

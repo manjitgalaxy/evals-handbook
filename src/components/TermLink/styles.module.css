@@ -1,0 +1,35 @@
+.anchor {
+  display: inline;
+}
+
+.tooltip {
+  position: fixed;
+  z-index: var(--ifm-z-index-overlay, 400);
+  display: block;
+  max-width: 320px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: var(--ifm-global-radius);
+  background: var(--ifm-background-surface-color);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  color: var(--ifm-font-color-base);
+  font-size: 0.85rem;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
+
+.title {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--ifm-color-primary-darker);
+}
+
+@media (hover: none) {
+  /* Touch screens: no tooltip, since a tap follows the link straight away. */
+  .tooltip {
+    display: none;
+  }
+}

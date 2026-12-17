@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "outline": "node scripts/scaffold.mjs",
-    "prestart": "node scripts/scaffold.mjs",
-    "prebuild": "node scripts/scaffold.mjs",
+    "prestart": "node scripts/scaffold.mjs && node scripts/build-assets.mjs",
+    "prebuild": "node scripts/scaffold.mjs && node scripts/build-assets.mjs --images",
     "docusaurus": "docusaurus",
     "start": "docusaurus start",
     "build": "docusaurus build",
@@ -30,7 +30,10 @@
   },
   "devDependencies": {
     "@docusaurus/module-type-aliases": "3.10.2",
-    "@docusaurus/types": "3.10.2"
+    "@docusaurus/types": "3.10.2",
+    "@fontsource/inter": "^5.3.2",
+    "@resvg/resvg-js": "^2.6.2",
+    "satori": "^0.67.0"
   },
   "browserslist": {
     "production": [

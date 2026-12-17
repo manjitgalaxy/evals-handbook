@@ -16,7 +16,7 @@ npm run serve      # preview ./build
 npm run outline    # regenerate folders and placeholders from scripts/outline.mjs
 ```
 
-`prestart` and `prebuild` run `scripts/scaffold.mjs` automatically.
+`prestart` and `prebuild` run `scripts/scaffold.mjs` and `scripts/build-assets.mjs` automatically (`prebuild` also renders the link-preview images, about 30 s).
 
 ## Layout
 
@@ -25,12 +25,13 @@ npm run outline    # regenerate folders and placeholders from scripts/outline.mj
 | `docs/<subject>/<NN-section>/<NN-lesson>.mdx` | Lessons. Subjects: `python`, `concepts` (shown as "AI Testing"), `use-cases`, `tools`, `benchmarks` |
 | `scripts/outline.mjs` | The course outline: single source of truth for sections and lesson titles |
 | `scripts/scaffold.mjs` | Creates folders, `_category_.json` and placeholder lessons from the outline; never overwrites a written lesson |
+| `scripts/build-assets.mjs` | From the catalog: `src/data/terms.json` (definitions for link tooltips) and, with `--images`, a 1200×630 preview image per lesson plus the site card (Satori + resvg, Inter font) |
 | `templates/lesson-template.mdx` | Starting point for a new lesson |
-| `src/components/` | `Definition` and `Quiz` (available in every `.mdx` file via `src/theme/MDXComponents.js`, which also wraps tables in a scroll box), plus `CommunityCards` and icons used by pages |
-| `src/theme/` | Small swizzled overrides (sidebar, doc root) |
+| `src/components/` | `Definition` and `Quiz` (available in every `.mdx` file via `src/theme/MDXComponents.js`, which also wraps tables in a scroll box and gives links to other lessons a definition tooltip via `TermLink`), `Progress` ("Mark as done", stored in `localStorage`), plus `CommunityCards` and icons used by pages |
+| `src/theme/` | Small swizzled overrides: sidebar and doc root, `DocItem/Metadata` (per-lesson preview image), `DocItem/Footer` (Mark as done), `DocSidebarItem/Link` (done ticks) |
 | `docusaurus.config.js` | Site settings; GitHub, Discord and site URL constants are at the top |
 
-Generated, not committed: `src/data/catalog.json`, `docs/*/index.mdx`, `build/`, `.docusaurus/`.
+Generated, not committed: `src/data/catalog.json`, `src/data/terms.json`, `static/img/og/`, `static/img/social-card.png`, `docs/*/index.mdx`, `build/`, `.docusaurus/`.
 
 ## How URLs work
 
@@ -97,7 +98,7 @@ All examples use one generic online shop. Do not use real companies or domain-sp
 
 1. `npm run build` passes.
 2. Run any changed Python examples and confirm claimed outputs.
-3. Preview the page: diagrams render, tables don't overflow, the quiz works.
+3. Preview the page: diagrams render, tables don't overflow, the quiz works. Links in running text are underlined on purpose (accessibility); don't remove that.
 4. One lesson (or one focused change) per pull request; commit messages short and imperative, such as `Add lesson: LLM-as-a-judge`.
 
 ## Things not to change without a maintainer's agreement

@@ -62,6 +62,7 @@ npm run outline    # sync folders and placeholders with scripts/outline.mjs
 | `docs/<subject>/` | The lessons, one `.mdx` file each. Subjects: `python`, `concepts` (AI Testing), `use-cases`, `tools`, `benchmarks`. |
 | `scripts/outline.mjs` | **The course outline**: subjects, sections and lesson titles. Edit it to add, rename or reorder lessons. |
 | `scripts/scaffold.mjs` | Turns the outline into folders, sidebar categories and placeholder lessons. Never overwrites a written lesson. Runs automatically before `start` and `build`. |
+| `scripts/build-assets.mjs` | Builds the definition list used by link tooltips and, during `build`, the link-preview images (one per lesson). |
 | `templates/lesson-template.mdx` | Copy this when writing a lesson. |
 | `src/components/` | `Definition`, `Quiz` and other components, usable in any lesson without an import. |
 | `src/pages/` | Home, Glossary and Community pages. |
@@ -69,7 +70,7 @@ npm run outline    # sync folders and placeholders with scripts/outline.mjs
 | `docusaurus.config.js` | Site settings, including the GitHub and Discord links at the top. |
 | `CLAUDE.md` | Conventions for AI coding assistants (Claude Code and others) working in this repo. |
 
-Generated at build time and not committed: `src/data/catalog.json` and each subject's `docs/<subject>/index.mdx`.
+Generated at build time and not committed: `src/data/catalog.json`, `src/data/terms.json`, the preview images in `static/img/og/` and `static/img/social-card.png`, and each subject's `docs/<subject>/index.mdx`.
 
 Built with [Docusaurus 3](https://docusaurus.io/) (React + MDX).
 

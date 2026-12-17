@@ -291,3 +291,111 @@
 .footer__copyright a:hover {
   color: var(--ifm-footer-link-hover-color);
 }
+
+/* ---------- Reading progress: ticks for lessons marked as done ---------- */
+.lesson-done > .menu__link::after {
+  content: '✓';
+  margin-left: auto;
+  padding-left: 0.4rem;
+  font-weight: 700;
+  color: var(--site-ok);
+}
+
+/* ---------- Print (and "Save as PDF"): only the lesson itself ---------- */
+@media print {
+  .navbar,
+  .theme-doc-sidebar-container,
+  .theme-doc-toc-desktop,
+  .theme-doc-toc-mobile,
+  .theme-doc-breadcrumbs,
+  .theme-doc-footer,
+  .pagination-nav,
+  .footer,
+  .lesson-progress,
+  [class*='copyButton'],
+  [class*='buttonGroup'] {
+    display: none !important;
+  }
+
+  main[class*='docMainContainer'],
+  .container {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .row > .col {
+    max-width: 100% !important;
+    flex: 0 0 100% !important;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+  }
+
+  pre,
+  pre code {
+    white-space: pre-wrap !important;
+    word-break: break-word;
+  }
+
+  pre,
+  table,
+  figure,
+  .docusaurus-mermaid-container,
+  .theme-admonition {
+    break-inside: avoid;
+  }
+
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+
+  .table-scroll {
+    overflow: visible !important;
+  }
+}
+
+/* ---------- Accessibility (WCAG 2.1 AA) ---------- */
+/* Links inside running text are underlined, so they are not marked by colour alone (1.4.1). */
+main p a:not(.button),
+.markdown li a,
+.markdown td a,
+.markdown blockquote a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+main p a:not(.button):hover,
+.markdown li a:hover,
+.markdown td a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* The search box's "ctrl K" hint and the current breadcrumb need more contrast (1.4.3). */
+[class*='searchHint'] {
+  color: var(--ifm-color-emphasis-700) !important;
+}
+
+[data-theme='light'] .breadcrumbs__item--active .breadcrumbs__link {
+  color: var(--ifm-color-primary-darker);
+}
+
+/* Diagrams on phones: keep labels readable and let wide diagrams scroll sideways
+   inside their box (like wide tables), instead of shrinking them to fit. */
+@media (max-width: 600px) {
+  .docusaurus-mermaid-container {
+    overflow-x: auto;
+  }
+
+  .docusaurus-mermaid-container > svg {
+    min-width: 520px;
+  }
+}
+
+/* Two-column "At a glance" tables have a blank header row; hide header rows with no header cells. */
+.markdown thead:not(:has(th)) {
+  display: none;
+}
