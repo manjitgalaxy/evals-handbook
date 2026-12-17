@@ -12,7 +12,7 @@ const SITE_URL = 'https://evals-handbook.pages.dev'; // Cloudflare Pages URL; re
 // (the Discord button shows "Invite link coming soon").
 const GITHUB_REPO_URL = 'https://github.com/manjitgalaxy/evals-handbook';
 const GITHUB_BRANCH = 'main';
-const DISCORD_INVITE_URL = 'https://discord.gg/fWUmwDQy9';
+const DISCORD_INVITE_URL = 'https://discord.gg/U62YdxHjBx';
 // ------------------------------------------------------------------------
 
 // One docs instance per subject: each gets its own URL prefix and left-panel sidebar.
